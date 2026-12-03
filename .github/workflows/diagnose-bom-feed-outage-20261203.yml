@@ -1,8 +1,7 @@
-name: Read-only Q-Scope BoM outage probe
+name: Read-only Q-Scope concurrent relay probe
 on:
   push:
     branches: [diagnostics/bom-feed-outage-20261203]
-  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -10,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Compare live shared relay and official sources
+      - name: Test dashboard's concurrent cross-origin requests
         shell: bash
         run: |
           set +e
@@ -18,16 +17,17 @@ jobs:
           probe() {
             name="$1"; url="$2"
             file="$(mktemp)"; hdr="$(mktemp)"
-            printf '\n=== %s ===\n' "$name"
-            curl -sS -L --max-time 28 -H 'Origin: https://blakesmith-intel.github.io' -D "$hdr" -o "$file" -w 'HTTP %{http_code} bytes=%{size_download} time=%{time_total}\n' "$url"
-            grep -iE '^(HTTP/|access-control-allow-origin:|content-type:|cf-ray:|retry-after:)' "$hdr"
-            python -c 'import json,sys; s=open(sys.argv[1]).read(); exec("try:\n d=json.loads(s); print({k:(len(v) if isinstance(v,(dict,list)) else str(v)[:200]) for k,v in d.items()} if isinstance(d,dict) else str(d)[:350])\nexcept Exception:\n print(s[:550])")' "$file"
+            {
+              printf '\n=== %s ===\n' "$name"
+              curl -sS --max-time 30 -H 'Origin: https://blakesmith-intel.github.io' -H 'Referer: https://blakesmith-intel.github.io/Q-Scope/dashboard.html' -H 'Sec-Fetch-Mode: cors' -H 'Sec-Fetch-Site: cross-site' -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' -D "$hdr" -o "$file" -w 'HTTP %{http_code} bytes=%{size_download} time=%{time_total}\n' "$url"
+              grep -iE '^(HTTP/|access-control-allow-origin:|content-type:|cf-ray:|retry-after:)' "$hdr"
+              python -c 'import json,sys; s=open(sys.argv[1]).read(); exec("try:\n d=json.loads(s); print({k:(len(v) if isinstance(v,(dict,list)) else str(v)[:200]) for k,v in d.items()} if isinstance(d,dict) else str(d)[:350])\nexcept Exception:\n print(s[:1000])")' "$file"
+            } > "$name.log" 2>&1
             rm -f "$file" "$hdr"
           }
-          probe rainfall "$base/qld-significant-rainfall"
-          probe wind "$base/qld-wind-observations"
-          probe warnings "$base/bom-official-warning-editions"
-          probe river "$base/river-height-bulletins"
-          probe roads "$base/road-ownership-report"
-          probe direct_bom https://www.bom.gov.au/qld/flood/west.shtml
-          probe dashboard https://blakesmith-intel.github.io/Q-Scope/dashboard.html
+          probe rainfall "$base/qld-significant-rainfall" &
+          probe wind "$base/qld-wind-observations" &
+          probe warning_polygons "$base/bom-official-warning-polygons" &
+          probe river "$base/river-height-bulletins" &
+          wait
+          cat rainfall.log wind.log warning_polygons.log river.log
