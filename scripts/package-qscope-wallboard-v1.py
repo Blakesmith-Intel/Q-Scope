@@ -16,6 +16,8 @@ html=(site/"dashboard.html").read_text()
 assert html.count('class="panel"')==8
 assert html.count('class="panel-icon"')==8
 assert 'aepDropClip' in html and 'australian-states' in html
+for ident in ("aepPie","aepLegend","aepTotal","aepHourPie","aepHourLegend","aepHourTotal"):
+    assert html.count('id="'+ident+'"')==1
 assert 'id="qscopeMapView" class="view-switch" href="./"' in html
 # The production map lives inside the root page's iframe. Navigate the TOP
 # window, not the iframe, so switching does not leave a hidden map polling.
@@ -74,6 +76,32 @@ assert not any(x in html for x in ("<button","<select","<input","<iframe"))
 # Verify the published module graph using the same files the browser imports.
 subprocess.run(["node","--input-type=module","-e",
 'import {formatCountdown,summariseRoads,summariseRain,summariseWind,summariseFloods,wallboardFloodHealth} from "./_site/src/qscope-wallboard-model-v1.js"; if(formatCountdown(61000,0)!=="01:01")throw Error("countdown"); if(summariseRoads([],null).total!==0)throw Error("road count"); if(summariseFloods([],[],null).total!==0)throw Error("flood count"); if(summariseWind([]).total!==0)throw Error("wind count"); const r=summariseRain({observations:{since9am:[],last24Hours:[]}},{}); if(r.total||r.notable)throw Error("rain count"); if(wallboardFloodHealth({}, {pending:12},{}).kind!=="ok")throw Error("routine checks are not a source fault"); if(wallboardFloodHealth({partial:true},{},{}).kind!=="warning")throw Error("partial data"); if(wallboardFloodHealth({kind:"error"},{},{}).kind!=="error")throw Error("actual source failure"); if(wallboardFloodHealth({historyScreeningAlertsAffected:2},{},{notable:4}).message.indexOf("2 signals")<0)throw Error("active signal checks");'],check=True)
+# Exercise both reporting periods against actual packaged classifiers.
+subprocess.run(["node","--input-type=module","-e",r'''
+import assert from "node:assert/strict";
+import {summariseRain} from "./_site/src/qscope-wallboard-model-v1.js";
+import {ifdCellKey} from "./_site/src/context-layers/rainfall-ifd-aep-v1.js";
+const now=Date.parse("2026-12-03T05:00:00Z");
+const at=new Date(now).toISOString();
+const row=(id,mm,period,extra={})=>({id,name:id,mm,period,latitude:-27.5,longitude:153.1,sourceCreatedAt:at,region:"seast",...extra});
+const depths={"20":20,"10":25,"5":30,"2":40,"1":50};
+const daily={"20":50,"10":60,"5":70,"2":80,"1":90};
+const grid={source:"BoM IFD synthetic test fixture",cells:{[ifdCellKey(-27.5,153.1)]:{depthsMmByMinutes:{"60":depths,"360":daily}}}};
+const hour=[row("a",32,"lastHour"),row("a",32,"lastHour"),row("b",19,"lastHour"),row("c",55,"lastHour"),row("d",35,"lastHour",{latitude:-26}),row("e",0,"lastHour"),row("f",45,"lastHour",{sourceCreatedAt:new Date(now-91*60000).toISOString()}),row("g",22,"lastHour")];
+const since=[row("a",49,"since9am"),row("b",55,"since9am"),row("c",95,"since9am")];
+const s=summariseRain({observations:{since9am:since,lastHour:hour,last24Hours:[]}},grid,now);
+const count=(bands,key)=>bands.find(x=>x.key===key).count;
+assert.equal(s.notable,2);assert.equal(count(s.aep,"20"),1);assert.equal(count(s.aep,"1"),1);
+assert.equal(s.hourly.included,3);assert.equal(s.hourly.notable,3);
+assert.equal(count(s.hourly.aep,"5"),1);assert.equal(count(s.hourly.aep,"20"),1);assert.equal(count(s.hourly.aep,"1"),1);
+assert.equal(s.hourly.unverified,1);assert.equal(s.hourly.stale,1);assert.equal(count(s.hourly.aep,"unknown"),0);
+const empty=summariseRain({observations:{since9am:[],lastHour:[],last24Hours:[]}},grid,now);
+assert.equal(empty.hourly.total,0);assert.equal(empty.hourly.included,0);
+const rollover=Date.parse("2026-12-02T23:05:00Z"),oldAt="2026-12-02T22:55:00Z";
+const r=summariseRain({observations:{since9am:[row("x",70,"since9am",{sourceCreatedAt:oldAt})],lastHour:[row("x",32,"lastHour",{sourceCreatedAt:oldAt})],last24Hours:[]}},grid,rollover);
+assert.equal(r.notable,0);assert.equal(r.hourly.notable,1);
+console.log("Wallboard dual-period AEP: threshold, dedupe, stale, missing IFD and 9am rollover passed");
+'''],check=True)
 # Exercise the actual entry module without network access. This catches named
 # import errors and proves every panel receives its own real countdown node.
 subprocess.run(["node","--input-type=module","-e",r'''
