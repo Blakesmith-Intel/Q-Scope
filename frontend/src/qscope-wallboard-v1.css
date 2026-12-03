@@ -25,3 +25,8 @@
 #aep .legend i{width:.65em;height:.65em}
 #aep .callout{padding:.35em .25em;font-size:.69em;overflow-wrap:anywhere}
 @media(max-width:610px){#aep .pie{width:85px}#aep .legend{font-size:.77em}}
+
+/* Keep measured hourly observations visible even when no gauge qualifies for AEP. */
+#aep .aep-hour-observed{display:flex;flex-direction:column;gap:.15em;min-width:0;text-align:center;font-size:.72em;line-height:1.2;overflow-wrap:anywhere}
+#aep .aep-hour-observed strong{color:var(--text)}
+#aep .aep-hour-observed span{color:var(--muted)}

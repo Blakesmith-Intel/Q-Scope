@@ -576,10 +576,19 @@ jobs:
             board_html="$(curl -fsSL --max-time 20 "$base/dashboard.html$suffix" || true)"
             board_js="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-v1.js$suffix" || true)"
             board_css="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-v1.css$suffix" || true)"
+            board_model="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-model-v1.js$suffix" || true)"
             if [[ "$(grep -o 'class="panel"' <<< "$board_html" | wc -l)" -eq 8 ]] &&
                grep -Fq 'Next refresh' <<< "$board_js" &&
                grep -Fq 'formatCountdown(t.next,at)' <<< "$board_js" &&
                grep -Fq '.countdown' <<< "$board_css" &&
+               grep -Fq 'id="aepHourPie"' <<< "$board_html" &&
+               grep -Fq 'id="aepHourCoverage"' <<< "$board_html" &&
+               grep -Fq 'qscope-wallboard-v1.js?v=20261203-hourly-aep-v2' <<< "$board_html" &&
+               grep -Fq 'qscope-wallboard-v1.css?v=20261203-hourly-aep-v2' <<< "$board_html" &&
+               grep -Fq 'set("aepHourCoverage",h.total?' <<< "$board_js" &&
+               grep -Fq 'qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v2' <<< "$board_js" &&
+               grep -Fq 'wet:hourWet,peak:hourRows[0]??null' <<< "$board_model" &&
+               grep -Fq '#aep .aep-hour-observed' <<< "$board_css" &&
                grep -Fq 'id="qscopeMapView" class="view-switch" href="./"' <<< "$board_html" &&
                grep -Fq 'id="qscopeDashboardView" href="./dashboard.html" target="_top"' <<< "$(curl -fsSL --max-time 20 "$base/live3d-operational-v9.html$suffix" || true)"; then
               board_published=1
