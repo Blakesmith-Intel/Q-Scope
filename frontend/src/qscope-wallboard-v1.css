@@ -12,3 +12,16 @@
 #cycloneRows .cyclone-clear{color:#d8fffa;background:#0a414d;border:1px solid #319b9f;border-radius:7px;padding:1.1em .5em;font-weight:750;font-size:1.15em;text-align:center}
 #cycloneRows .cyclone-clear::before{content:"✓";margin-right:.5em;color:#35dfd0}
 @media(max-width:610px){.mast .qld{width:34px;height:45px}.panel h2 .panel-icon{width:2.1em;height:2.1em;flex-basis:2.1em}}
+
+/* AEP only: two permanent reporting periods in the existing panel. */
+#aep .aep-periods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:.6em;padding:.55em}
+#aep .aep-period{display:flex;flex-direction:column;gap:.35em;min-width:0}
+#aep .aep-period+.aep-period{border-left:1px solid var(--line);padding-left:.55em}
+#aep .aep-period h3{margin:0;text-align:center;color:var(--text);font-size:.88em;line-height:1.2}
+#aep .chart{display:flex;flex-direction:column;gap:.4em;min-height:0;flex:none}
+#aep .pie{width:clamp(48px,6.2vw,110px);max-width:100%;flex:none}
+#aep .legend{width:100%;gap:.18em;font-size:.69em;line-height:1.15}
+#aep .legend>div{gap:.25em;grid-template-columns:.65em minmax(0,1fr) auto}
+#aep .legend i{width:.65em;height:.65em}
+#aep .callout{padding:.35em .25em;font-size:.69em;overflow-wrap:anywhere}
+@media(max-width:610px){#aep .pie{width:85px}#aep .legend{font-size:.77em}}

@@ -10,7 +10,7 @@ import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observati
 import {WIND_OBS_REFRESH_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
 import {validateInternalCycloneSnapshot} from "./internal-cyclone-feed-v1.js";
-import {summarisePower,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261126-rollover-v1";
+import {summarisePower,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
 const $=id=>document.getElementById(id),now=()=>Date.now(),fmt=n=>Number(n).toLocaleString("en-AU");
@@ -105,7 +105,7 @@ task("roads",5*60000,["roadStatus"],async()=>{
 },()=>unavailable(["roadStatus"],clearRoads,"Road closure feed unavailable"));
 
 let grid={schema:"StormTrackerBoM2016IFDCellsV1",source:"BoM verified IFD",cells:loadPersistedIfdCells()},gridAt=0,rainData=null,rainAt=0,rainRenderedDay=null;
-function clearRain(){set("rainPeak","—");set("rainStation","");metrics("rainRows",[]);pie("aepPie","aepLegend",[]);set("aepTotal","50+ mm gauges · since 9 am AEST");}
+function clearRain(){set("rainPeak","—");set("rainStation","");metrics("rainRows",[]);pie("aepPie","aepLegend",[]);set("aepTotal","Awaiting since-9-am data");pie("aepHourPie","aepHourLegend",[]);set("aepHourTotal","Awaiting last-hour data");}
 async function getGrid(){
  if(gridAt&&now()-gridAt<15*60000)return;
  gridAt=now();
@@ -126,10 +126,16 @@ function renderRain(){
  set("rainPeak",s.peak?s.peak.mm.toFixed(1)+" mm":"—");set("rainStation",s.peak?s.peak.name+" · "+stamp(Date.parse(s.peak.sourceCreatedAt)):"No verified observations");
  metrics("rainRows",[["Gauges reporting",fmt(s.total)],["50+ mm gauges",fmt(s.notable)],["100+ mm gauges",fmt(s.heavy)],["Highest 24h to 9 am",s.peak24?s.peak24.mm.toFixed(1)+" mm":"—"]]);
  pie("aepPie","aepLegend",s.aep);
- set("aepTotal",fmt(s.notable)+" gauges at 50+ mm · "+fmt(s.unknown)+" IFD unverified");
+ set("aepTotal",fmt(s.notable)+" gauges ≥50 mm · "+fmt(s.unknown)+" IFD unverified");
+ pie("aepHourPie","aepHourLegend",s.hourly.aep);
+ set("aepHourTotal",(!s.hourly.total?"No current hourly observations":fmt(s.hourly.notable)+" Notable+ · "+fmt(s.hourly.included)+" charted")+" · "+fmt(s.hourly.unverified)+" IFD unverified");
  const partial=s.failed||s.stale||!s.total;
  health("rainStatus",partial?"warning":"ok",partial?"Partial coverage / stale values excluded":"BoM network · includes border gauges",rainAt);
- health("aepStatus",partial||s.unknown?"warning":"ok",s.unknown?"Exact-cell IFD unavailable for some gauges":"BoM design depths · since 9 am AEST",rainAt);
+ const aepPartial=partial||s.hourly.stale||!s.hourly.total;
+ const missingIfd=s.unknown||s.hourly.unverified;
+ health("aepStatus",aepPartial||missingIfd?"warning":"ok",
+  [aepPartial?"Partial coverage / stale values excluded":"BoM design depths · both periods",
+   missingIfd?"Exact-cell IFD unavailable for some gauges":""].filter(Boolean).join(" · "),rainAt);
 }
 task("rain",SIGNIFICANT_RAINFALL_REFRESH_MS,["rainStatus","aepStatus"],async()=>{
  const [data]=await Promise.all([json(SIGNIFICANT_RAINFALL_RELAY),getGrid()]);

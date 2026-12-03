@@ -77,11 +77,29 @@ export function summariseRain(data,grid,now=Date.now()){
    aep.aepDesignThreshold?String(aep.aepDesignThreshold):"unknown";
   counts[key]=(counts[key]??0)+1;
  }
+ // Use the independently published rolling hour, including sub-50 mm
+ // observations only when the exact-cell IFD establishes Notable or higher.
+ const hourRaw=dedupeSignificantRainfall(data.observations.lastHour,"lastHour",{minimumMm:0});
+ const hourRows=hourRaw.filter(x=>qualifiesRainfallSnapshot(x,"lastHour",now,90*60000,{minimumMm:0}));
+ const hourCounts={};
+ let hourUnverified=0,hourNotable=0;
+ for(const row of hourRows){
+  if(row.mm<=0)continue;
+  const grade=classifyRainfallAep({...row,grid});
+  const key=grade.classification==="below-20pct-aep"?"below":
+   grade.aepDesignThreshold?String(grade.aepDesignThreshold):"unknown";
+  if(key==="unknown")hourUnverified++;
+  if(grade.aepDesignThreshold)hourNotable++;
+  if(row.mm<50&&!grade.aepDesignThreshold)continue;
+  hourCounts[key]=(hourCounts[key]??0)+1;
+ }
+ const hourly={aep:bands(AEP_BANDS,hourCounts),included:sum(Object.values(hourCounts)),
+  notable:hourNotable,unverified:hourUnverified,total:hourRows.length,stale:hourRaw.length-hourRows.length};
  const max24=dedupeSignificantRainfall(data.observations.last24Hours,"last24Hours",{minimumMm:0})
   .filter(x=>qualifiesRainfallSnapshot(x,"last24Hours",now,90*60000,{minimumMm:0}))[0]??null;
  return {total:rows.length,notable:notable.length,heavy:rows.filter(x=>x.mm>=100).length,
   peak:rows[0]??null,peak24:max24,stale:raw.length-rows.length,failed:data.failed?.length??0,
-  aep:bands(AEP_BANDS,counts),unknown:counts.unknown??0};
+  aep:bands(AEP_BANDS,counts),unknown:counts.unknown??0,hourly};
 }
 export function summariseWind(rows,now=Date.now()){
  const day=ms=>new Date(ms+10*3600000).toISOString().slice(0,10);
