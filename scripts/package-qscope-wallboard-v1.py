@@ -16,7 +16,7 @@ html=(site/"dashboard.html").read_text()
 assert html.count('class="panel"')==8
 assert html.count('class="panel-icon"')==8
 assert 'aepDropClip' in html and 'australian-states' in html
-for ident in ("aepPie","aepLegend","aepTotal","aepHourPie","aepHourLegend","aepHourTotal","aepHourPeak","aepHourCoverage"):
+for ident in ("aepPie","aepLegend","aepTotal","aepHourPie","aepHourLegend","aepHourTotal","aepHourPeak","aepHourCoverage","aepDayPeak","aepDayCoverage"):
     assert html.count('id="'+ident+'"')==1
 assert 'id="qscopeMapView" class="view-switch" href="./"' in html
 # The production map lives inside the root page's iframe. Navigate the TOP
@@ -91,7 +91,7 @@ const hour=[row("a",32,"lastHour"),row("a",32,"lastHour"),row("b",19,"lastHour")
 const since=[row("a",49,"since9am"),row("b",55,"since9am"),row("c",95,"since9am")];
 const s=summariseRain({observations:{since9am:since,lastHour:hour,last24Hours:[]}},grid,now);
 const count=(bands,key)=>bands.find(x=>x.key===key).count;
-assert.equal(s.notable,2);assert.equal(count(s.aep,"20"),1);assert.equal(count(s.aep,"1"),1);
+assert.equal(s.total,3);assert.equal(s.wet,3);assert.equal(s.peak.mm,95);assert.equal(s.notable,2);assert.equal(count(s.aep,"20"),1);assert.equal(count(s.aep,"1"),1);
 assert.equal(s.hourly.included,3);assert.equal(s.hourly.notable,3);
 assert.equal(count(s.hourly.aep,"5"),1);assert.equal(count(s.hourly.aep,"20"),1);assert.equal(count(s.hourly.aep,"1"),1);
 assert.equal(s.hourly.unverified,1);assert.equal(s.hourly.stale,1);assert.equal(count(s.hourly.aep,"unknown"),0);
@@ -99,7 +99,7 @@ assert.equal(s.hourly.total,6);assert.equal(s.hourly.wet,5);assert.equal(s.hourl
 const ordinary=summariseRain({observations:{since9am:[],lastHour:[row("ordinary",19,"lastHour"),row("dry",0,"lastHour")],last24Hours:[]}},grid,now);
 assert.equal(ordinary.hourly.included,0);assert.equal(ordinary.hourly.total,2);assert.equal(ordinary.hourly.wet,1);assert.equal(ordinary.hourly.peak.mm,19);
 const empty=summariseRain({observations:{since9am:[],lastHour:[],last24Hours:[]}},grid,now);
-assert.equal(empty.hourly.total,0);assert.equal(empty.hourly.included,0);assert.equal(empty.hourly.peak,null);
+assert.equal(empty.hourly.total,0);assert.equal(empty.hourly.included,0);assert.equal(empty.hourly.peak,null);assert.equal(empty.peak,null);assert.equal(empty.wet,0);
 const rollover=Date.parse("2026-12-02T23:05:00Z"),oldAt="2026-12-02T22:55:00Z";
 const r=summariseRain({observations:{since9am:[row("x",70,"since9am",{sourceCreatedAt:oldAt})],lastHour:[row("x",32,"lastHour",{sourceCreatedAt:oldAt})],last24Hours:[]}},grid,rollover);
 assert.equal(r.notable,0);assert.equal(r.hourly.notable,1);

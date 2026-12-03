@@ -98,7 +98,7 @@ export function summariseRain(data,grid,now=Date.now()){
   notable:hourNotable,unverified:hourUnverified,total:hourRows.length,wet:hourWet,peak:hourRows[0]??null,stale:hourRaw.length-hourRows.length};
  const max24=dedupeSignificantRainfall(data.observations.last24Hours,"last24Hours",{minimumMm:0})
   .filter(x=>qualifiesRainfallSnapshot(x,"last24Hours",now,90*60000,{minimumMm:0}))[0]??null;
- return {total:rows.length,notable:notable.length,heavy:rows.filter(x=>x.mm>=100).length,
+ return {total:rows.length,wet:rows.filter(x=>x.mm>0).length,notable:notable.length,heavy:rows.filter(x=>x.mm>=100).length,
   peak:rows[0]??null,peak24:max24,stale:raw.length-rows.length,failed:data.failed?.length??0,
   aep:bands(AEP_BANDS,counts),unknown:counts.unknown??0,hourly};
 }
