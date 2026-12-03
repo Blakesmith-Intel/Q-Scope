@@ -82,9 +82,10 @@ export function summariseRain(data,grid,now=Date.now()){
  const hourRaw=dedupeSignificantRainfall(data.observations.lastHour,"lastHour",{minimumMm:0});
  const hourRows=hourRaw.filter(x=>qualifiesRainfallSnapshot(x,"lastHour",now,90*60000,{minimumMm:0}));
  const hourCounts={};
- let hourUnverified=0,hourNotable=0;
+ let hourUnverified=0,hourNotable=0,hourWet=0;
  for(const row of hourRows){
   if(row.mm<=0)continue;
+  hourWet++;
   const grade=classifyRainfallAep({...row,grid});
   const key=grade.classification==="below-20pct-aep"?"below":
    grade.aepDesignThreshold?String(grade.aepDesignThreshold):"unknown";
@@ -94,7 +95,7 @@ export function summariseRain(data,grid,now=Date.now()){
   hourCounts[key]=(hourCounts[key]??0)+1;
  }
  const hourly={aep:bands(AEP_BANDS,hourCounts),included:sum(Object.values(hourCounts)),
-  notable:hourNotable,unverified:hourUnverified,total:hourRows.length,stale:hourRaw.length-hourRows.length};
+  notable:hourNotable,unverified:hourUnverified,total:hourRows.length,wet:hourWet,peak:hourRows[0]??null,stale:hourRaw.length-hourRows.length};
  const max24=dedupeSignificantRainfall(data.observations.last24Hours,"last24Hours",{minimumMm:0})
   .filter(x=>qualifiesRainfallSnapshot(x,"last24Hours",now,90*60000,{minimumMm:0}))[0]??null;
  return {total:rows.length,notable:notable.length,heavy:rows.filter(x=>x.mm>=100).length,
