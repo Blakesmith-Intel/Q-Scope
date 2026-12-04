@@ -1,0 +1,24 @@
+name: Q-Scope water source feasibility
+on:
+  pull_request:
+    paths:
+      - 'scripts/qscope_water_source_probe_v1.py'
+      - 'scripts/test_qscope_water_source_probe_v1.py'
+      - '.github/workflows/qa-qscope-water-source-v1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run fail-closed parser fixtures
+        run: python3 scripts/test_qscope_water_source_probe_v1.py
+      - name: Retrieve official public source evidence
+        run: python3 scripts/qscope_water_source_probe_v1.py --output water-source-evidence.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qscope-water-source-evidence
+          path: water-source-evidence.json
