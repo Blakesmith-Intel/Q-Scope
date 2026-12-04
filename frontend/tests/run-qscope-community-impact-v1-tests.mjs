@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v7",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
+const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v8",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
 // Reproduce the deployment wallboard DOM stub: even bogus placeholder nodes
 // must never be touched during a shared dependency import.
 let domReads=0;
@@ -31,7 +31,7 @@ const get=(report,name)=>report.rows.find(r=>r.name===name);
 const missing=buildImpactReport({now});
 assert.equal(get(missing,"Gold Coast").roadCount,null);
 assert.equal(get(missing,"Gold Coast").customers,null);
-assert.equal(get(missing,"Gold Coast").waterStatus,"not integrated");
+assert.equal(get(missing,"Gold Coast").waterStatus,"Not monitored");
 assert.equal(get(missing,"Gold Coast").telecomStatus,"not integrated");
 const road={loaded:true,at:now-60000,status:{kind:"ok"},groups:[
  {name:"Gold Coast City Council",items:[{id:"1",summary:{roadName:"A"}},{id:"1",summary:{roadName:"A"}},{id:"2",summary:{roadName:"B"}}]},
@@ -128,3 +128,17 @@ assert.equal(get(partialWebsite,"Torres Strait Island").customers,34);
 assert.equal(get(partialWebsite,"McKinlay").customers,65);
 assert.equal(get(partialWebsite,"Cairns").customers,null);
 console.log("PASS website allocation precedence during incomplete provider update; unmatched-only fallback; no artificial zeros");
+
+const waterData={schema:"qscope-water-current-v1",operational:true,checkedUtc:iso(now-60000),sources:{
+ sunwater:{lga:"Burdekin",scope:"quality",status:"ok",checkedUtc:iso(now-60000),events:[{id:"clare",kind:"boil_water",location:"Clare township",url:"https://www.sunwater.com.au/2026/12/03/boil-water-alert-clare-township-6/"}]},
+ tablelands:{lga:"Tablelands",scope:"quality",status:"ok",checkedUtc:iso(now-60000),events:[{id:"ravenshoe",kind:"boil_water",location:"Specified properties, Ravenshoe water supply scheme",url:"https://www.trc.qld.gov.au/services-and-facilities/water/bwn/"}]}}};
+const waterReport=buildImpactReport({now,water:waterData});
+assert.equal(get(waterReport,"Burdekin").waterStatus,"1 drinking-water advisory");
+assert.equal(get(waterReport,"Tablelands").waterImpact.quality.events[0].title,"Boil water notice");
+assert.equal(get(waterReport,"Burdekin").waterImpact.supply.label,"Not monitored");
+assert.equal(get(waterReport,"Gold Coast").waterStatus,"Not monitored");
+assert.match(reportCsv(waterReport.rows),/1 drinking-water advisory/);
+assert.equal(get(buildImpactReport({now:now+61*60000,water:waterData}),"Burdekin").waterStatus,"Unavailable");
+const lifted=structuredClone(waterData);lifted.sources.sunwater.events=[];
+assert.equal(get(buildImpactReport({now,water:lifted}),"Burdekin").waterStatus,"None reported in monitored sources");
+console.log("PASS limited operational water notice presentation, independent scope and expiry");

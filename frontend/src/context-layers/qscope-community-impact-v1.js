@@ -1,4 +1,5 @@
-// Read-only consolidation of road snapshots and shared verified power cache. No relay or map changes.
+// Read-only consolidation of road, power and water snapshots. No relay or map changes.
+import {waterImpactPresentation,sharedWaterStore} from "./qscope-water-current-v1.js?v=20261205-water-v1";
 import {publishedLgaKey,sharedPublishedProviderLga} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
 import {roadOwnershipClass} from "./road-ownership-report-v1.js?v=road-ownership-report-20261027-v1";
 export const COUNCILS=Object.freeze([
@@ -76,7 +77,7 @@ export function mappedPowerByCouncil(layer,now,known,partialProviders=new Map())
  }
  return {providers,byLga,unknown,at};
 }
-export function buildImpactReport({road,ownership,power,powerMap,now=Date.now(),councils=COUNCILS}={}){
+export function buildImpactReport({road,ownership,power,powerMap,water,now=Date.now(),councils=COUNCILS}={}){
  const roadFresh=road?.loaded&&fresh(road.at,now,getRoadAge);
  const roadState=!roadFresh?"unavailable":road.status?.kind==="ok"?"current":road.status?.kind==="loading"?"checking":"stale";
  const roadBy=new Map(),unknown=[];
@@ -134,9 +135,10 @@ export function buildImpactReport({road,ownership,power,powerMap,now=Date.now(),
    const eventCount=knownEvents.reduce((sum,v)=>sum+v.events,0);
    const customers=available.length&&(!incomplete||confirmed>0)?confirmed:null;
    const events=knownEvents.length&&(eventCount>0||knownEvents.length===applicable.length&&applicable.length>0)?eventCount:null;
+   const waterImpact=waterImpactPresentation(water,name,now);
    return {name,key,roadStatus,roadCount:roadFresh?items.length:null,items,split,
      roadAt:roadFresh?road.at:null,powerStatus,customers,events,powerProviders,
-     waterStatus:"not integrated",telecomStatus:"not integrated"};
+     waterStatus:waterImpact.summary,waterImpact,telecomStatus:"not integrated"};
  });
  return {rows,roadState,pState,roadAt:roadFresh?road.at:null,ownerAt:owner?ownership.at:null,
    unknownRoads:uniq(unknown).length,unknownPower:powerUnknown,powerAt:pValid?p.snapshotUtc:mapped.at,providers,
@@ -200,7 +202,16 @@ export function mountCommunityImpactReport(){
      try{const url=new URL(p.url);if(url.protocol==="https:"){const a=make("a"," Official source ↗");a.href=url.href;a.target="_blank";a.rel="noopener noreferrer";line.append(a);}}catch{}
      detail.append(line);
    }
-   detail.append(make("p","Water supply and quality: not integrated."),make("p","Telecommunications: not integrated."));
+   detail.append(make("h3","Water"));
+   for(const [label,scope] of [["Supply disruptions",r.waterImpact.supply],["Drinking-water advisories",r.waterImpact.quality]]){
+     detail.append(make("p",label+": "+scope.label));
+     for(const event of scope.events){
+       const line=make("p",event.title+" · "+event.location);
+       const a=make("a"," Official source ↗");a.href=event.url;a.target="_blank";a.rel="noopener noreferrer";line.append(a);detail.append(line);
+     }
+     if(scope.checkedAt)detail.append(make("p","Checked: "+stamp(scope.checkedAt)));
+   }
+   detail.append(make("p","Telecommunications: not integrated."));
  }
  function filtered(){
    const q=search.value.trim().toLowerCase(),mode=sort.value;
@@ -212,7 +223,7 @@ export function mountCommunityImpactReport(){
    for(const r of filtered()){
      const tr=make("tr"),td=make("td"),btn=make("button",r.name);
      btn.type="button";btn.addEventListener("click",()=>{select.value=r.key;renderDetail();detail.scrollIntoView({block:"nearest"});});
-     td.append(btn);tr.append(td,make("td",metric(r.roadCount,r.roadStatus)),make("td",metric(r.customers,r.powerStatus)),make("td","Not integrated"),make("td","Not integrated"));body.append(tr);
+     td.append(btn);tr.append(td,make("td",metric(r.roadCount,r.roadStatus)),make("td",metric(r.customers,r.powerStatus)),make("td",r.waterStatus),make("td","Not integrated"));body.append(tr);
    }
  }
  function refresh(){
@@ -220,7 +231,8 @@ export function mountCommunityImpactReport(){
    const read=name=>{try{return registry.get(name)?.();}catch{return null;}};
    // Demand refresh only while visible; shared store enforces the existing 15-minute cadence.
    void sharedPublishedProviderLga.refresh();
-   const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:sharedPublishedProviderLga.read(),powerMap:read("powerMap")});
+   void sharedWaterStore.refresh();
+   const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:sharedPublishedProviderLga.read(),powerMap:read("powerMap"),water:sharedWaterStore.read()});
    const text="Roads updated: "+stamp(report.roadAt)+" · Unplanned power outages snapshot: "+stamp(report.powerAt)+(coverageNotice(report)?" | "+coverageNotice(report):"");
    const next=JSON.stringify([report.rows,text]);if(signature===next)return;
    signature=next;rows=report.rows;status.textContent=text;renderTable();renderDetail();
