@@ -143,8 +143,10 @@ try {
  // Validate the two distinct identifiers, not the retired combined label.
  // The first fixture marker is chosen by the production severity ordering.
  const stationFixtures=[["Brisbane Airport","040842","94578"],["Gale Station","040100","94579"],["Brisbane","040913","94576"]];
- const station=stationFixtures.find(([name])=>panelText.includes("BoM OBSERVED GROUND WIND "+name+"\n"));
- assert(station,"Expected the selected fixture station in the detail panel");
+ const pickedWmo=await page.evaluate(()=>window._windSource.entities.values[0].qscopeBomWindWmo);
+ const station=stationFixtures.find(([, ,wmo])=>wmo===pickedWmo);
+ assert(station,"Expected an actual fixture marker to be selected");
+ assert.equal(await page.locator("#bomWindObservationInfoTitle").innerText(),station[0]);
  assert.match(panelText,new RegExp("BoM station ID\\s+"+station[1]+"\\b"));
  assert.match(panelText,new RegExp("WMO station ID\\s+"+station[2]+"\\b"));
  assert.match(panelText,/Official BoM station measurement/);
