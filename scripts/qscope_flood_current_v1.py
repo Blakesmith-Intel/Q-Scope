@@ -15,7 +15,17 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 SITES=json.loads((ROOT/"data/flood-forecast-site-lga-v1.json").read_text())["rows"]
 SCHEMA="qscope-flood-current-v1"
 def iso(now):return now.isoformat().replace("+00:00","Z")
-def normalize(previous,editions,listed,errors,now,index_titles=None):
+def bulletin_details(edition,cap):
+    """Already paired official CAP info. Exact area and edition only."""
+    active={a["aac"] for a in edition["areas"] if a["severity"]}
+    out={}
+    for info in cap["info"]:
+        for block in info["areas"]:
+            for name,key in block["geocodes"]:
+                if name=="AMOC-AreaCode" and key in active:
+                    out[key]={k:(info.get(k) or "") for k in ("headline","description","instruction")}
+    return {"issued":edition["issued"],"areas":out}
+def normalize(previous,editions,listed,errors,now,index_titles=None,details=None):
     """Store product tombstones and retain absent/failed active editions as
     explicitly incomplete, not as cancellation. No expired active display."""
     state=dict(previous.get("products",{}))
@@ -45,6 +55,12 @@ def normalize(previous,editions,listed,errors,now,index_titles=None):
             for key in set(active)-{a["aac"] for a in e["areas"]}:
                 errors[code]="Prior area not explicitly resolved"
         state[code]={"issued":e["issued"],"edition":e,"active":active}
+    # Optional presentation data is kept outside the lifecycle edition.
+    # A new field must not cause same-time editions to conflict or resurrect finals.
+    for code,d in (details or {}).items():
+        p=state.get(code)
+        if p and code not in errors and p["issued"]==d["issued"]:
+            p={**p,"bulletinDetails":d};state[code]=p
     incomplete=bool(errors) or index_titles is None
     # Cross-check all current Queensland warning index titles (including final
     # listings). Unmatched index means partial coverage, not all-clear.
@@ -74,7 +90,7 @@ def normalize(previous,editions,listed,errors,now,index_titles=None):
 
 def collect(previous):
     now=dt.datetime.now(dt.timezone.utc)
-    editions=[];errors={};listed=set();index_titles=None
+    editions=[];errors={};listed=set();index_titles=None;details={}
     try:
         index=summary(get(SUMMARY))
         index_titles=[x["title"] for x in index["items"]]
@@ -90,10 +106,10 @@ def collect(previous):
                 try:
                     x=evidence(bounded_ftp(ftp,code+".xml",2_000_000))
                     cap=evidence(bounded_ftp(ftp,code+".cap.xml",2_000_000))
-                    e=pair(code,x,cap);e["titles"]=x["titles"];editions.append(e)
+                    e=pair(code,x,cap);e["titles"]=x["titles"];editions.append(e);details[code]=bulletin_details(e,cap)
                 except Exception as ex:errors[code]=str(ex)[:200]
     except Exception as e:errors["ftp"]=str(e)[:200]
-    return normalize(previous,editions,listed,errors,now,index_titles)
+    return normalize(previous,editions,listed,errors,now,index_titles,details)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--previous",type=pathlib.Path);p.add_argument("--output",type=pathlib.Path,required=True);a=p.parse_args()

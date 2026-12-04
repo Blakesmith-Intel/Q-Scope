@@ -33,7 +33,7 @@ def evidence(raw):
     amoc=root.find("amoc")
     if amoc is None:
         # CAP evidence only; retain area codes and official severity for comparison.
-        return {"root":root.tag,"identifier":root.findtext("identifier"),"status":root.findtext("status"),"sent":root.findtext("sent"),"msgType":root.findtext("msgType"),"info":[{"headline":i.findtext("headline"),"severity":i.findtext("severity"),"expires":i.findtext("expires"),"event":i.findtext("event"),"parameters":[[p.findtext("valueName"),p.findtext("value")] for p in i.findall("parameter")],"areas":[{"description":a.findtext("areaDesc"),"geocodes":[[g.findtext("valueName"),g.findtext("value")] for g in a.findall("geocode")]} for a in i.findall("area")]} for i in root.findall("info")]}
+        return {"root":root.tag,"identifier":root.findtext("identifier"),"status":root.findtext("status"),"sent":root.findtext("sent"),"msgType":root.findtext("msgType"),"info":[{"headline":i.findtext("headline"),"description":i.findtext("description"),"instruction":i.findtext("instruction"),"severity":i.findtext("severity"),"expires":i.findtext("expires"),"event":i.findtext("event"),"parameters":[[p.findtext("valueName"),p.findtext("value")] for p in i.findall("parameter")],"areas":[{"description":a.findtext("areaDesc"),"geocodes":[[g.findtext("valueName"),g.findtext("value")] for g in a.findall("geocode")]} for a in i.findall("area")]} for i in root.findall("info")]}
     title=[(e.text or "").strip() for e in root.iter("text") if e.get("type")=="warning_title"]
     areas=[]
     for a in root.iter("area"):

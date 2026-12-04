@@ -14,6 +14,8 @@ on:
       - 'scripts/test_qscope_flood_current_v1.py'
       - 'data/flood-forecast-site-lga-v1.json'
       - 'frontend/src/context-layers/qscope-flood-current-v1.js'
+      - 'frontend/src/context-layers/qscope-flood-map-v1.js'
+      - 'frontend/tests/run-qscope-flood-map-v1-tests.mjs'
       - 'frontend/src/context-layers/qscope-community-impact-v1.js'
       - 'scripts/apply-qscope-community-impact-v1.py'
       - 'scripts/test_qscope_flood_scope_pair_v1.py'

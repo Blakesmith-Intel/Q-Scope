@@ -6,7 +6,7 @@ import re,subprocess
 from html.parser import HTMLParser
 from check_qscope_navigation_preservation_v1 import verify
 SITE=Path("_site")
-VERSION="20261205-flood-nav-v2"
+VERSION="20261205-flood-nav-v3"
 # Parse element boundaries without reserialising any original controls.
 class Spans(HTMLParser):
     VOID=set("area base br col embed hr img input link meta param source track wbr".split())
@@ -62,7 +62,7 @@ FLOOD='''<details id="floodingDetails" class="card operational-menu-section" ari
 <div class="operational-subtitle">Observed river gauges</div>
 {gauge}
 </div></details>'''
-DIALOG='''<dialog id="issuedFloodReport" aria-labelledby="issuedFloodTitle"><header><h2 id="issuedFloodTitle">Flood warnings &amp; Flood Watches</h2><button type="button" id="closeIssuedFloodReport">Close</button></header>
+DIALOG='''<dialog id="issuedFloodReport" aria-labelledby="issuedFloodTitle"><header><h2 id="issuedFloodTitle">Flood warnings &amp; Flood Watches</h2><button type="button" id="showAllIssuedFloodWarnings" hidden>All warnings</button><button type="button" id="closeIssuedFloodReport">Close</button></header>
 <p>Official issued catchments and forecast sites. Gauge observations have a separate report. Catchment boundaries are generalised for display; not actual inundation extent.</p><section id="issuedFloodReportRows"></section></dialog>'''
 def reorganise(html):
     original=html
