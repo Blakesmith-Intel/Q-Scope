@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """One-shot evidence for actual issued BoM flood warnings and catchment joins."""
 import json
+import ftplib
+import io
+import zipfile
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
 import re
 import datetime as dt
 from html.parser import HTMLParser
@@ -74,10 +79,76 @@ def safe(fn):
     try:return fn()
     except Exception as e:return {"status":"unavailable","reason":str(e)[:240]}
 
+
+def bulletin(item,html):
+    p=Links();p.feed(html)
+    text=" ".join(p.text)
+    # Require the exact listed title in the original bulletin, and affirmative
+    # finalisation wording, not a generic footer or a gauge reading.
+    title=item["title"]
+    if title.lower() not in text.lower():
+        raise ValueError("Warning summary and bulletin titles disagree")
+    final=re.search(r"\b(?:final|cancelled|cancellation)\b",title,re.I)
+    ended=re.search(r"\b(?:no further (?:flood )?(?:warnings|watches) will be issued for this event|this is the final (?:flood )?watch|this flood watch is cancelled)\b",text,re.I)
+    # Identify product codes only if unambiguous in bulletin text.
+    codes=sorted(set(re.findall(r"\bIDQ\d{5}\b",text)))
+    return {**item,"productCodes":codes,"state":"final" if final and ended else "review_required" if final or ended else "active_candidate",
+            "finalisationConfirmed":bool(final and ended)}
+
+def reconcile(previous,editions):
+    """Lifecycle model keyed by stable verified product URL.
+    Retain on retrieval failure; never convert unknown geography to nil.
+    """
+    current=dict(previous)
+    for e in editions:
+        if not e or not e.get("url"):continue
+        key=e["url"]
+        if e.get("state")=="final" and e.get("finalisationConfirmed") is True:
+            current.pop(key,None)
+        elif e.get("state")=="active_candidate":
+            current[key]=e
+    return current
+
+def ftp_static():
+    # Documented public static products, not live GIS or guessed endpoints.
+    result={}
+    try:
+        with ftplib.FTP("ftp.bom.gov.au",timeout=20) as ftp:
+            ftp.login()
+            ftp.cwd("/anon/home/adfd/spatial/")
+            for code in ("IDM00017","IDM00020"):
+                try:
+                    data=io.BytesIO()
+                    def store(chunk):
+                        if data.tell()+len(chunk)>30_000_000:raise ValueError("Archive exceeds limit")
+                        data.write(chunk)
+                    ftp.retrbinary("RETR "+code+".zip",store)
+                    raw=data.getvalue()
+                    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                        names=z.namelist()
+                        suffixes={n.rsplit(".",1)[-1].lower() for n in names}
+                        if not {"shp","shx","dbf","prj"}<=suffixes:raise ValueError("Incomplete shapefile archive")
+                        result[code]={"status":"ok","bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"members":names}
+                except Exception as e:
+                    result[code]={"status":"unavailable","reason":str(e)[:180]}
+    except Exception as e:
+        for code in ("IDM00017","IDM00020"):
+            result.setdefault(code,{"status":"unavailable","reason":str(e)[:180]})
+    return result
+
+def check_bulletins(index):
+    def work(item):
+        try:return bulletin(item,get(item["url"]))
+        except Exception as e:return {**item,"state":"unavailable","reason":str(e)[:180]}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return list(pool.map(work,index.get("items",[])[:24]))
+
 if __name__=="__main__":
     evidence={"operational":False,"checkedUtc":dt.datetime.now(dt.timezone.utc).isoformat(),
               "warningSummary":safe(lambda:summary(get(SUMMARY))),
               "watchCatchments":safe(lambda:layer(0)),
               "warningCatchments":safe(lambda:layer(1))}
+    evidence["bulletins"]=check_bulletins(evidence["warningSummary"])
+    evidence["staticCatchments"]=ftp_static()
     print(json.dumps(evidence,ensure_ascii=False,indent=2))
     with open("flood-warning-source-evidence.json","w",encoding="utf-8") as f:json.dump(evidence,f,ensure_ascii=False,indent=2)
