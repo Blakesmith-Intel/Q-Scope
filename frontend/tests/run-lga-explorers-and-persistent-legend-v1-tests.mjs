@@ -78,8 +78,23 @@ assert.equal(burnettResult.customerUpperBound,2363,
 assert.equal(burnettResult.crossCouncilEvents,1);
 assert.equal(burnettResult.exactCustomerTotal,false);
 assert.equal(councilOutageCustomerSummary(northBurnett,[southBurnett,northBurnett]).customers,0);
-assert.match(read("../src/context-layers/power-outage-suburb-explorer-v1.js"),
- /fetchPublishedProviderLga/);
+// Both report entry points must use the exact same versioned provider cache.
+// The shared store, not either view, owns the validated provider request.
+const powerExplorerSource=read("../src/context-layers/power-outage-suburb-explorer-v1.js");
+const impactReportSource=read("../src/context-layers/qscope-community-impact-v1.js");
+const publishedPowerSource=read("../src/context-layers/power-outage-published-lga-v1.js");
+for(const view of [powerExplorerSource,impactReportSource]){
+ assert.match(view,/sharedPublishedProviderLga\.refresh\(\)/);
+ assert.match(view,/sharedPublishedProviderLga\.read\(\)/);
+ assert.doesNotMatch(view,/\bfetchPublishedProviderLga\b/);
+}
+const cacheImport=/from "\.\/power-outage-published-lga-v1\.js\?v=([^"]+)"/;
+const explorerCache=powerExplorerSource.match(cacheImport);
+const impactCache=impactReportSource.match(cacheImport);
+assert.ok(explorerCache&&impactCache,"Both views must import the versioned shared store");
+assert.equal(explorerCache[1],impactCache[1],"Both views must share one module instance");
+assert.match(publishedPowerSource,/createPublishedProviderLgaStore\(\{load=fetchPublishedProviderLga/);
+assert.match(publishedPowerSource,/export const sharedPublishedProviderLga=createPublishedProviderLgaStore\(\)/);
 assert.match(read("../src/context-layers/power-outage-suburb-explorer-v1.js"),
  /Provider-published LGA customers/);
 assert.doesNotMatch(read("../src/context-layers/power-outage-suburb-explorer-v1.js"),
