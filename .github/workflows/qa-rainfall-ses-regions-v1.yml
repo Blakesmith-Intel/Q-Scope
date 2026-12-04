@@ -65,6 +65,9 @@ jobs:
           python -m pip install --disable-pip-version-check pyshp==2.3.1
           mkdir -p _site/src/context-layers _site/data
           cp frontend/src/context-layers/significant-rainfall-operational-v1.js _site/src/context-layers/
+          # The final SES/export overlay also tests the production road filter.
+          # Copy the actual source module, as build-current-site.sh does.
+          cp frontend/src/context-layers/flood-road-closure-filter-v1.js _site/src/context-layers/
           cp frontend/src/live3d-operational-v9.js _site/src/
           cp frontend/index.html frontend/live3d-operational-v9.html _site/
           cp /tmp/qscope-basin-registry.json _site/data/qld-rainfall-basins-v1.json
