@@ -104,7 +104,54 @@ def unity_probe(html):
     section = text[start:end]
     return {"scope":"supply","status":"review_required","current_section_present":True,"unplanned_labels":len(re.findall(r"\bUnplanned outage\b",section,re.I)),"reason":"Locality mapping and completeness not yet verified; no operational counts"}
 
-SOURCES = {"redland":(REDLAND,redland),"tablelands":(TABLELANDS,tablelands),"unitywater":(UNITY,unity_probe)}
+
+SUNWATER = "https://www.sunwater.com.au/category/recreation-safety-alerts/"
+
+def sunwater_candidates(html):
+    """Discover candidate official notices; archive is not an active register."""
+    text, links = parse_page(html)
+    if "Recreation & Safety Alerts" not in text:
+        raise ValueError("Missing Sunwater alert archive heading")
+    candidates = {}
+    for href, label in links:
+        url = urljoin(SUNWATER,href)
+        if urlsplit(url).hostname != "www.sunwater.com.au" or not re.search(r"/\d{4}/\d{2}/\d{2}/",urlsplit(url).path):
+            continue
+        if not re.search(r"\b(?:boil water|drinking water|potable water supply)\b",label,re.I):
+            continue
+        candidates[url] = {"title":label,"url":url}
+    return list(candidates.values())
+
+def sunwater_clare_notice(html):
+    """Validate the known locality and current/lifted wording for the pilot.
+    Returns evidence, not statewide coverage or a complete active register."""
+    text, _ = parse_page(html)
+    if not re.search(r"\bClare Township\b",text,re.I):
+        raise ValueError("Missing Clare township notice")
+    # Cancellation takes precedence over earlier advice on the same page.
+    if re.search(r"(?:drinking|boil) water alert lifted|tap water used for drinking is now safe to consume",text,re.I):
+        return {"state":"lifted","lga":"Burdekin","location":"Clare township"}
+    if re.search(r"Sunwater advises all residents and visitors (?:to|at) (?:the )?Clare(?: Township)? to boil tap water used for drinking",text,re.I):
+        return {"state":"active_candidate","lga":"Burdekin","location":"Clare township"}
+    raise ValueError("Unrecognised notice wording")
+
+def sunwater(html):
+    candidates=sunwater_candidates(html)
+    evidence=[]
+    for record in candidates[:10]:
+        if not re.search(r"\bClare\b",record["title"],re.I):
+            continue
+        try:
+            result=sunwater_clare_notice(fetch(record["url"]))
+        except Exception as error:
+            result={"state":"unavailable","reason":str(error)[:160]}
+        evidence.append({**record,**result})
+    # A rolling archive can omit a separate cancellation or older live notice.
+    # Keep this supplementary until issue/lift lifecycle discovery is proven.
+    return {"scope":"quality","status":"review_required","candidateCount":len(candidates),
+            "noticeEvidence":evidence,"events":[],"completeWaterCoverage":False}
+
+SOURCES = {"sunwater":(SUNWATER,sunwater),"redland":(REDLAND,redland),"tablelands":(TABLELANDS,tablelands),"unitywater":(UNITY,unity_probe)}
 def fetch(url):
     request = urllib.request.Request(url,headers={"User-Agent":"Q-Scope water public-notice verification","Accept":"text/html"})
     with urllib.request.urlopen(request,timeout=25) as response:
