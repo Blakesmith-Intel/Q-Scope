@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v14",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
+const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v15",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
 // Reproduce the deployment wallboard DOM stub: even bogus placeholder nodes
 // must never be touched during a shared dependency import.
 let domReads=0;
@@ -140,7 +140,12 @@ assert.equal(get(waterReport,"Tablelands").waterImpact.quality.events[0].title,"
 assert.equal(get(waterReport,"Burdekin").waterImpact.supply.label,"Nil reported");
 assert.equal(get(waterReport,"Gold Coast").waterStatus,"Nil reported");
 assert.match(reportCsv(waterReport.rows),/1 drinking-water advisory/);
-assert.equal(get(buildImpactReport({now:now+61*60000,water:waterData}),"Burdekin").waterStatus,"Data unavailable");
+assert.equal(get(buildImpactReport({now:now+61*60000,water:waterData}),"Burdekin").waterStatus,"1 drinking-water advisory · last verified");
+assert.equal(get(buildImpactReport({now:now+61*60000,water:waterData}),"Burdekin").waterImpact.quality.checkedAt,waterData.sources.sunwater.checkedUtc);
+const retainedWater=structuredClone(waterData);retainedWater.sources.sunwater.status="retained";
+assert.match(get(buildImpactReport({now,water:retainedWater}),"Burdekin").waterStatus,/last verified/);
+assert.match(coverageNotice(buildImpactReport({now,water:retainedWater})),/water advisories retained/);
+assert.match(get(buildImpactReport({now,water:{...waterData,refreshFailed:true}}),"Burdekin").waterStatus,/last verified/);
 const lifted=structuredClone(waterData);lifted.sources.sunwater.events=[];
 assert.equal(get(buildImpactReport({now,water:lifted}),"Burdekin").waterStatus,"Nil reported");
 console.log("PASS limited operational water notice presentation, independent scope and expiry");
@@ -148,7 +153,8 @@ console.log("PASS limited operational water notice presentation, independent sco
 const sortedWater=sortImpactRows(waterReport.rows,"water");
 assert.deepEqual(sortedWater.slice(0,2).map(r=>r.name),["Burdekin","Tablelands"]);
 const agedWater=buildImpactReport({now:now+61*60000,water:waterData});
-assert.deepEqual(sortImpactRows(agedWater.rows,"water").slice(-2).map(r=>r.name),["Burdekin","Tablelands"]);
+assert.deepEqual(sortImpactRows(agedWater.rows,"water").slice(0,2).map(r=>r.name),["Burdekin","Tablelands"]);
+assert.equal(get(buildImpactReport({now:now+61*60000,water:lifted}),"Burdekin").waterStatus,"Data unavailable");
 assert.deepEqual(sortImpactRows(waterReport.rows,"flood").map(r=>r.name),sortImpactRows(waterReport.rows,"name").map(r=>r.name));
 const sample=[
  {name:"Zulu",floodRank:null,waterImpact:{supply:{events:[],label:"Data unavailable"},quality:{events:[],label:"Nil reported"}}},

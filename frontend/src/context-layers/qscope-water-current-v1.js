@@ -3,14 +3,15 @@ export const WATER_URL="https://raw.githubusercontent.com/Blakesmith-Intel/Q-Sco
 const roster={Burdekin:{key:"sunwater",host:"www.sunwater.com.au"},Tablelands:{key:"tablelands",host:"www.trc.qld.gov.au"}};
 const allowed={boil_water:"Boil water notice",do_not_consume:"Do not consume",do_not_use:"Do not use water",unplanned_supply:"Water supply disruption"};
 const ttl=60*60000,interval=15*60000;
-const fresh=(v,now)=>Number.isFinite(Date.parse(v))&&Date.parse(v)<=now+120000&&now-Date.parse(v)<ttl;
+const validTime=(v,now)=>Number.isFinite(Date.parse(v))&&Date.parse(v)<=now+120000;
+const fresh=(v,now)=>validTime(v,now)&&now-Date.parse(v)<ttl;
 const empty=label=>({label,events:[],checkedAt:null});
 export function waterImpactPresentation(data,lga,now=Date.now()){
  const supply=empty("Nil reported"),meta=roster[lga];
  if(!meta)return {summary:"Nil reported",supply,quality:empty("Nil reported")};
  const s=data?.sources?.[meta.key];
  let quality=empty("Data unavailable");
- if(data?.schema==="qscope-water-current-v1"&&data.operational===true&&fresh(data.checkedUtc,now)&&s?.lga===lga&&s.scope==="quality"&&s.status==="ok"&&fresh(s.checkedUtc,now)&&Array.isArray(s.events)){
+ if(data?.schema==="qscope-water-current-v1"&&data.operational===true&&validTime(data.checkedUtc,now)&&s?.lga===lga&&s.scope==="quality"&&["ok","retained"].includes(s.status)&&validTime(s.checkedUtc,now)&&Array.isArray(s.events)){
    const ids=new Set(),events=[];let ok=true;
    for(const event of s.events){
      try{
@@ -19,13 +20,15 @@ export function waterImpactPresentation(data,lga,now=Date.now()){
        ids.add(event.id);events.push({title:allowed[event.kind],location:event.location,url:u.href});
      }catch{ok=false;break;}
    }
-   if(ok)quality={label:events.length===1?"1 drinking-water advisory":events.length?events.length+" drinking-water advisories":"Nil reported",events,checkedAt:s.checkedUtc};
+   const stale=s.status!=="ok"||data.refreshFailed===true||!fresh(data.checkedUtc,now)||!fresh(s.checkedUtc,now);
+   if(ok&&events.length)quality={label:(events.length===1?"1 drinking-water advisory":events.length+" drinking-water advisories")+(stale?" · last verified":""),events,checkedAt:s.checkedUtc,stale};
+   else if(ok&&!stale)quality={label:"Nil reported",events,checkedAt:s.checkedUtc,stale:false};
  }
  return {summary:quality.label,supply,quality};
 }
 export function createWaterStore({now=()=>Date.now(),fetchImpl=(...a)=>fetch(...a)}={}){
- let data=null,attempt=-Infinity,pending=null;
- return {read:()=>data,refresh(){
+ let data=null,attempt=-Infinity,pending=null,failed=false;
+ return {read:()=>failed&&data?{...data,refreshFailed:true}:data,refresh(){
    if(pending)return pending;
    if(now()-attempt<interval)return Promise.resolve(data);
    attempt=now();
@@ -35,10 +38,11 @@ export function createWaterStore({now=()=>Date.now(),fetchImpl=(...a)=>fetch(...
        const response=await fetchImpl(WATER_URL,{cache:"no-store",signal:controller.signal});
        if(!response.ok)throw Error("Water snapshot unavailable");
        const next=await response.json();
-       if(next?.schema!=="qscope-water-current-v1"||next.operational!==true||!fresh(next.checkedUtc,now()))throw Error("Water snapshot invalid or expired");
-       data=next;
+       if(next?.schema!=="qscope-water-current-v1"||next.operational!==true||!validTime(next.checkedUtc,now())||!next.sources)throw Error("Water snapshot invalid");
+       if(data&&Date.parse(next.checkedUtc)<Date.parse(data.checkedUtc))throw Error("Older water snapshot");
+       data=next;failed=false;
      }finally{clearTimeout(timer);}
-   }).catch(()=>{}).then(()=>data).finally(()=>{pending=null;});
+   }).catch(()=>{failed=true;}).then(()=>data).finally(()=>{pending=null;});
    return pending;
  }};
 }

@@ -1,6 +1,6 @@
 import {floodImpactPresentation,sharedFloodStore} from "./qscope-flood-current-v1.js?v=20261205-flood-v2";
 // Read-only consolidation of road, power and water snapshots. No relay or map changes.
-import {waterImpactPresentation,sharedWaterStore} from "./qscope-water-current-v1.js?v=20261205-water-v2";
+import {waterImpactPresentation,sharedWaterStore} from "./qscope-water-current-v1.js?v=20261205-water-v3";
 import {publishedLgaKey,sharedPublishedProviderLga} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
 import {roadOwnershipClass} from "./road-ownership-report-v1.js?v=road-ownership-report-20261027-v1";
 export const COUNCILS=Object.freeze([
@@ -171,6 +171,7 @@ export function coverageNotice(report){
  if(report.fallbackProviders.length)issues.push("using existing provider outage records where published council totals are unavailable");
  if(report.unallocatedMapEvents&&report.fallbackProviders.length)issues.push("some outage customer counts cannot be assigned to one council");
  if(report.unknownPower.length)issues.push("some electricity outages could not be assigned to a council");
+ if(report.rows.some(r=>r.waterImpact?.quality?.stale))issues.push("water advisories retained from last verified official notices; consult the issuing authority for current status");
  if(report.rows.some(r=>r.floodImpact?.partial))issues.push("flood warning coverage incomplete or unavailable; Nil reported means no warning in the available data, not an all-clear");
  return issues.length?"Data notice: "+issues.join("; ")+". Figures show confirmed information only.":"";
 }
@@ -251,7 +252,7 @@ export function mountCommunityImpactReport(){
        const line=make("p",event.title+" · "+event.location);
        const a=make("a"," Official source ↗");a.href=event.url;a.target="_blank";a.rel="noopener noreferrer";line.append(a);detail.append(line);
      }
-     if(scope.checkedAt)detail.append(make("p","Checked: "+stamp(scope.checkedAt)));
+     if(scope.checkedAt)detail.append(make("p",(scope.stale?"Last verified (not rechecked): ":"Checked: ")+stamp(scope.checkedAt)));
    }
    detail.append(sectionHeading("Flood warning","flood"));
    const floodLine=make("p",r.floodStatus+" · Issued catchment applicability, not inundation extent.");

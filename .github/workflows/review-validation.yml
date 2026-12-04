@@ -123,7 +123,7 @@ jobs:
           ! grep -Fq 'isWindHookQaPreview' _site/src/live3d-operational-v9.js
 
       - name: Audit final root navigation and map package (no deployment)
-        if: github.head_ref == 'feature/flood-warning-lga-v1' || github.head_ref == 'feature/flood-polygon-details-20261205'
+        if: github.head_ref == 'feature/flood-warning-lga-v1' || github.head_ref == 'feature/flood-polygon-details-20261205' || github.head_ref == 'fix/water-notice-retention-20261205'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -139,3 +139,5 @@ jobs:
           python scripts/package-qscope-wallboard-v1.py
           python3 scripts/apply-qscope-flood-navigation-v1.py
           node frontend/tests/run-qscope-community-impact-v1-tests.mjs --packaged
+          python3 scripts/test_qscope_water_source_probe_v1.py
+          python3 scripts/test_qscope_water_current_v1.py
