@@ -4,6 +4,7 @@ import {writeFile} from "node:fs/promises";
 const providers=[
  {name:"Telstra",url:"https://www.telstra.com.au/outages",hosts:["telstra.com.au","telstra.com"]},
  {name:"Optus",url:"https://www.optus.com.au/living-network/service-status",hosts:["optus.com.au","spatialbuzz.net"]},
+ {name:"Optus direct checker",url:"https://opt-au.spatialbuzz.net/cust/6E867DF0/au-opt-integration-health-iframe-src.html?origin=https%3A%2F%2Fwww.optus.com.au",hosts:["optus.com.au","spatialbuzz.net"]},
  {name:"Vodafone",url:"https://www.vodafone.com.au/network/status",hosts:["vodafone.com.au","tpgtelecom.com.au"]}
 ];
 const hostAllowed=(host,roots)=>roots.some(root=>host===root||host.endsWith("."+root));
@@ -24,10 +25,21 @@ try{
    // Block third-party advertising, analytics and media; no data collection from them.
    await ctx.route("**/*",route=>["media","font"].includes(route.request().resourceType())?route.abort():route.continue());
    const page=await ctx.newPage(),pending=new Set(),seen=new Set();
+   let globalRequest=null;
    page.on("response",response=>{
      const req=response.request(),u=new URL(response.url());
      if(!hostAllowed(u.hostname,p.hosts)||!["fetch","xhr"].includes(req.resourceType()))return;
      const endpoint=cleanPath(response.url()),method=req.method(),status=response.status(),type=response.headers()["content-type"]??"";
+     // Only explicitly public state codes for the known Telstra global
+     // endpoint may be recorded. Never reuse session/header tokens.
+     if(p.name==="Telstra"&&u.hostname==="prod.okapi.ogw.evolve.okapi.telstra.com"&&u.pathname==="/tcom-ext/v1/outages/global-outage"&&method==="GET"&&status===200){
+       const state=u.searchParams.get("state");
+       if(state!==null&&/^(?:QLD|NSW|VIC|TAS|SA|WA|NT|ACT|ALL|Australia|Queensland)?$/i.test(state)){
+         result.globalState=state;
+         globalRequest=new URL(u.origin+u.pathname);
+         globalRequest.searchParams.set("state",state);
+       }
+     }
      const key=endpoint+"|"+method+"|"+status;
      if(seen.has(key)||result.requests.length>=80)return;
      seen.add(key);
@@ -73,6 +85,43 @@ try{
              await page.waitForTimeout(7000);
            }
          }
+       }
+     }
+     if(p.name==="Telstra"){
+       // A single normal public suburb search, not a sweep or individual address.
+       const suburb=page.getByRole("button",{name:"Suburb",exact:true}).first();
+       if(await suburb.count()&&await suburb.isVisible()){
+         await suburb.click({timeout:5000});
+         const fields=await page.locator("input,select,[role=combobox]").evaluateAll(ns=>ns.filter(n=>n.getClientRects().length).map(n=>({tag:n.tagName,type:n.getAttribute("type"),role:n.getAttribute("role"),placeholder:n.getAttribute("placeholder"),aria:n.getAttribute("aria-label"),name:n.getAttribute("name")})));
+         result.suburbFields=fields;
+         const input=page.locator('input[placeholder*="suburb" i],input[aria-label*="suburb" i]').filter({visible:true}).first();
+         if(await input.count()){
+           await input.fill("Townsville",{timeout:5000});
+           await page.waitForTimeout(1800);
+           const option=page.getByRole("option",{name:/Townsville.*QLD|Townsville.*4810/i}).first();
+           if(await option.count()&&await option.isVisible()){
+             await option.click({timeout:5000});
+             const search=page.getByRole("button",{name:"Search",exact:true}).first();
+             if(await search.count()&&await search.isEnabled())await search.click({timeout:5000});
+             result.publicSuburbSearch="Townsville QLD";
+             await page.waitForTimeout(5000);
+           }
+         }
+       }
+       if(globalRequest){
+         // Independent cookie-free fetch of the exact observed URL. No API keys
+         // or browser session credentials are copied. Do not retry refusals.
+         try{
+           const response=await fetch(globalRequest,{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(15000)});
+           const direct={status:response.status,contentType:response.headers.get("content-type")};
+           if(response.ok&&/json/i.test(direct.contentType??"")){
+             const payload=await response.json();
+             direct.shape=shape(payload);
+             direct.lastUpdated=typeof payload?.data?.last_updated==="string"?payload.data.last_updated.slice(0,80):null;
+             direct.massEventCount=Array.isArray(payload?.data?.mass_events)?payload.data.mass_events.length:null;
+           }
+           result.directGlobal=direct;
+         }catch(e){result.directGlobal={error:String(e.message).slice(0,120)};}
        }
      }
      await Promise.allSettled([...pending]);
