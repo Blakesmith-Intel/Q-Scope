@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/publish-qscope-flood-v1.yml'
       - 'scripts/qscope_flood_current_v1.py'
+      - 'scripts/build_qscope_flood_map_geometry_v1.py'
       - 'scripts/validate_qscope_flood_scope_v1.py'
       - 'data/flood-catchment-lga-candidate-v1.json'
       - 'data/flood-forecast-site-lga-v1.json'
@@ -37,12 +38,15 @@ jobs:
             git worktree add --detach "$dest" HEAD
             git -C "$dest" switch --orphan flood-data-v1
           fi
+          if [ ! -s "$dest/flood-geometry-v1.json" ]; then
+            python3 scripts/build_qscope_flood_map_geometry_v1.py --output "$dest/flood-geometry-v1.json"
+          fi
           python3 scripts/qscope_flood_current_v1.py --previous "$dest/flood-current.json" --output "$RUNNER_TEMP/flood-current.json"
           cp "$RUNNER_TEMP/flood-current.json" "$dest/flood-current.json"
           cd "$dest"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add flood-current.json
+          git add flood-current.json flood-geometry-v1.json
           git diff --cached --quiet && exit 0
           git commit -m 'Refresh verified official flood warnings'
           git push origin HEAD:refs/heads/flood-data-v1

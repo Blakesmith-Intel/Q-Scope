@@ -58,6 +58,8 @@ jobs:
           node frontend/tests/run-qscope-community-impact-v1-tests.mjs
       - name: Collect candidate live snapshot without publication
         run: python3 scripts/qscope_flood_current_v1.py --output flood-current.json
+      - name: Build and validate static official map geometry
+        run: python3 scripts/build_qscope_flood_map_geometry_v1.py --output flood-geometry-v1.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -68,3 +70,4 @@ jobs:
             flood-scope-evidence.json
             flood-paired-scope-evidence.json
             flood-current.json
+            flood-geometry-v1.json

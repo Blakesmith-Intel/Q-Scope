@@ -285,3 +285,7 @@ Higher severity markers are deliberately drawn in front of lower severity marker
 ## Historical release records
 
 Earlier operator guides and exact releases remain available from Git history and [Restore instructions](BASELINE_RESTORE.md). This current edition supersedes their older frame counts, menu descriptions and polling instructions.
+
+
+### Approved navigation and issued flood warning candidate (5 December 2026)
+Pending production validation: Dashboard becomes a prominent top-of-sidebar shortcut, with the existing toolbar Dashboard link retained for hidden controls. The consolidated LGA report is also promoted. Five sections: Radar & Storms, Weather Warnings, Rainfall & Wind, Flooding, Community Impacts. Flooding adds independently selectable issued flood warnings and Flood Watches, and an issued-warning report with source links and issue/expiry times; original gauge report and controls remain. Catchment colours represent issued severity, not inundation extent. Watches use dashed outlines. Existing gauge observations remain independent. Weather Warnings retains severe weather and cyclones; Rainfall & Wind retains rainfall periods, AEP and wind reports; Community Impacts retains original road/power council explorers and QFD controls. No removed datasets; map tools and wallboard remain unchanged. New flood snapshot uses target 15-minute GitHub publication and shared browser refresh, no added relay requests. Partial/stale coverage must not be interpreted as no warning. Final production activation not yet confirmed.

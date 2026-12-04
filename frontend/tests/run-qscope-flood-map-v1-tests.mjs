@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+const base=process.argv.includes("--packaged")?"../../_site/src/context-layers/":"../src/context-layers/";
+const {floodAreas,matchFloodPolygons}=await import(new URL(base+"qscope-flood-map-v1.js",import.meta.url));
+const now=Date.parse("2026-12-05T00:00:00Z");
+const e={product:"IDQ20829",aac:"QLD_RC170",description:"Condamine",severity:"Minor",kind:"warning",scope:"issued-area-applicability",issued:"2026-12-04T00:00:00Z",expiry:"2026-12-07T00:00:00Z"};
+const snapshot={schema:"qscope-flood-current-v1",operational:true,checkedUtc:new Date(now).toISOString(),coverage:"current",rows:{"Western Downs":[e],Toowoomba:[e]}};
+const areas=floodAreas(snapshot,now);
+assert.equal(areas.length,1);assert.deepEqual(areas[0].lgas,["Western Downs","Toowoomba"]);
+const feature={properties:{product:"IDQ20829",aac:"QLD_RC170",layer:"IDM00017"}};
+assert.equal(matchFloodPolygons(areas,new Map([["IDM00017:QLD_RC170",feature]])).found.length,1);
+assert.equal(matchFloodPolygons(areas,new Map([["IDM00017:QLD_RC170",{properties:{product:"IDQ20830"}}]])).missing.length,1);
+assert.equal(floodAreas({...snapshot,rows:{"Western Downs":[]}},now).length,0);
+assert.equal(floodAreas(snapshot,now+61*60000).length,0);
+assert.equal(matchFloodPolygons([{...areas[0],scope:"forecast-site"}],new Map()).missing.length,0);
+console.log("PASS issued geometry identity, LGA deduplication, expiry and finalisation removal");

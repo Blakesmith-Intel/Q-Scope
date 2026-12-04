@@ -485,6 +485,9 @@ jobs:
       - name: Package and verify Q-SCOPE operations wallboard
         run: python scripts/package-qscope-wallboard-v1.py
 
+      - name: Apply and audit final flood navigation
+        run: python3 scripts/apply-qscope-flood-navigation-v1.py
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 

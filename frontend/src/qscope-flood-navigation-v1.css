@@ -1,0 +1,18 @@
+/* Scoped UI only: original control IDs and handler bindings preserved. */
+body.simple-ui #controlSidebar .qscope-primary-shortcuts{display:grid;gap:7px;margin:4px 0 8px}
+body.simple-ui #controlSidebar #qscopeDashboardShortcut{display:grid;grid-template-columns:24px minmax(0,1fr) 14px;gap:9px;align-items:center;min-height:50px;padding:8px 10px;border:1px solid #5bd5cf;border-radius:10px;background:#16434b;color:#edffff;text-decoration:none;box-sizing:border-box;font-size:15px}
+#qscopeDashboardShortcut small{display:block;font-size:11px;color:#b7d9dc;font-weight:500}
+#qscopeDashboardShortcut:focus-visible,#qscopeDashboardView:focus-visible{outline:2px solid #7ff8ed;outline-offset:2px}
+#qscopeDashboardShortcut:hover{background:#20535c}
+body.simple-ui #controlSidebar .qscope-primary-shortcuts #openQscopeCommunityImpactReport{margin:0;min-height:44px;white-space:normal}
+body.simple-ui #controlSidebar .qscope-menu-heading{display:flex;align-items:center;gap:9px;min-width:0}
+.qscope-menu-icon{color:#a4d9e8;display:inline-flex;width:20px;justify-content:center;font-size:18px}
+body.simple-ui #controlSidebar details.operational-menu-section>summary.section-title::after,body.simple-ui #controlSidebar #severeWeatherDetails>summary.section-title::after{content:"▾";font-size:15px}
+body.simple-ui #controlSidebar details.operational-menu-section[open]>summary.section-title::after,body.simple-ui #controlSidebar #severeWeatherDetails[open]>summary.section-title::after{content:"▴"}
+body.simple-ui #controlSidebar #floodingDetails .severe-weather-flood{min-width:0}
+body.simple-ui #controlSidebar #floodingDetails .flood-legend-disclosure{margin-top:8px}
+body.simple-ui #controlSidebar #communityImpactsDetails .sidebar-shortcuts{display:grid;gap:5px;margin-top:8px}
+.qscope-flood-keys{display:grid;gap:5px}.qscope-flood-keys span::before{content:"";display:inline-block;width:16px;height:12px;background:var(--key);border-radius:3px;margin-right:7px}.qscope-flood-keys span.watch::before{background:transparent;border:2px dashed var(--key)}
+#issuedFloodReport:not([open]){display:none}#issuedFloodReport{box-sizing:border-box;width:min(94vw,860px);max-height:88dvh;overflow:auto;padding:16px;background:#10242d;color:#edf6fa;border:1px solid #56818e;border-radius:10px}
+#issuedFloodReport::backdrop{background:#0009}#issuedFloodReport header{display:flex;justify-content:space-between;align-items:center;gap:8px}#issuedFloodReport h2{font-size:18px}#issuedFloodReport article{border-top:1px solid #345260;padding:9px 0}#issuedFloodReport a{color:#7edbdc}#issuedFloodReport p{overflow-wrap:anywhere}
+@media(max-width:700px){body.simple-ui #controlSidebar #qscopeDashboardShortcut{min-height:48px;font-size:14px}#issuedFloodReport{width:94vw}}
