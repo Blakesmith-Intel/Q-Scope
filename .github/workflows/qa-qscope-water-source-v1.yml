@@ -1,0 +1,32 @@
+name: Q-Scope water source feasibility
+on:
+  pull_request:
+    paths:
+      - 'frontend/src/context-layers/qscope-water-impact-presentation-v1.js'
+      - 'frontend/tests/run-qscope-water-impact-presentation-v1-tests.mjs'
+      - 'scripts/qscope_water_hybrid_v1.py'
+      - 'scripts/test_qscope_water_hybrid_v1.py'
+      - 'scripts/qscope_water_source_probe_v1.py'
+      - 'scripts/test_qscope_water_source_probe_v1.py'
+      - '.github/workflows/qa-qscope-water-source-v1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run fail-closed parser fixtures
+        run: python3 scripts/test_qscope_water_source_probe_v1.py
+      - name: Test concise water report presentation
+        run: node frontend/tests/run-qscope-water-impact-presentation-v1-tests.mjs
+      - name: Test hybrid source coverage safeguards
+        run: python3 scripts/test_qscope_water_hybrid_v1.py
+      - name: Retrieve unified provider and Guardian evidence
+        run: python3 scripts/qscope_water_hybrid_v1.py --output water-source-evidence.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qscope-water-source-evidence
+          path: water-source-evidence.json
