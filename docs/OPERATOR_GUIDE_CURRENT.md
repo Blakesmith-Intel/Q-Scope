@@ -1,5 +1,10 @@
 # Q-SCOPE — current operator guide
 
+## 5 December 2026 — LGA Community Impact Report (development candidate)
+
+Under **Community Impacts**, open **Consolidated LGA Community Impact Report**. Search Queensland's 77 council areas and the Weipa administration area, sort by closure count or provider-confirmed affected power customers, select a council to view its incident summary, or export the filtered overview as CSV. The existing QLDTraffic and Ergon/Energex report snapshots are reused without extra network polling. Road ownership is only available when the existing road-type reference is fresh; otherwise it remains unverified. Power figures are publisher-verified allocations from the existing mirror, not estimated by geometry. Partial, stale and unavailable are distinct from current zero. Water and telecommunications are explicitly not integrated. SES filtering, environmental context and map-centering are outstanding. This candidate is not yet operator-accepted or deployed; the existing release and restore refs remain unchanged.
+
+
 **Platform:** Q-SCOPE — *Queensland Situational Awareness*. Formerly StormTracker. Following the repository rename, the public application now lives at `https://blakesmith-intel.github.io/Q-Scope/`. The historical StormTracker repository name, old documentation titles, existing relay endpoints and service identifiers remain in archived technical records as appropriate. Q-SCOPE is an independent situational-awareness viewer, **not** an official Queensland Government, BoM or emergency-service warning authority.
 
 **Edition:** 3 December 2026 AEST (dual-period AEP change; deployment/visual verification pending) | **Applies to:** the 20 November interface plus the 26 November rainfall rollover and wind peak-time follow-up; operator wind display verification pending.
