@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v11",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
+const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v12",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
 // Reproduce the deployment wallboard DOM stub: even bogus placeholder nodes
 // must never be touched during a shared dependency import.
 let domReads=0;
@@ -32,7 +32,8 @@ const missing=buildImpactReport({now});
 assert.equal(get(missing,"Gold Coast").roadCount,null);
 assert.equal(get(missing,"Gold Coast").customers,null);
 assert.equal(get(missing,"Gold Coast").waterStatus,"Nil reported");
-assert.equal(get(missing,"Gold Coast").telecomStatus,"not integrated");
+assert.equal(get(missing,"Gold Coast").floodStatus,"Data unavailable");
+assert.equal(get(missing,"Gold Coast").floodRank,null);
 const road={loaded:true,at:now-60000,status:{kind:"ok"},groups:[
  {name:"Gold Coast City Council",items:[{id:"1",summary:{roadName:"A"}},{id:"1",summary:{roadName:"A"}},{id:"2",summary:{roadName:"B"}}]},
  {name:"Scenic Rim Regional Council",items:[{id:"3"}]}
@@ -66,7 +67,8 @@ report=buildImpactReport({now,power:{...power,snapshot:{...snapshot,snapshotUtc:
 assert.equal(get(report,"Gold Coast").customers,null);
 report=buildImpactReport({now,power:{...power,message:"Source unavailable"}});
 assert.equal(get(report,"Gold Coast").powerStatus,"retained");
-assert.match(reportCsv(report.rows),/not integrated/);
+assert.match(reportCsv(report.rows),/Flood warning/);
+assert.doesNotMatch(reportCsv(report.rows),/Telecommunications/);
 assert.match(reportCsv([{...get(report,"Gold Coast"),name:"=1+1"}]),/"'=1\+1"/);
 console.log("PASS: 78 LGA areas, duplicate closure handling, stale/partial/unavailable source states, CSV safety");
 
@@ -147,15 +149,15 @@ const sortedWater=sortImpactRows(waterReport.rows,"water");
 assert.deepEqual(sortedWater.slice(0,2).map(r=>r.name),["Burdekin","Tablelands"]);
 const agedWater=buildImpactReport({now:now+61*60000,water:waterData});
 assert.deepEqual(sortImpactRows(agedWater.rows,"water").slice(-2).map(r=>r.name),["Burdekin","Tablelands"]);
-assert.deepEqual(sortImpactRows(waterReport.rows,"telecom").map(r=>r.name),sortImpactRows(waterReport.rows,"name").map(r=>r.name));
+assert.deepEqual(sortImpactRows(waterReport.rows,"flood").map(r=>r.name),sortImpactRows(waterReport.rows,"name").map(r=>r.name));
 const sample=[
- {name:"Zulu",telecomCount:null,waterImpact:{supply:{events:[],label:"Data unavailable"},quality:{events:[],label:"Nil reported"}}},
- {name:"Beta",telecomCount:2,waterImpact:{supply:{events:[{}]},quality:{events:[{},{}]}}},
- {name:"Alpha",telecomCount:2,waterImpact:{supply:{events:[{}]},quality:{events:[{}]}}},
- {name:"Gamma",telecomCount:0,waterImpact:{supply:{events:[]},quality:{events:[]}}},
+ {name:"Zulu",floodRank:null,waterImpact:{supply:{events:[],label:"Data unavailable"},quality:{events:[],label:"Nil reported"}}},
+ {name:"Beta",floodRank:2,waterImpact:{supply:{events:[{}]},quality:{events:[{},{}]}}},
+ {name:"Alpha",floodRank:2,waterImpact:{supply:{events:[{}]},quality:{events:[{}]}}},
+ {name:"Gamma",floodRank:0,waterImpact:{supply:{events:[]},quality:{events:[]}}},
 ];
 assert.deepEqual(sortImpactRows(sample,"water").map(r=>r.name),["Beta","Alpha","Gamma","Zulu"]);
-assert.deepEqual(sortImpactRows(sample,"telecom").map(r=>r.name),["Alpha","Beta","Gamma","Zulu"]);
+assert.deepEqual(sortImpactRows(sample,"flood").map(r=>r.name),["Alpha","Beta","Gamma","Zulu"]);
 assert.equal(sample[0].name,"Zulu","Sort must not mutate source rows");
 assert.match(reportCsv(sortedWater).split("\r\n")[1],/^"Burdekin"/);
-console.log("PASS water and telecommunications sort, ties, unavailable data and CSV order");
+console.log("PASS water and flood warning sort, ties, unavailable data and CSV order");

@@ -138,7 +138,7 @@ export function buildImpactReport({road,ownership,power,powerMap,water,now=Date.
    const waterImpact=waterImpactPresentation(water,name,now);
    return {name,key,roadStatus,roadCount:roadFresh?items.length:null,items,split,
      roadAt:roadFresh?road.at:null,powerStatus,customers,events,powerProviders,
-     waterStatus:waterImpact.summary,waterImpact,telecomCount:null,telecomStatus:"not integrated"};
+     waterStatus:waterImpact.summary,waterImpact,floodStatus:"Data unavailable",floodRank:null};
  });
  return {rows,roadState,pState,roadAt:roadFresh?road.at:null,ownerAt:owner?ownership.at:null,
    unknownRoads:uniq(unknown).length,unknownPower:powerUnknown,powerAt:pValid?p.snapshotUtc:mapped.at,providers,
@@ -165,10 +165,24 @@ export function coverageNotice(report){
 const stamp=v=>v?new Date(v).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",dateStyle:"short",timeStyle:"short"})+" AEST":"Unavailable";
 const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const $=id=>document.getElementById(id);
+// Accessible inline icons, no third-party icon library or image requests.
+const sectionIcons={
+ road:["M8 2 3 22 M16 2l5 20 M12 3v4 M12 10v4 M12 17v4"],
+ power:["M4 22 7 2 M20 22 17 2 M3 7h18 M5 11h14 M7 2h10 M8 17h8"],
+ water:["M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13Z M8 16c0 2 1 3 3 4"],
+ flood:["M2 13l5-5 5 5 M4 11v5 M10 11v5 M2 18q2-3 5 0t5 0 5 0 5 0 M2 22q2-3 5 0t5 0 5 0 5 0 M17 3v9 M14 6l3-3 3 3"]
+};
+function sectionHeading(label,kind){
+ const h=make("h4",null,"impact-section-heading");
+ const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
+ for(const [k,v] of Object.entries({viewBox:"0 0 24 24",width:"24",height:"24",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true",focusable:"false"}))svg.setAttribute(k,v);
+ for(const path of sectionIcons[kind]){const node=document.createElementNS(ns,"path");node.setAttribute("d",path);svg.append(node);}
+ h.append(svg,document.createTextNode(label));return h;
+}
 const csvCell=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
 export function reportCsv(rows){return [
- ["LGA","Road closures","Road status","State-controlled","Local","Ownership unverified","Unplanned power outage customers","Unplanned power outages","Power status","Water","Telecommunications"],
- ...rows.map(r=>[r.name,r.roadCount,r.roadStatus,r.roadCount==null?null:r.split.state,r.roadCount==null?null:r.split.local,r.roadCount==null?null:r.split.unverified,r.customers,r.events,r.powerStatus,r.waterStatus,r.telecomStatus])
+ ["LGA","Road closures","Road status","State-controlled","Local","Ownership unverified","Unplanned power outage customers","Unplanned power outages","Power status","Water","Flood warning"],
+ ...rows.map(r=>[r.name,r.roadCount,r.roadStatus,r.roadCount==null?null:r.split.state,r.roadCount==null?null:r.split.local,r.roadCount==null?null:r.split.unverified,r.customers,r.events,r.powerStatus,r.waterStatus,r.floodStatus])
  ].map(row=>row.map(csvCell).join(",")).join("\r\n");}
 // Sort actual event counts, never display strings. Null means data unavailable.
 export function sortImpactRows(rows,mode){
@@ -176,7 +190,7 @@ export function sortImpactRows(rows,mode){
  const score=r=>{
    if(mode==="roads")return count(r.roadCount);
    if(mode==="power")return count(r.customers);
-   if(mode==="telecom")return count(r.telecomCount);
+   if(mode==="flood")return count(r.floodRank);
    if(mode==="water"){
      const scopes=[r.waterImpact?.supply,r.waterImpact?.quality];
      const n=scopes.reduce((sum,s)=>sum+(Array.isArray(s?.events)?s.events.length:0),0);
@@ -202,7 +216,7 @@ export function mountCommunityImpactReport(){
  function selected(){return rows.find(r=>r.key===select.value);}
  function renderDetail(){
    const r=selected();detail.replaceChildren();if(!r)return;
-   detail.append(make("h3",r.name),make("p","Road closures: "+metric(r.roadCount)));
+   detail.append(make("h3",r.name),sectionHeading("Road closures","road"),make("p","Closures: "+metric(r.roadCount)));
    if(r.roadAt)detail.append(make("p","Updated: "+stamp(r.roadAt)));
    if(r.roadCount!=null)detail.append(make("p","State-controlled: "+r.split.state+" · Local: "+r.split.local+(r.split.unverified?" · Ownership not confirmed: "+r.split.unverified:"")));
    for(const record of r.items){
@@ -210,7 +224,7 @@ export function mountCommunityImpactReport(){
      line.append(document.createTextNode(" · Updated "+String(s.lastUpdated??"unavailable")));
      detail.append(line);
    }
-   detail.append(make("h3","Unplanned power outages"),make("p",(r.powerStatus==="partial"?"Confirmed customers: ":"Customers: ")+metric(r.customers)+" · Outages: "+metric(r.events)));
+   detail.append(sectionHeading("Unplanned power outages","power"),make("p",(r.powerStatus==="partial"?"Confirmed customers: ":"Customers: ")+metric(r.customers)+" · Outages: "+metric(r.events)));
    if(!r.powerProviders.length)detail.append(make("p","Provider coverage not verified."));
    for(const p of r.powerProviders){
      const line=make("p",p.name+": "+(p.count===null?"Customers unavailable":fmt(p.count)+" customers")+(p.events!==null?" · "+fmt(p.events)+" outages":"")+(p.at?" · "+(p.basis==="mapped"?"Checked: ":"Updated: ")+stamp(p.at):""));
@@ -218,7 +232,7 @@ export function mountCommunityImpactReport(){
      try{const url=new URL(p.url);if(url.protocol==="https:"){const a=make("a"," Official source ↗");a.href=url.href;a.target="_blank";a.rel="noopener noreferrer";line.append(a);}}catch{}
      detail.append(line);
    }
-   detail.append(make("h3","Water"));
+   detail.append(sectionHeading("Water","water"));
    for(const [label,scope] of [["Supply disruptions",r.waterImpact.supply],["Drinking-water advisories",r.waterImpact.quality]]){
      detail.append(make("p",label+": "+scope.label));
      for(const event of scope.events){
@@ -227,7 +241,9 @@ export function mountCommunityImpactReport(){
      }
      if(scope.checkedAt)detail.append(make("p","Checked: "+stamp(scope.checkedAt)));
    }
-   detail.append(make("p","Telecommunications: Telstra and Optus under validation. Vodafone is not included."));
+   detail.append(sectionHeading("Flood warning","flood"));
+   const floodLine=make("p",r.floodStatus+" · LGA allocation not yet verified.");
+   const floodLink=make("a"," Official BoM warnings ↗");floodLink.href="https://www.bom.gov.au/qld/warnings.shtml";floodLink.target="_blank";floodLink.rel="noopener noreferrer";floodLine.append(floodLink);detail.append(floodLine);
  }
  function filtered(){
    const q=search.value.trim().toLowerCase(),mode=sort.value;
@@ -239,7 +255,7 @@ export function mountCommunityImpactReport(){
    for(const r of filtered()){
      const tr=make("tr"),td=make("td"),btn=make("button",r.name);
      btn.type="button";btn.addEventListener("click",()=>{select.value=r.key;renderDetail();detail.scrollIntoView({block:"nearest"});});
-     td.append(btn);tr.append(td,make("td",metric(r.roadCount,r.roadStatus)),make("td",metric(r.customers,r.powerStatus)),make("td",r.waterStatus),make("td","Not integrated"));body.append(tr);
+     td.append(btn);tr.append(td,make("td",metric(r.roadCount,r.roadStatus)),make("td",metric(r.customers,r.powerStatus)),make("td",r.waterStatus),make("td",r.floodStatus));body.append(tr);
    }
  }
  function refresh(){

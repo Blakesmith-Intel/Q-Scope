@@ -6,7 +6,7 @@ import subprocess
 
 site=Path("_site")
 layers=site/"src/context-layers"
-version="20261205-community-impact-v11"
+version="20261205-community-impact-v12"
 name="qscope-community-impact-v1.js"
 copy2(Path("frontend/src/context-layers")/name,layers/name)
 copy2(Path("frontend/src/context-layers/qscope-water-current-v1.js"),layers/"qscope-water-current-v1.js")
@@ -53,19 +53,19 @@ replace_once(html,anchor,anchor+"\n"+button)
 dialog="""
 <dialog id="qscopeCommunityImpactReport" aria-labelledby="qscopeImpactTitle">
   <header><h2 id="qscopeImpactTitle">Consolidated LGA Community Impact Report</h2><button id="closeQscopeCommunityImpactReport" type="button">Close</button></header>
-  <p>Queensland · primary infrastructure · confirmed figures. Only applicable electricity distributors are listed. Water impacts reflect available official notices. Nil reported does not necessarily indicate an absence of disruption or water quality issues. Consult the issuing authority. Telecommunications: Telstra and Optus coverage under validation. Vodafone is not included; no verified public outage feed.</p>
+  <p>Queensland · primary infrastructure · confirmed figures. Only applicable electricity distributors are listed. Water impacts reflect available official notices. Nil reported does not necessarily indicate an absence of disruption or water quality issues. Consult the issuing authority. Flood warnings require verified BoM catchment-to-LGA allocation; unavailable data is not an all-clear.</p>
   <p id="qscopeImpactStatus" role="status">Waiting for verified data…</p>
   <div class="impact-controls">
     <label>Find LGA <input id="qscopeImpactSearch" type="search" placeholder="Council name"></label>
-    <label>Sort <select id="qscopeImpactSort"><option value="name">LGA name</option><option value="roads">Road closures</option><option value="power">Unplanned power outage customers</option><option value="water">Water impacts</option><option value="telecom">Telecommunications outages</option></select></label>
+    <label>Sort <select id="qscopeImpactSort"><option value="name">LGA name</option><option value="roads">Road closures</option><option value="power">Unplanned power outage customers</option><option value="water">Water impacts</option><option value="flood">Flood warning severity</option></select></label>
     <button type="button" id="qscopeImpactExport">Export filtered CSV</button>
   </div>
-  <div class="impact-table"><table><thead><tr><th scope="col">LGA</th><th scope="col">Road closures</th><th scope="col">Unplanned power outage customers</th><th scope="col">Water</th><th scope="col">Telecommunications</th></tr></thead><tbody id="qscopeImpactRows"></tbody></table></div>
+  <div class="impact-table"><table><thead><tr><th scope="col">LGA</th><th scope="col">Road closures</th><th scope="col">Unplanned power outage customers</th><th scope="col">Water</th><th scope="col">Flood warning</th></tr></thead><tbody id="qscopeImpactRows"></tbody></table></div>
   <label>Individual LGA report <select id="qscopeImpactLga"></select></label>
   <section id="qscopeImpactDetail" aria-label="Selected LGA report"></section>
 </dialog>
 <script type="module">
-import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v11";
+import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v12";
 mountCommunityImpactReport();
 </script>
 """
@@ -88,6 +88,8 @@ css="""
 #qscopeCommunityImpactReport a{color:#7edbdc}
 #qscopeImpactDetail{margin-top:8px;border-top:1px solid #345260}
 #qscopeImpactDetail p{margin:6px 0}
+#qscopeImpactDetail .impact-section-heading{display:flex;align-items:center;gap:9px;margin:16px 0 8px;padding:9px 0 4px;border-top:1px solid #345260;color:#a8e1ea;font-size:15px;font-weight:700}
+#qscopeImpactDetail .impact-section-heading svg{flex:0 0 24px;color:#8fd5e6}
 </style>
 """
 replace_once(html,"</head>",css+"\n</head>")
