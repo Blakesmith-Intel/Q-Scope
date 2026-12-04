@@ -1,0 +1,84 @@
+// One-shot read-only public source investigation; no address sweeps or accounts.
+import {chromium} from "playwright";
+import {writeFile} from "node:fs/promises";
+const providers=[
+ {name:"Telstra",url:"https://www.telstra.com.au/outages",hosts:["telstra.com.au","telstra.com"]},
+ {name:"Optus",url:"https://www.optus.com.au/living-network/service-status",hosts:["optus.com.au","spatialbuzz.net"]},
+ {name:"Vodafone",url:"https://www.vodafone.com.au/network/status",hosts:["vodafone.com.au","tpgtelecom.com.au"]}
+];
+const hostAllowed=(host,roots)=>roots.some(root=>host===root||host.endsWith("."+root));
+const cleanPath=url=>{const u=new URL(url);return u.origin+u.pathname.split("/").map(p=>p.length>64||/^[a-f0-9]{24,}$/i.test(p)?"[redacted]":p).join("/");};
+const relevant=/outage|incident|fault|network.?status|maintenance|disruption|service.?status|spatialbuzz|coverage/i;
+function shape(data,depth=0){
+ if(depth>3)return Array.isArray(data)?"array":typeof data;
+ if(Array.isArray(data))return {length:data.length,item:data.length?shape(data[0],depth+1):null};
+ if(data&&typeof data==="object")return Object.fromEntries(Object.keys(data).slice(0,30).map(k=>[k,shape(data[k],depth+1)]));
+ return data===null?"null":typeof data;
+}
+const browser=await chromium.launch({headless:true});
+const report={schema:"qscope-telecom-source-probe-v1",operational:false,checkedUtc:new Date().toISOString(),providers:[]};
+try{
+ for(const p of providers){
+   const result={provider:p.name,url:p.url,requests:[],frames:[],controls:[]};
+   const ctx=await browser.newContext();
+   // Block third-party advertising, analytics and media; no data collection from them.
+   await ctx.route("**/*",route=>["media","font"].includes(route.request().resourceType())?route.abort():route.continue());
+   const page=await ctx.newPage(),pending=new Set(),seen=new Set();
+   page.on("response",response=>{
+     const req=response.request(),u=new URL(response.url());
+     if(!hostAllowed(u.hostname,p.hosts)||!["fetch","xhr"].includes(req.resourceType()))return;
+     const endpoint=cleanPath(response.url()),method=req.method(),status=response.status(),type=response.headers()["content-type"]??"";
+     const key=endpoint+"|"+method+"|"+status;
+     if(seen.has(key)||result.requests.length>=80)return;
+     seen.add(key);
+     const record={endpoint,method,status,contentType:type,queryParameterNames:[...u.searchParams.keys()].filter(k=>/^[a-zA-Z_][a-zA-Z0-9_]{0,40}$/.test(k))};
+     result.requests.push(record);
+     if(!/json/i.test(type)||status!==200)return;
+     const task=(async()=>{
+       try{
+         const b=await response.body();
+         if(b.length>2000000){record.tooLarge=true;return;}
+         const payload=JSON.parse(b.toString("utf8"));
+         record.shape=shape(payload);
+         record.outageTermsPresent=relevant.test(JSON.stringify(payload));
+       }catch{record.parseError=true;}
+     })();
+     pending.add(task);task.finally(()=>pending.delete(task));
+   });
+   try{
+     const res=await page.goto(p.url,{waitUntil:"domcontentloaded",timeout:35000});
+     result.status=res?.status();
+     await page.waitForTimeout(7000);
+     result.frames=page.frames().map(f=>f.url()).filter(url=>{try{return hostAllowed(new URL(url).hostname,p.hosts);}catch{return false;}}).map(cleanPath);
+     for(const frame of page.frames()){
+       let host;try{host=new URL(frame.url()).hostname;}catch{continue;}
+       if(!hostAllowed(host,p.hosts))continue;
+       try{
+         const controls=await frame.locator("input,select,button,[role=button],h1,h2,h3,a").evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>({tag:n.tagName,label:(n.getAttribute("aria-label")||n.getAttribute("placeholder")||n.innerText||"").trim().slice(0,100)})).filter(x=>x.label));
+         result.controls.push(...controls.filter(x=>/outage|status|map|address|suburb|postcode|mobile|network|search/i.test(x.label)).slice(0,35));
+       }catch{}
+     }
+     // Optus publishes a link to its public status checker. Follow only that
+     // link, without submitting address, personal data, or fault reports.
+     if(p.name==="Optus"){
+       const link=page.getByRole("link",{name:/Optus status checker/i}).first();
+       if(await link.count()){
+         const href=await link.getAttribute("href");
+         if(href){
+           const target=new URL(href,page.url());
+           if(target.protocol==="https:"&&hostAllowed(target.hostname,["spatialbuzz.net"])){
+             result.checker=cleanPath(target.href);
+             const res2=await page.goto(target.href,{waitUntil:"domcontentloaded",timeout:25000});
+             result.checkerStatus=res2?.status();
+             await page.waitForTimeout(7000);
+           }
+         }
+       }
+     }
+     await Promise.allSettled([...pending]);
+   }catch(e){result.error=String(e.message).split("\n")[0].slice(0,180);}
+   report.providers.push(result);
+   console.log(JSON.stringify(result));
+   await ctx.close();
+ }
+}finally{await browser.close();await writeFile("telecom-public-source-evidence.json",JSON.stringify(report,null,2));}

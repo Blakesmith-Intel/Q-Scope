@@ -1,0 +1,14 @@
+# Q-Scope telecommunications — initial source pilot
+Approved scope: Telstra, Optus and Vodafone only. Current unplanned service disruptions, including voice, mobile data, fixed service and expressly confirmed emergency-call disruption. Exclude planned maintenance, individual faults, crowd reports, media/social scraping and speculative coverage estimates. No additional providers or paid/credentialed sources.
+
+## Official source inventory
+- Telstra: https://www.telstra.com.au/outages
+- Optus: https://www.optus.com.au/living-network/service-status (links public SpatialBuzz checker)
+- Vodafone: https://www.vodafone.com.au/network/status
+- ACMA: https://www.acma.gov.au/industry-rules-outage-registers — historical resolved major/significant local outage register requirements, not a complete live feed.
+- Historical validation: https://www.telstra.com.au/outages/outage-register ; https://www.optus.com.au/living-network/service-status/national-outage-register ; https://www.vodafone.com.au/network/status/outage-register .
+
+One-off browser probe observes normal public network requests, endpoint paths, methods, response schema, query parameter names only; no query values, cookies, authentication headers, customer addresses or record bodies retained. No guessed endpoints, address sweeps, rate-limit bypass, logins, or fault submissions. Successful landing-page or HTTP retrieval alone is not evidence of usable active outage coverage. Validate positive unplanned incident, explicit current/restored status, reference, affected locality/geometry, public anonymous repeatability, and source freshness before production. Historical registers only support test fixtures.
+
+## Intended operator presentation
+Existing consolidated LGA report: confirmed provider outage counts and clickable details (provider, locality, affected service, official link, last checked). Reuse numeric telecomCount sort hook. Deduplicate by provider incident ID per LGA; never infer unique impacted people from service counts or site points, and never distribute cross-LGA totals. Nil reported means no confirmed notice retrieved, not proof of functioning network; established source failures separately Data unavailable. Distinguish verified emergency call impact from ordinary voice outages. Prefer single cached lightweight snapshot if public access is confirmed. No changes to live map, water, road, power, wallboard, relay or scheduled data collection during feasibility trial.
