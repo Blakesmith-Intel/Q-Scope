@@ -1,5 +1,5 @@
 // Read-only consolidation of road, power and water snapshots. No relay or map changes.
-import {waterImpactPresentation,sharedWaterStore} from "./qscope-water-current-v1.js?v=20261205-water-v1";
+import {waterImpactPresentation,sharedWaterStore} from "./qscope-water-current-v1.js?v=20261205-water-v2";
 import {publishedLgaKey,sharedPublishedProviderLga} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
 import {roadOwnershipClass} from "./road-ownership-report-v1.js?v=road-ownership-report-20261027-v1";
 export const COUNCILS=Object.freeze([

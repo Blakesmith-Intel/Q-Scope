@@ -6,10 +6,10 @@ const ttl=60*60000,interval=15*60000;
 const fresh=(v,now)=>Number.isFinite(Date.parse(v))&&Date.parse(v)<=now+120000&&now-Date.parse(v)<ttl;
 const empty=label=>({label,events:[],checkedAt:null});
 export function waterImpactPresentation(data,lga,now=Date.now()){
- const supply=empty("Not monitored"),meta=roster[lga];
- if(!meta)return {summary:"Not monitored",supply,quality:empty("Not monitored")};
+ const supply=empty("Nil reported"),meta=roster[lga];
+ if(!meta)return {summary:"Nil reported",supply,quality:empty("Nil reported")};
  const s=data?.sources?.[meta.key];
- let quality=empty("Unavailable");
+ let quality=empty("Data unavailable");
  if(data?.schema==="qscope-water-current-v1"&&data.operational===true&&fresh(data.checkedUtc,now)&&s?.lga===lga&&s.scope==="quality"&&s.status==="ok"&&fresh(s.checkedUtc,now)&&Array.isArray(s.events)){
    const ids=new Set(),events=[];let ok=true;
    for(const event of s.events){
@@ -19,7 +19,7 @@ export function waterImpactPresentation(data,lga,now=Date.now()){
        ids.add(event.id);events.push({title:allowed[event.kind],location:event.location,url:u.href});
      }catch{ok=false;break;}
    }
-   if(ok)quality={label:events.length===1?"1 drinking-water advisory":events.length?events.length+" drinking-water advisories":"None reported in monitored sources",events,checkedAt:s.checkedUtc};
+   if(ok)quality={label:events.length===1?"1 drinking-water advisory":events.length?events.length+" drinking-water advisories":"Nil reported",events,checkedAt:s.checkedUtc};
  }
  return {summary:quality.label,supply,quality};
 }
