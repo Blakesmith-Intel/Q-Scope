@@ -1,0 +1,24 @@
+name: Q-Scope official flood warning source verification
+on:
+  pull_request:
+    paths:
+      - 'scripts/probe_qscope_flood_warning_sources_v1.py'
+      - 'scripts/test_qscope_flood_warning_sources_v1.py'
+      - '.github/workflows/qa-qscope-flood-warning-sources-v1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate classification guards
+        run: python3 scripts/test_qscope_flood_warning_sources_v1.py
+      - name: Check live warning index and official catchment metadata
+        run: python3 scripts/probe_qscope_flood_warning_sources_v1.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flood-warning-source-evidence
+          path: flood-warning-source-evidence.json
