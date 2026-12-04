@@ -6,7 +6,7 @@ import subprocess
 
 site=Path("_site")
 layers=site/"src/context-layers"
-version="20261205-community-impact-v10"
+version="20261205-community-impact-v11"
 name="qscope-community-impact-v1.js"
 copy2(Path("frontend/src/context-layers")/name,layers/name)
 copy2(Path("frontend/src/context-layers/qscope-water-current-v1.js"),layers/"qscope-water-current-v1.js")
@@ -53,7 +53,7 @@ replace_once(html,anchor,anchor+"\n"+button)
 dialog="""
 <dialog id="qscopeCommunityImpactReport" aria-labelledby="qscopeImpactTitle">
   <header><h2 id="qscopeImpactTitle">Consolidated LGA Community Impact Report</h2><button id="closeQscopeCommunityImpactReport" type="button">Close</button></header>
-  <p>Queensland · primary infrastructure · confirmed figures. Only applicable electricity distributors are listed. Water impacts reflect available official notices. Nil reported does not necessarily indicate an absence of disruption or water quality issues. Consult the issuing authority. Telecommunications is not integrated.</p>
+  <p>Queensland · primary infrastructure · confirmed figures. Only applicable electricity distributors are listed. Water impacts reflect available official notices. Nil reported does not necessarily indicate an absence of disruption or water quality issues. Consult the issuing authority. Telecommunications: Telstra and Optus coverage under validation. Vodafone is not included; no verified public outage feed.</p>
   <p id="qscopeImpactStatus" role="status">Waiting for verified data…</p>
   <div class="impact-controls">
     <label>Find LGA <input id="qscopeImpactSearch" type="search" placeholder="Council name"></label>
@@ -65,7 +65,7 @@ dialog="""
   <section id="qscopeImpactDetail" aria-label="Selected LGA report"></section>
 </dialog>
 <script type="module">
-import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v10";
+import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v11";
 mountCommunityImpactReport();
 </script>
 """

@@ -227,7 +227,7 @@ export function mountCommunityImpactReport(){
      }
      if(scope.checkedAt)detail.append(make("p","Checked: "+stamp(scope.checkedAt)));
    }
-   detail.append(make("p","Telecommunications: not integrated."));
+   detail.append(make("p","Telecommunications: Telstra and Optus under validation. Vodafone is not included."));
  }
  function filtered(){
    const q=search.value.trim().toLowerCase(),mode=sort.value;
