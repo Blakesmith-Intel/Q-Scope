@@ -17,6 +17,21 @@ function shape(data,depth=0){
 }
 const browser=await chromium.launch({headless:true});
 const report={schema:"qscope-telecom-source-probe-v1",operational:false,checkedUtc:new Date().toISOString(),providers:[]};
+// Exact NAT URL observed in the previous successful browser test. This
+// independent request runs even if the public form selectors do not match.
+const nationalUrl="https://prod.okapi.ogw.evolve.okapi.telstra.com/tcom-ext/v1/outages/global-outage?state=NAT";
+try{
+ const response=await fetch(nationalUrl,{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(15000)});
+ const evidence={status:response.status,contentType:response.headers.get("content-type")};
+ if(response.ok&&/json/i.test(evidence.contentType??"")){
+   const payload=await response.json();
+   evidence.shape=shape(payload);
+   evidence.lastUpdated=typeof payload?.data?.last_updated==="string"?payload.data.last_updated.slice(0,80):null;
+   evidence.massEventCount=Array.isArray(payload?.data?.mass_events)?payload.data.mass_events.length:null;
+ }
+ report.telstraIndependentNational=evidence;
+}catch(e){report.telstraIndependentNational={error:String(e.message).slice(0,120)};}
+console.log("TELSTRA_INDEPENDENT "+JSON.stringify(report.telstraIndependentNational));
 try{
  for(const p of providers){
    const result={provider:p.name,url:p.url,requests:[],frames:[],controls:[]};
@@ -34,7 +49,7 @@ try{
      if(p.name==="Telstra"&&u.hostname==="prod.okapi.ogw.evolve.okapi.telstra.com"&&u.pathname==="/tcom-ext/v1/outages/global-outage"&&method==="GET"&&status===200){
        const state=u.searchParams.get("state");
        result.globalStateObserved=state===null?"absent":/^[a-zA-Z ,]{0,40}$/.test(state)?state:"unrecognised";
-       if(state!==null&&/^(?:QLD|NSW|VIC|TAS|SA|WA|NT|ACT|ALL|Australia|Queensland|national|null|undefined)?$/i.test(state)){
+       if(state!==null&&/^(?:NAT|QLD|NSW|VIC|TAS|SA|WA|NT|ACT|ALL|Australia|Queensland|national|null|undefined)?$/i.test(state)){
          result.globalState=state;
          globalRequest=new URL(u.origin+u.pathname);
          globalRequest.searchParams.set("state",state);
@@ -53,6 +68,13 @@ try{
          const payload=JSON.parse(b.toString("utf8"));
          record.shape=shape(payload);
          record.outageTermsPresent=relevant.test(JSON.stringify(payload));
+         // Public UI configuration metadata only. Do not retain tokens, URLs,
+         // credentials, customer identifiers or internal analytics settings.
+         if(p.name==="Optus direct checker"&&u.pathname.includes("/config/customer/")){
+           const safeLabel=v=>typeof v==="string"?v.replace(/[^a-zA-Z0-9 ._()&+-]/g,"").slice(0,100):null;
+           result.publicLayerLabels=(Array.isArray(payload.overlay_layers)?payload.overlay_layers:[]).map(l=>({name:safeLabel(l.layerName),group:safeLabel(l.group),subtitle:safeLabel(l.subtitle),legend:safeLabel(l.layerNameLegend)}));
+           result.publicLayerGroups=(Array.isArray(payload.init_params?.cov_layer_groups)?payload.init_params.cov_layer_groups:[]).map(l=>({name:safeLabel(l.name),subtitle:safeLabel(l.subtitle)}));
+         }
        }catch{record.parseError=true;}
      })();
      pending.add(task);task.finally(()=>pending.delete(task));
@@ -125,6 +147,21 @@ try{
        }
      }
      if(p.name==="Optus direct checker"){
+       // Inspect visible public map controls and attempt ordinary zoom-out.
+       // Do not alter radius parameters, tokens or internal request routes.
+       result.mapControls=await page.locator("button,[role=button],input,select,[role=checkbox],a").evaluateAll(ns=>ns.filter(n=>n.getClientRects().length).map(n=>({label:(n.getAttribute("aria-label")||n.getAttribute("title")||n.innerText||"").trim().slice(0,100)})).filter(x=>/map|zoom|outage|planned|unplanned|network|layer|coverage|state|region/i.test(x.label)).slice(0,60));
+       const zoomOut=page.getByRole("button",{name:/zoom out/i}).filter({visible:true}).first();
+       let zoomSteps=0;
+       if(await zoomOut.count()){
+         for(let i=0;i<4;i++){
+           if(!await zoomOut.isEnabled())break;
+           await zoomOut.click({timeout:4000});
+           zoomSteps++;
+           await page.waitForTimeout(900);
+         }
+       }
+       result.zoomOutSteps=zoomSteps;
+       await page.waitForTimeout(2500);
        // Inspect the public form only; never call token-bound API routes directly.
        result.publicFields=await page.locator("input,select,[role=combobox]").evaluateAll(ns=>ns.filter(n=>n.getClientRects().length).map(n=>({tag:n.tagName,placeholder:n.getAttribute("placeholder"),aria:n.getAttribute("aria-label"),role:n.getAttribute("role")})));
        const input=page.locator('input[placeholder*="address" i],input[placeholder*="location" i],input[placeholder*="suburb" i],input[role="combobox"]').filter({visible:true}).first();
