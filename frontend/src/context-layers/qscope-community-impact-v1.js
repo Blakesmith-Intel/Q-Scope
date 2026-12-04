@@ -138,7 +138,7 @@ export function buildImpactReport({road,ownership,power,powerMap,water,now=Date.
    const waterImpact=waterImpactPresentation(water,name,now);
    return {name,key,roadStatus,roadCount:roadFresh?items.length:null,items,split,
      roadAt:roadFresh?road.at:null,powerStatus,customers,events,powerProviders,
-     waterStatus:waterImpact.summary,waterImpact,telecomStatus:"not integrated"};
+     waterStatus:waterImpact.summary,waterImpact,telecomCount:null,telecomStatus:"not integrated"};
  });
  return {rows,roadState,pState,roadAt:roadFresh?road.at:null,ownerAt:owner?ownership.at:null,
    unknownRoads:uniq(unknown).length,unknownPower:powerUnknown,powerAt:pValid?p.snapshotUtc:mapped.at,providers,
@@ -170,6 +170,22 @@ export function reportCsv(rows){return [
  ["LGA","Road closures","Road status","State-controlled","Local","Ownership unverified","Unplanned power outage customers","Unplanned power outages","Power status","Water","Telecommunications"],
  ...rows.map(r=>[r.name,r.roadCount,r.roadStatus,r.roadCount==null?null:r.split.state,r.roadCount==null?null:r.split.local,r.roadCount==null?null:r.split.unverified,r.customers,r.events,r.powerStatus,r.waterStatus,r.telecomStatus])
  ].map(row=>row.map(csvCell).join(",")).join("\r\n");}
+// Sort actual event counts, never display strings. Null means data unavailable.
+export function sortImpactRows(rows,mode){
+ const count=n=>Number.isSafeInteger(n)&&n>=0?n:-1;
+ const score=r=>{
+   if(mode==="roads")return count(r.roadCount);
+   if(mode==="power")return count(r.customers);
+   if(mode==="telecom")return count(r.telecomCount);
+   if(mode==="water"){
+     const scopes=[r.waterImpact?.supply,r.waterImpact?.quality];
+     const n=scopes.reduce((sum,s)=>sum+(Array.isArray(s?.events)?s.events.length:0),0);
+     return n>0?n:scopes.some(s=>s?.label==="Data unavailable")||!r.waterImpact?-1:0;
+   }
+   return 0;
+ };
+ return [...rows].sort((a,b)=>score(b)-score(a)||a.name.localeCompare(b.name));
+}
 // The shared module is imported by road/power and the headless wallboard.
 // Only the map document explicitly invokes this UI entry point.
 export function mountCommunityImpactReport(){
@@ -216,7 +232,7 @@ export function mountCommunityImpactReport(){
  function filtered(){
    const q=search.value.trim().toLowerCase(),mode=sort.value;
    const list=rows.filter(r=>r.name.toLowerCase().includes(q));
-   return list.sort((a,b)=>mode==="roads"?((b.roadCount??-1)-(a.roadCount??-1)||a.name.localeCompare(b.name)):mode==="power"?((b.customers??-1)-(a.customers??-1)||a.name.localeCompare(b.name)):a.name.localeCompare(b.name));
+   return sortImpactRows(list,mode);
  }
  function renderTable(){
    body.replaceChildren();

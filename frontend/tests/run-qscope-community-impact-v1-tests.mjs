@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v9",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
+const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v10",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
 // Reproduce the deployment wallboard DOM stub: even bogus placeholder nodes
 // must never be touched during a shared dependency import.
 let domReads=0;
 globalThis.document={hidden:true,createElement(){throw Error("Unexpected interactive element creation");},addEventListener(){throw Error("Unexpected interactive DOM listener");},getElementById(){domReads++;return {};}};
-const {COUNCILS,impactKey,buildImpactReport,reportCsv,mountCommunityImpactReport,applicablePowerProviders,metric,coverageNotice}=await import(moduleUrl.href);
+const {COUNCILS,impactKey,buildImpactReport,reportCsv,mountCommunityImpactReport,applicablePowerProviders,metric,coverageNotice,sortImpactRows}=await import(moduleUrl.href);
 assert.equal(domReads,0,"Shared import must not access the DOM");
 assert.equal(mountCommunityImpactReport(),false,"Wallboard placeholders must not mount report controls");
 let listeners=0;
@@ -142,3 +142,20 @@ assert.equal(get(buildImpactReport({now:now+61*60000,water:waterData}),"Burdekin
 const lifted=structuredClone(waterData);lifted.sources.sunwater.events=[];
 assert.equal(get(buildImpactReport({now,water:lifted}),"Burdekin").waterStatus,"Nil reported");
 console.log("PASS limited operational water notice presentation, independent scope and expiry");
+
+const sortedWater=sortImpactRows(waterReport.rows,"water");
+assert.deepEqual(sortedWater.slice(0,2).map(r=>r.name),["Burdekin","Tablelands"]);
+const agedWater=buildImpactReport({now:now+61*60000,water:waterData});
+assert.deepEqual(sortImpactRows(agedWater.rows,"water").slice(-2).map(r=>r.name),["Burdekin","Tablelands"]);
+assert.deepEqual(sortImpactRows(waterReport.rows,"telecom").map(r=>r.name),sortImpactRows(waterReport.rows,"name").map(r=>r.name));
+const sample=[
+ {name:"Zulu",telecomCount:null,waterImpact:{supply:{events:[],label:"Data unavailable"},quality:{events:[],label:"Nil reported"}}},
+ {name:"Beta",telecomCount:2,waterImpact:{supply:{events:[{}]},quality:{events:[{},{}]}}},
+ {name:"Alpha",telecomCount:2,waterImpact:{supply:{events:[{}]},quality:{events:[{}]}}},
+ {name:"Gamma",telecomCount:0,waterImpact:{supply:{events:[]},quality:{events:[]}}},
+];
+assert.deepEqual(sortImpactRows(sample,"water").map(r=>r.name),["Beta","Alpha","Gamma","Zulu"]);
+assert.deepEqual(sortImpactRows(sample,"telecom").map(r=>r.name),["Alpha","Beta","Gamma","Zulu"]);
+assert.equal(sample[0].name,"Zulu","Sort must not mutate source rows");
+assert.match(reportCsv(sortedWater).split("\r\n")[1],/^"Burdekin"/);
+console.log("PASS water and telecommunications sort, ties, unavailable data and CSV order");
