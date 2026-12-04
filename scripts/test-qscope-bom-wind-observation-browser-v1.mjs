@@ -138,7 +138,18 @@ try {
  });
  assert.equal(await page.locator("#bomWindObservationInfo").isVisible(),true,
   "Tapping a measured ground station should reveal source-labelled details");
- assert.match(await page.locator("#bomWindObservationInfo").innerText(),/BoM WMO station/);
+ const panel=page.locator("#bomWindObservationInfo");
+ const panelText=await panel.innerText();
+ // Validate the two distinct identifiers, not the retired combined label.
+ // The first fixture marker is chosen by the production severity ordering.
+ const stationFixtures=[["Brisbane Airport","040842","94578"],["Gale Station","040100","94579"],["Brisbane","040913","94576"]];
+ const station=stationFixtures.find(([name])=>panelText.includes("BoM OBSERVED GROUND WIND "+name+"\n"));
+ assert(station,"Expected the selected fixture station in the detail panel");
+ assert.match(panelText,new RegExp("BoM station ID\\s+"+station[1]+"\\b"));
+ assert.match(panelText,new RegExp("WMO station ID\\s+"+station[2]+"\\b"));
+ assert.match(panelText,/Official BoM station measurement/);
+ assert.match(panelText,/not a warning or radar estimate/);
+ assert.equal(await panel.locator("a").getAttribute("href"),"https://www.bom.gov.au/products/IDQ60801/IDQ60801."+station[2]+".shtml");
  await page.locator("#closeBomWindObservationInfo").click();
  await page.locator("#showBomWindObservations").uncheck();
  assert.equal(await page.evaluate(()=>window._windSource.show),false);
