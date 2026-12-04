@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v3",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
+const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v4",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
 // Reproduce the deployment wallboard DOM stub: even bogus placeholder nodes
 // must never be touched during a shared dependency import.
 let domReads=0;
 globalThis.document={hidden:true,createElement(){throw Error("Unexpected interactive element creation");},addEventListener(){throw Error("Unexpected interactive DOM listener");},getElementById(){domReads++;return {};}};
-const {COUNCILS,impactKey,buildImpactReport,reportCsv,mountCommunityImpactReport}=await import(moduleUrl.href);
+const {COUNCILS,impactKey,buildImpactReport,reportCsv,mountCommunityImpactReport,applicablePowerProviders,metric,coverageNotice}=await import(moduleUrl.href);
 assert.equal(domReads,0,"Shared import must not access the DOM");
 assert.equal(mountCommunityImpactReport(),false,"Wallboard placeholders must not mount report controls");
 let listeners=0;
@@ -59,7 +59,9 @@ assert.equal(get(report,"Gold Coast").events,2);
 assert.equal(get(report,"Brisbane").customers,0);
 assert.equal(get(report,"Brisbane").powerStatus,"current");
 report=buildImpactReport({now,power:{...power,snapshot:{...snapshot,verifiedProviders:new Map([["Energex",v("Energex")]])}}});
-assert.equal(get(report,"Gold Coast").powerStatus,"partial");
+assert.equal(get(report,"Gold Coast").powerStatus,"current");
+assert.equal(get(report,"McKinlay").customers,null);
+assert.equal(get(report,"McKinlay").powerStatus,"unavailable");
 report=buildImpactReport({now,power:{...power,snapshot:{...snapshot,snapshotUtc:iso(now-36*60000)}}});
 assert.equal(get(report,"Gold Coast").customers,null);
 report=buildImpactReport({now,power:{...power,message:"Source unavailable"}});
@@ -67,3 +69,22 @@ assert.equal(get(report,"Gold Coast").powerStatus,"retained");
 assert.match(reportCsv(report.rows),/not integrated/);
 assert.match(reportCsv([{...get(report,"Gold Coast"),name:"=1+1"}]),/"'=1\+1"/);
 console.log("PASS: 78 LGA areas, duplicate closure handling, stale/partial/unavailable source states, CSV safety");
+
+assert.deepEqual(applicablePowerProviders("McKinlay"),["Ergon"]);
+assert.deepEqual(applicablePowerProviders("Gold Coast"),["Energex"]);
+assert.deepEqual(applicablePowerProviders("Gympie"),["Energex","Ergon"]);
+assert.deepEqual(applicablePowerProviders("Goondiwindi"),["Ergon","Essential Energy"]);
+assert.deepEqual(applicablePowerProviders("Weipa"),[]);
+assert.deepEqual(applicablePowerProviders("McKinlay",["Energex"]),["Ergon","Energex"],"Never hide a verified allocation");
+const mixed={...snapshot,verifiedProviders:new Map([["Energex",{...v("Energex"),retained:true}],["Ergon",v("Ergon")]]),
+ byLga:new Map([["MCKINLAY",{name:"McKinlay",customers:22,events:new Set(["Ergon:a"]),providers:new Map([["Ergon",22]])}]])};
+const screenshot=buildImpactReport({now,road,power:{snapshot:mixed,message:"Current"}});
+const m=get(screenshot,"McKinlay");
+assert.equal(m.customers,22);assert.equal(m.events,1);assert.equal(m.powerStatus,"current");
+assert.deepEqual(m.powerProviders.map(p=>p.name),["Ergon"]);
+assert.equal(get(screenshot,"Gold Coast").powerStatus,"retained");
+assert.equal(get(screenshot,"Goondiwindi").powerProviders.find(p=>p.name==="Essential Energy").count,null);
+assert.equal(get(screenshot,"Goondiwindi").customers,null);
+assert.equal(metric(22,"retained"),"22");assert.equal(metric(0,"partial"),"0");assert.equal(metric(null),"Unavailable");
+assert.match(coverageNotice(screenshot),/Data notice:/);
+console.log("PASS LGA-specific provider coverage, McKinlay screenshot regression, split areas, clean metrics and truthful missing coverage");

@@ -8,6 +8,22 @@ export function impactKey(name){
  const key=publishedLgaKey(String(name??"").replace(/^city of /i,"").replace(/ town authority$/i,""));
  return ({REDLANDS:"REDLAND",TORRESSTRAITISLANDREGIONAL:"TORRESSTRAITISLAND"})[key]??key;
 }
+// LGA-level operational service coverage, not cadastral network boundaries.
+// Energex council permits/connection portal, Ergon tariff guide and QLD
+// government distributor guidance. Fraser Coast appears in Energex's
+// connection portal; retain both distributors conservatively there.
+// Never discard a reconciled provider allocation if coverage changes.
+const energexAreas=new Set(["Brisbane","Gold Coast","Gympie","Ipswich","Lockyer Valley","Logan","Moreton Bay","Noosa","Redland","Scenic Rim","Somerset","Sunshine Coast","Fraser Coast"].map(impactKey));
+const sharedAreas=new Set(["Gympie","Fraser Coast"].map(impactKey));
+const providerLinks={Energex:"https://www.energex.com.au/outages/outage-finder",Ergon:"https://www.ergon.com.au/network/outages/outage-finder","Essential Energy":"https://www.essentialenergy.com.au/outages"};
+export function applicablePowerProviders(name,allocated=[]){
+ const key=impactKey(name),result=new Set();
+ if(energexAreas.has(key))result.add("Energex");
+ if(key!=="WEIPA"&&(!energexAreas.has(key)||sharedAreas.has(key)))result.add("Ergon");
+ if(key==="GOONDIWINDI")result.add("Essential Energy");
+ for(const provider of allocated)result.add(provider);
+ return [...result];
+}
 const getRoadAge=30*60000;
 const registry=new Map();
 export function registerImpactSource(name,read){registry.set(name,read);}
@@ -40,17 +56,35 @@ export function buildImpactReport({road,ownership,power,now=Date.now(),councils=
    for(const item of items)split[roadOwnershipClass(item.id,owner)]++;
    const pg=pBy.get(key);
    const roadStatus=roadState==="current"&&unknown.length?"partial":roadState;
-   const powerStatus=pState==="current"&&powerUnknown.length?"partial":pState;
+   const applicable=applicablePowerProviders(name,pg?.providers?.keys()??[]);
+   const powerProviders=applicable.map(name=>{
+     const v=providers.find(p=>p.name===name);
+     return {name,at:v?.sourceUpdatedUtc??null,url:v?.sourceUrl??providerLinks[name],count:v?(pg?.providers?.get(name)??0):null,retained:!!v&&(v.retained||/unavailable|checking/i.test(power?.message??""))};
+   });
+   const available=powerProviders.filter(v=>v.count!==null);
+   const incomplete=available.length!==applicable.length||powerUnknown.length>0;
+   const powerStatus=!available.length?"unavailable":incomplete?"partial":available.some(v=>v.retained)?"retained":"current";
+   // For incomplete coverage, show positive confirmed subtotals only; no false zero.
+   const confirmed=pg?.customers??0;
+   const customers=available.length&&(!incomplete||confirmed>0)?confirmed:null;
+   const events=customers===null?null:(pg?.events?.size??0);
    return {name,key,roadStatus,roadCount:roadFresh?items.length:null,items,split,
-     powerStatus,customers:pValid?(pg?.customers??0):null,events:pValid?(pg?.events?.size??0):null,
-     powerProviders:pValid?providers.map(v=>({name:v.name,at:v.sourceUpdatedUtc,url:v.sourceUrl,count:pg?.providers?.get(v.name)??0,retained:v.retained})):[],
+     roadAt:roadFresh?road.at:null,powerStatus,customers,events,powerProviders,
      waterStatus:"not integrated",telecomStatus:"not integrated"};
  });
  return {rows,roadState,pState,roadAt:roadFresh?road.at:null,ownerAt:owner?ownership.at:null,
    unknownRoads:uniq(unknown).length,unknownPower:powerUnknown,powerAt:pValid?p.snapshotUtc:null,providers};
 }
 const fmt=n=>n==null?"—":n.toLocaleString("en-AU");
-const metric=(n,status)=>n==null?"Unavailable":status==="current"?fmt(n):fmt(n)+" ("+status+")";
+export const metric=n=>n==null?"Unavailable":fmt(n);
+export function coverageNotice(report){
+ const issues=[];
+ if(report.roadState!=="current")issues.push("road figures may be incomplete or out of date");
+ if(report.unknownRoads)issues.push(report.unknownRoads+" road closure"+(report.unknownRoads===1?" is":"s are")+" not yet assigned to a council");
+ if(report.rows.some(r=>r.powerStatus!=="current"))issues.push("some electricity figures are from the latest available update or have incomplete provider coverage");
+ if(report.unknownPower.length)issues.push("some electricity outages could not be assigned to a council");
+ return issues.length?"Data notice: "+issues.join("; ")+". Figures show confirmed information only.":"";
+}
 const stamp=v=>v?new Date(v).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",dateStyle:"short",timeStyle:"short"})+" AEST":"Unavailable";
 const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const $=id=>document.getElementById(id);
@@ -75,16 +109,18 @@ export function mountCommunityImpactReport(){
  function selected(){return rows.find(r=>r.key===select.value);}
  function renderDetail(){
    const r=selected();detail.replaceChildren();if(!r)return;
-   detail.append(make("h3",r.name),make("p","Road closures: "+metric(r.roadCount,r.roadStatus)));
-   if(r.roadCount!=null)detail.append(make("p","State-controlled: "+r.split.state+" · Local: "+r.split.local+" · Ownership unverified: "+r.split.unverified));
+   detail.append(make("h3",r.name),make("p","Road closures: "+metric(r.roadCount)));
+   if(r.roadAt)detail.append(make("p","Updated: "+stamp(r.roadAt)));
+   if(r.roadCount!=null)detail.append(make("p","State-controlled: "+r.split.state+" · Local: "+r.split.local+(r.split.unverified?" · Ownership not confirmed: "+r.split.unverified:"")));
    for(const record of r.items){
      const s=record.summary??{},line=make("p",[s.roadName||"Unnamed road",s.locality,s.eventDueTo||s.eventSubtype||s.eventType].filter(Boolean).join(" · "));
      line.append(document.createTextNode(" · Updated "+String(s.lastUpdated??"unavailable")));
      detail.append(line);
    }
-   detail.append(make("h3","Electricity"),make("p","Customers: "+metric(r.customers,r.powerStatus)+" · Events: "+metric(r.events,r.powerStatus)));
+   detail.append(make("h3","Electricity"),make("p",(r.powerStatus==="partial"?"Confirmed customers: ":"Customers: ")+metric(r.customers)+" · Outages: "+metric(r.events)));
+   if(!r.powerProviders.length)detail.append(make("p","Provider coverage not verified."));
    for(const p of r.powerProviders){
-     const line=make("p",p.name+": "+fmt(p.count)+" customers · "+stamp(p.at)+(p.retained?" (retained)":""));
+     const line=make("p",p.name+": "+(p.count===null?"Unavailable":fmt(p.count)+" customers · Updated: "+stamp(p.at)));
      try{const url=new URL(p.url);if(url.protocol==="https:"){const a=make("a"," Official source ↗");a.href=url.href;a.target="_blank";a.rel="noopener noreferrer";line.append(a);}}catch{}
      detail.append(line);
    }
@@ -109,7 +145,7 @@ export function mountCommunityImpactReport(){
    // Demand refresh only while visible; shared store enforces the existing 15-minute cadence.
    void sharedPublishedProviderLga.refresh();
    const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:sharedPublishedProviderLga.read()});
-   const text="QLDTraffic: "+report.roadState+" · "+stamp(report.roadAt)+" · Ownership: "+stamp(report.ownerAt)+" · Power: "+report.pState+" · "+stamp(report.powerAt)+" · "+sharedPublishedProviderLga.read().message+" · Unassigned road closures: "+report.unknownRoads+(report.unknownPower.length?" · Unmatched power LGAs: "+report.unknownPower.join(", "):"");
+   const text="Roads updated: "+stamp(report.roadAt)+" · Electricity snapshot: "+stamp(report.powerAt)+(coverageNotice(report)?" | "+coverageNotice(report):"");
    const next=JSON.stringify([report.rows,text]);if(signature===next)return;
    signature=next;rows=report.rows;status.textContent=text;renderTable();renderDetail();
  }

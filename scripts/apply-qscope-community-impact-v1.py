@@ -6,7 +6,7 @@ import subprocess
 
 site=Path("_site")
 layers=site/"src/context-layers"
-version="20261205-community-impact-v3"
+version="20261205-community-impact-v4"
 name="qscope-community-impact-v1.js"
 copy2(Path("frontend/src/context-layers")/name,layers/name)
 
@@ -50,7 +50,7 @@ replace_once(html,anchor,anchor+"\n"+button)
 dialog="""
 <dialog id="qscopeCommunityImpactReport" aria-labelledby="qscopeImpactTitle">
   <header><h2 id="qscopeImpactTitle">Consolidated LGA Community Impact Report</h2><button id="closeQscopeCommunityImpactReport" type="button">Close</button></header>
-  <p>Queensland · primary infrastructure · existing source snapshots only. Water and telecommunications are not integrated. Unverified road classifications are not assumed to be local. Power counts represent verified Energex / Ergon allocations only.</p>
+  <p>Queensland · primary infrastructure · confirmed figures. Only applicable electricity distributors are listed. Water and telecommunications are not integrated.</p>
   <p id="qscopeImpactStatus" role="status">Waiting for verified data…</p>
   <div class="impact-controls">
     <label>Find LGA <input id="qscopeImpactSearch" type="search" placeholder="Council name"></label>
@@ -62,7 +62,7 @@ dialog="""
   <section id="qscopeImpactDetail" aria-label="Selected LGA report"></section>
 </dialog>
 <script type="module">
-import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v3";
+import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v4";
 mountCommunityImpactReport();
 </script>
 """
