@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v5",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
+const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v6",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
 // Reproduce the deployment wallboard DOM stub: even bogus placeholder nodes
 // must never be touched during a shared dependency import.
 let domReads=0;
@@ -88,3 +88,30 @@ assert.equal(get(screenshot,"Goondiwindi").customers,null);
 assert.equal(metric(22,"retained"),"22");assert.equal(metric(0,"partial"),"0");assert.equal(metric(null),"Unavailable");
 assert.match(coverageNotice(screenshot),/Data notice:/);
 console.log("PASS LGA-specific provider coverage, McKinlay screenshot regression, split areas, clean metrics and truthful missing coverage");
+
+const item=(id,provider,count,geometry="Polygon")=>({id,summary:{provider,type:"UNPLANNED",customersAffected:count},feature:{geometry:{type:geometry},properties:{CUSTOMERS_AFFECTED:count}}});
+const a=item("ergon:1","Ergon",22),b=item("energex:2","Energex",15),cross=item("ergon:3","Ergon",813),essential=item("essential:4","Essential Energy",7);
+const layer={loaded:true,status:{kind:"ok",loadedAt:now-60000,providers:["Energex","Ergon","Essential Energy"],failedProviders:[]},groups:[
+ {name:"McKinlay",items:[a,a]},{name:"Gold Coast",items:[b]},{name:"South Burnett",items:[cross]},{name:"North Burnett",items:[cross]},{name:"Goondiwindi",items:[essential]}],unlocated:[]};
+const fallback=buildImpactReport({now,powerMap:layer});
+assert.equal(get(fallback,"McKinlay").customers,22);assert.equal(get(fallback,"McKinlay").events,1);
+assert.equal(get(fallback,"Gold Coast").customers,15);assert.equal(get(fallback,"Brisbane").customers,0);
+assert.equal(get(fallback,"South Burnett").customers,null);assert.equal(get(fallback,"North Burnett").customers,null);
+assert.equal(get(fallback,"South Burnett").events,1);assert.equal(get(fallback,"Goondiwindi").customers,7);
+assert.equal(get(fallback,"Goondiwindi").powerProviders.find(p=>p.name==="Essential Energy").basis,"mapped");
+assert.match(coverageNotice(fallback),/existing provider outage records/);
+const preferred=buildImpactReport({now,power:{snapshot,message:"Current"},powerMap:layer});
+assert.equal(get(preferred,"Gold Coast").customers,120,"Published provider total overrides mapped event, never added");
+assert.equal(get(preferred,"McKinlay").customers,0,"Published provider's complete council snapshot takes priority");
+assert.equal(get(preferred,"Goondiwindi").customers,7,"Essential Energy still uses mapped source");
+const partial=buildImpactReport({now,powerMap:{...layer,status:{...layer.status,failedProviders:[{provider:"Energex point"}]}}});
+assert.equal(get(partial,"Gold Coast").customers,15);
+assert.equal(get(partial,"Brisbane").customers,null,"Failed layer cannot establish a zero");
+const unlocated=buildImpactReport({now,powerMap:{...layer,unlocated:[item("ergon:missing","Ergon",50)]}});
+assert.equal(get(unlocated,"McKinlay").customers,22);assert.equal(get(unlocated,"Cairns").customers,null);
+const point=buildImpactReport({now,powerMap:{...layer,groups:[{name:"Gold Coast",items:[item("energex:p","Energex",9,"Point")]}]}});
+assert.equal(get(point,"Gold Coast").customers,null);assert.equal(get(point,"Gold Coast").events,1);
+const missingCount=buildImpactReport({now,powerMap:{...layer,groups:[{name:"Gold Coast",items:[item("energex:x","Energex",null)]}]}});
+assert.equal(get(missingCount,"Gold Coast").customers,null);
+assert.equal(get(buildImpactReport({now,powerMap:{...layer,status:{...layer.status,loadedAt:now-61*60000}}}),"McKinlay").customers,null);
+console.log("PASS map-only fallback, exact-source precedence, no double allocation, Essential Energy, incomplete feed, point-only and expired records");

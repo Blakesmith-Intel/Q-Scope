@@ -29,7 +29,49 @@ const registry=new Map();
 export function registerImpactSource(name,read){registry.set(name,read);}
 const fresh=(ms,now,max)=>Number.isFinite(ms)&&ms>0&&ms<=now+120000&&now-ms<max;
 const uniq=items=>[...new Map(items.filter(i=>i?.id!=null&&String(i.id).trim()).map(i=>[String(i.id),i])).values()];
-export function buildImpactReport({road,ownership,power,now=Date.now(),councils=COUNCILS}={}){
+// Reuse the map explorer's existing unique provider incidents and government
+// LGA intersections. A provider point locates an incident, not a multi-customer
+// footprint. Missing counts, multi-LGA areas and unlocated events stay unresolved.
+export function mappedPowerByCouncil(layer,now,known){
+ const at=Number(layer?.status?.loadedAt);
+ const valid=layer?.loaded&&fresh(at,now,60*60000)&&["ok","warning"].includes(layer.status?.kind)&&Array.isArray(layer.status?.providers);
+ const providers=new Map(),byLga=new Map(),events=new Map(),unknown=new Set();
+ if(!valid)return {providers,byLga,unknown,at:null};
+ for(const name of layer.status.providers){
+   if(!providerLinks[name])continue;
+   const incomplete=(layer.status.failedProviders??[]).some(x=>String(x.provider??"")===name||String(x.provider??"").startsWith(name+" "));
+   providers.set(name,{name,at,incomplete});
+ }
+ function add(item,key){
+   const name=item?.summary?.provider,id=String(item?.id??"");
+   if(!providers.has(name)||!id||item.summary.type!=="UNPLANNED")return;
+   const identity=name+"|"+id;
+   if(!events.has(identity))events.set(identity,{item,name,keys:new Set(),unlocated:false});
+   const e=events.get(identity);
+   if(key&&known.has(key))e.keys.add(key);
+   else {e.unlocated=true;unknown.add(identity);}
+ }
+ for(const group of layer.groups??[])for(const item of group.items??[])add(item,impactKey(group.name));
+ for(const item of layer.unlocated??[])add(item,null);
+ for(const [id,e] of events){
+   if(e.unlocated||!e.keys.size)providers.get(e.name).incomplete=true;
+   const raw=e.item.feature?.properties?.CUSTOMERS_AFFECTED;
+   const count=raw===null||raw===undefined||String(raw).trim()===""?null:Number(raw);
+   const validCount=Number.isSafeInteger(count)&&count>=0;
+   const geom=e.item.feature?.geometry?.type;
+   const entire=e.keys.size===1&&!e.unlocated&&(["Polygon","MultiPolygon"].includes(geom)||(geom==="Point"&&count===1));
+   for(const key of e.keys){
+     if(!byLga.has(key))byLga.set(key,new Map());
+     const row=byLga.get(key);
+     if(!row.has(e.name))row.set(e.name,{count:0,events:0,incomplete:false});
+     const p=row.get(e.name);p.events++;
+     if(entire&&validCount)p.count+=count;
+     else {p.incomplete=true;unknown.add(id);}
+   }
+ }
+ return {providers,byLga,unknown,at};
+}
+export function buildImpactReport({road,ownership,power,powerMap,now=Date.now(),councils=COUNCILS}={}){
  const roadFresh=road?.loaded&&fresh(road.at,now,getRoadAge);
  const roadState=!roadFresh?"unavailable":road.status?.kind==="ok"?"current":road.status?.kind==="loading"?"checking":"stale";
  const roadBy=new Map(),unknown=[];
@@ -51,29 +93,48 @@ export function buildImpactReport({road,ownership,power,now=Date.now(),councils=
    if(!known.has(key)||pBy.has(key)){powerUnknown.push(group.name||raw);continue;}
    pBy.set(key,group);
  }
+ const mapped=mappedPowerByCouncil(powerMap,now,known);
+ const fallbackProviders=[...mapped.providers.values()].filter(v=>!providers.some(p=>p.name===v.name));
  const rows=councils.map(name=>{
    const key=impactKey(name),items=roadBy.get(key)??[],split={state:0,local:0,unverified:0};
    for(const item of items)split[roadOwnershipClass(item.id,owner)]++;
    const pg=pBy.get(key);
    const roadStatus=roadState==="current"&&unknown.length?"partial":roadState;
-   const applicable=applicablePowerProviders(name,pg?.providers?.keys()??[]);
+   const mapRow=mapped.byLga.get(key);
+   const applicable=applicablePowerProviders(name,[...(pg?.providers?.keys()??[]),...(mapRow?.keys()??[])]);
    const powerProviders=applicable.map(name=>{
      const v=providers.find(p=>p.name===name);
-     return {name,at:v?.sourceUpdatedUtc??null,url:v?.sourceUrl??providerLinks[name],count:v?(pg?.providers?.get(name)??0):null,retained:!!v&&(v.retained||/unavailable|checking/i.test(power?.message??""))};
+     if(v){
+       const eventIds=[...(pg?.events??[])];
+       const events=eventIds.filter(id=>id.startsWith(name+":")).length;
+       return {name,at:v.sourceUpdatedUtc,url:v.sourceUrl,count:pg?.providers?.get(name)??0,
+         events:pg?.providers?.size===1&&pg.providers.has(name)?eventIds.length:events,
+         incomplete:powerUnknown.length>0,retained:!!(v.retained||/unavailable|checking/i.test(power?.message??"")),basis:"published"};
+     }
+     const fallback=mapped.providers.get(name),row=mapRow?.get(name);
+     if(fallback){
+       const incomplete=fallback.incomplete||!!row?.incomplete;
+       const count=row?.count??0,events=row?.events??0;
+       return {name,at:fallback.at,url:providerLinks[name],count:incomplete&&count===0?null:count,
+         events:incomplete&&events===0?null:events,incomplete,retained:false,basis:"mapped"};
+     }
+     return {name,at:null,url:providerLinks[name],count:null,events:null,incomplete:true,retained:false,basis:"unavailable"};
    });
    const available=powerProviders.filter(v=>v.count!==null);
-   const incomplete=available.length!==applicable.length||powerUnknown.length>0;
+   const incomplete=powerProviders.some(v=>v.incomplete||v.count===null);
    const powerStatus=!available.length?"unavailable":incomplete?"partial":available.some(v=>v.retained)?"retained":"current";
-   // For incomplete coverage, show positive confirmed subtotals only; no false zero.
-   const confirmed=pg?.customers??0;
+   const confirmed=available.reduce((sum,v)=>sum+v.count,0);
+   const knownEvents=powerProviders.filter(v=>v.events!==null);
+   const eventCount=knownEvents.reduce((sum,v)=>sum+v.events,0);
    const customers=available.length&&(!incomplete||confirmed>0)?confirmed:null;
-   const events=customers===null?null:(pg?.events?.size??0);
+   const events=knownEvents.length&&(eventCount>0||knownEvents.length===applicable.length&&applicable.length>0)?eventCount:null;
    return {name,key,roadStatus,roadCount:roadFresh?items.length:null,items,split,
      roadAt:roadFresh?road.at:null,powerStatus,customers,events,powerProviders,
      waterStatus:"not integrated",telecomStatus:"not integrated"};
  });
  return {rows,roadState,pState,roadAt:roadFresh?road.at:null,ownerAt:owner?ownership.at:null,
-   unknownRoads:uniq(unknown).length,unknownPower:powerUnknown,powerAt:pValid?p.snapshotUtc:null,providers};
+   unknownRoads:uniq(unknown).length,unknownPower:powerUnknown,powerAt:pValid?p.snapshotUtc:mapped.at,providers,
+   fallbackProviders,unallocatedMapEvents:mapped.unknown.size};
 }
 const fmt=n=>n==null?"—":n.toLocaleString("en-AU");
 export const metric=n=>n==null?"Unavailable":fmt(n);
@@ -82,11 +143,13 @@ export function coverageNotice(report){
  if(report.roadState!=="current")issues.push("road figures may be incomplete or out of date");
  if(report.unknownRoads)issues.push(report.unknownRoads+" road closure"+(report.unknownRoads===1?" is":"s are")+" not yet assigned to a council");
  if(report.rows.some(r=>r.powerStatus!=="current")){
-   const unavailable=["Energex","Ergon"].filter(name=>!report.providers.some(p=>p.name===name));
+   const unavailable=["Energex","Ergon"].filter(name=>![...report.providers,...report.fallbackProviders].some(p=>p.name===name));
    if(unavailable.length)issues.push(unavailable.join(" and ")+" verified outage figures unavailable; awaiting provider update");
    else if(report.providers.some(p=>p.retained))issues.push("some power figures use the last verified provider update");
    if(report.rows.some(r=>r.powerStatus==="partial"||r.powerStatus==="unavailable"))issues.push("some council areas have incomplete power coverage");
  }
+ if(report.fallbackProviders.length)issues.push("using existing provider outage records where published council totals are unavailable");
+ if(report.unallocatedMapEvents&&report.fallbackProviders.length)issues.push("some outage customer counts cannot be assigned to one council");
  if(report.unknownPower.length)issues.push("some electricity outages could not be assigned to a council");
  return issues.length?"Data notice: "+issues.join("; ")+". Figures show confirmed information only.":"";
 }
@@ -125,7 +188,8 @@ export function mountCommunityImpactReport(){
    detail.append(make("h3","Unplanned power outages"),make("p",(r.powerStatus==="partial"?"Confirmed customers: ":"Customers: ")+metric(r.customers)+" · Outages: "+metric(r.events)));
    if(!r.powerProviders.length)detail.append(make("p","Provider coverage not verified."));
    for(const p of r.powerProviders){
-     const line=make("p",p.name+": "+(p.count===null?"Unavailable":fmt(p.count)+" customers · Updated: "+stamp(p.at)));
+     const line=make("p",p.name+": "+(p.count===null?"Customers unavailable":fmt(p.count)+" customers")+(p.events!==null?" · "+fmt(p.events)+" outages":"")+(p.at?" · "+(p.basis==="mapped"?"Checked: ":"Updated: ")+stamp(p.at):""));
+     if(p.basis==="mapped")line.append(document.createTextNode(" · Mapped provider records"));
      try{const url=new URL(p.url);if(url.protocol==="https:"){const a=make("a"," Official source ↗");a.href=url.href;a.target="_blank";a.rel="noopener noreferrer";line.append(a);}}catch{}
      detail.append(line);
    }
@@ -149,7 +213,7 @@ export function mountCommunityImpactReport(){
    const read=name=>{try{return registry.get(name)?.();}catch{return null;}};
    // Demand refresh only while visible; shared store enforces the existing 15-minute cadence.
    void sharedPublishedProviderLga.refresh();
-   const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:sharedPublishedProviderLga.read()});
+   const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:sharedPublishedProviderLga.read(),powerMap:read("powerMap")});
    const text="Roads updated: "+stamp(report.roadAt)+" · Unplanned power outages snapshot: "+stamp(report.powerAt)+(coverageNotice(report)?" | "+coverageNotice(report):"");
    const next=JSON.stringify([report.rows,text]);if(signature===next)return;
    signature=next;rows=report.rows;status.textContent=text;renderTable();renderDetail();
