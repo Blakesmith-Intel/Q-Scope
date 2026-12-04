@@ -1127,3 +1127,6 @@ grep -Fq 'id="powerOutageExplorerCountdown"' _site/live3d-operational-v9.html
 grep -Fq 'id="showBomWindObservations"' _site/live3d-operational-v9.html
 ! grep -Fq 'qscopeOperationalWindEvents' _site/src/live3d-operational-v9.js
 test "$(find _site/preview -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 6
+
+# Read-only LGA community impact report, packaged after the accepted layers.
+python3 scripts/apply-qscope-community-impact-v1.py
