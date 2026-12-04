@@ -11,14 +11,23 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - name: Validate classification guards
         run: python3 scripts/test_qscope_flood_warning_sources_v1.py
       - name: Check live warning index and official catchment metadata
         run: python3 scripts/probe_qscope_flood_warning_sources_v1.py
+      - name: Install pinned spatial validation dependencies
+        run: python3 -m pip install pyshp==2.3.1 shapely==2.1.2 pyproj==3.7.2
+      - name: Test positive area and boundary-only joins
+        run: python3 scripts/test_qscope_flood_catchment_lga_v1.py
+      - name: Build candidate official catchment-to-LGA cross-reference
+        run: python3 scripts/build_qscope_flood_catchment_lga_v1.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: flood-warning-source-evidence
-          path: flood-warning-source-evidence.json
+          path: |
+            flood-warning-source-evidence.json
+            flood-catchment-lga-evidence.json
