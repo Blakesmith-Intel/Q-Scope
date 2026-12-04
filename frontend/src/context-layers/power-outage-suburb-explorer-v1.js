@@ -9,9 +9,8 @@ import {groupOutagesByVerifiedGeometry,resolveOutageEventLgas,
  from "./outage-lga-spatial-v2.js?v=outage-geometry-lga-20261020-v1";
 import {groupOutagesBySuburb,filterOutageSuburbGroups,outageLocation}
   from "./power-outage-suburb-model-v1.js?v=suburb-explorer-20261017-v1";
-import {fetchPublishedProviderLga,publishedLgaKey,PUBLISHED_LGA_REFRESH_MS,
- PUBLISHED_LGA_MAX_SNAPSHOT_AGE_MS,PUBLISHED_LGA_MAX_PROVIDER_AGE_MS}
- from "./power-outage-published-lga-v1.js?v=official-publisher-snapshot-20261113-v1";
+import {sharedPublishedProviderLga,publishedLgaKey}
+ from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v1";
 
 // View over the EXISTING layer snapshot; no duplicate requests, no map pick,
 // no new Cesium entities, no weather-frame redraws.
@@ -92,40 +91,15 @@ export function createPowerOutageSuburbExplorer({
   // GitHub Pages, not through a Q-Scope Worker. Exactly once per existing
   // 15-minute layer-refresh window. Never manufacture an LGA customer total
   // from shared polygons when official publisher allocations are unavailable.
-  let publishedCouncil=null,providerCouncilSourceStatus="Checking provider council figures…";
-  let publishedAttemptAt=0,publishedLoadBusy=false;
-  function freshPublishedCouncil(){
-    const snapshot=publishedCouncil;
-    if(!snapshot)return null;
-    const now=Date.now();
-    if(now-Date.parse(snapshot.snapshotUtc)>PUBLISHED_LGA_MAX_SNAPSHOT_AGE_MS)return null;
-    for(const source of snapshot.verifiedProviders.values()){
-      const age=now-Date.parse(source.sourceUpdatedUtc);
-      if(age>PUBLISHED_LGA_MAX_PROVIDER_AGE_MS || age< -5*60000)return null;
-    }
-    return snapshot;
-  }
+  const providerCouncilSourceStatus=()=>sharedPublishedProviderLga.read().message;
+  const freshPublishedCouncil=()=>sharedPublishedProviderLga.read().snapshot;
   function refreshPublishedCouncil(){
-    if(disposed||!hasSnapshot)return;
-    const now=Date.now();
-    if(publishedLoadBusy||now-publishedAttemptAt<PUBLISHED_LGA_REFRESH_MS)return;
-    publishedAttemptAt=now;
-    publishedLoadBusy=true;
-    fetchPublishedProviderLga({nowMs:now}).then(data=>{
+    if(disposed)return;
+    sharedPublishedProviderLga.refresh().then(()=>{
       if(disposed)return;
-      publishedCouncil=data;
-      providerCouncilSourceStatus=Object.keys(data.errors).length?
-        "Partial official council source (see affected provider)": "Verified publisher council figures";
       rebuildSpatialGroups();
       if(dialog.open)render();
-    }).catch(error=>{
-      if(disposed)return;
-      providerCouncilSourceStatus="Official council figures unavailable: "+
-        String(error?.message??error).slice(0,110);
-      // Keep a previously validated snapshot ONLY until its ORIGINAL
-      // publisher timestamp expires. Never renew its TTL on failure.
-      if(dialog.open)render();
-    }).finally(()=>{publishedLoadBusy=false;});
+    });
   }
   let lookupBusy=false,sourceChangedDuringLookup=false;
   let status={kind:"loading",message:"Waiting for live outage feed…"};
@@ -270,7 +244,7 @@ export function createPowerOutageSuburbExplorer({
         (published?
           " · official Ergon/Energex LGA customers as published"+
           (published.verifiedProviders.size<2?" (partial provider coverage)":""):
-          " · "+providerCouncilSourceStatus)+
+          " · "+providerCouncilSourceStatus())+
         (unlocated.length?` · ${unlocated.length} awaiting location`:"")
       : "Waiting for outage information";
     if(!hasSnapshot){

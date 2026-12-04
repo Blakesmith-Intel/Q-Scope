@@ -144,3 +144,30 @@ export async function fetchPublishedProviderLga({
   }));
  return validatePublishedProviderLga(manifest,geo,{nowMs});
 }
+
+ // Shared, demand-driven publisher cache. No timers, no Worker requests.
+ // Map and community report use the SAME instance and original source TTLs.
+export function createPublishedProviderLgaStore({load=fetchPublishedProviderLga,now=()=>Date.now()}={}){
+ let snapshot=null,message="Checking provider council figures…",attemptAt=-Infinity,pending=null;
+ function read(){
+   const at=now();
+   const valid=snapshot&&sourceFresh(snapshot.snapshotUtc,at,PUBLISHED_LGA_MAX_SNAPSHOT_AGE_MS)&&
+     [...snapshot.verifiedProviders.values()].every(p=>sourceFresh(p.sourceUpdatedUtc,at,PUBLISHED_LGA_MAX_PROVIDER_AGE_MS));
+   return {snapshot:valid?snapshot:null,message};
+ }
+ function refresh(){
+   if(pending)return pending;
+   const at=now();
+   if(at-attemptAt<PUBLISHED_LGA_REFRESH_MS)return Promise.resolve(read());
+   attemptAt=at;
+   pending=Promise.resolve().then(()=>load({nowMs:at})).then(data=>{
+     snapshot=data;
+     message=Object.keys(data.errors).length?"Partial official council source (see affected provider)":"Verified publisher council figures";
+   }).catch(error=>{
+     message="Official council figures unavailable: "+String(error?.message??error).slice(0,110);
+   }).then(read).finally(()=>{pending=null;});
+   return pending;
+ }
+ return {read,refresh};
+}
+export const sharedPublishedProviderLga=createPublishedProviderLgaStore();

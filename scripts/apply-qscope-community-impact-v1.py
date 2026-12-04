@@ -6,7 +6,7 @@ import subprocess
 
 site=Path("_site")
 layers=site/"src/context-layers"
-version="20261205-community-impact-v2"
+version="20261205-community-impact-v3"
 name="qscope-community-impact-v1.js"
 copy2(Path("frontend/src/context-layers")/name,layers/name)
 
@@ -16,12 +16,10 @@ def replace_once(file,old,new):
     file.write_text(text.replace(old,new,1),encoding="utf-8")
 
 # Each explorer owns its existing snapshot and registers a read-only getter.
-# Never call refresh(), load(), fetch(), or a provider endpoint from this report.
+# Power is shared through the provider module; no second timer or Worker route.
 hooks=[
  ("road-closure-lga-explorer-v1.js"," return {updateFeatures,updateStatus,destroy(){",
   ' registerImpactSource("road",()=>destroyed?null:{groups,loaded,at:lastSuccessfulAt||Number(getLoadedAt()),status:feedStatus});\n'),
- ("power-outage-suburb-explorer-v1.js","  return {updateFeatures,updateStatus,destroy};",
-  '  registerImpactSource("power",()=>disposed?null:{snapshot:freshPublishedCouncil(),message:providerCouncilSourceStatus});\n'),
  ("road-ownership-report-v1.js"," return {updateFeatures(next){",
   ' registerImpactSource("ownership",()=>destroyed?null:{snapshot,at:lastAt});\n')
 ]
@@ -64,7 +62,7 @@ dialog="""
   <section id="qscopeImpactDetail" aria-label="Selected LGA report"></section>
 </dialog>
 <script type="module">
-import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v2";
+import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v3";
 mountCommunityImpactReport();
 </script>
 """

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {validatePublishedProviderLga,publishedLgaKey}
+import {validatePublishedProviderLga,publishedLgaKey,createPublishedProviderLgaStore}
  from "../src/context-layers/power-outage-published-lga-v1.js";
 const now=Date.parse("2026-11-13T06:00:00+10:00");
 const utc=ms=>new Date(ms).toISOString();
@@ -66,3 +66,22 @@ const recover=validatePublishedProviderLga(manifest,missing,{nowMs:now});
 assert.equal(recover.verifiedProviders.has("Energex"),false);
 assert.equal(recover.verifiedProviders.has("Ergon"),true);
 console.log("PASS published official Ergon 10/6 council split, Energex exact LGA, duplicate/mismatch/stale fail closed");
+
+let clock=now,calls=0,failLoad=false;
+const store=createPublishedProviderLgaStore({now:()=>clock,load:async()=>{
+ calls++;
+ if(failLoad)throw Error("offline");
+ return result;
+}});
+assert.equal(store.read().snapshot,null);
+const both=await Promise.all([store.refresh(),store.refresh(),store.refresh()]);
+assert.equal(calls,1,"Concurrent map/report requests share one fetch");
+for(const value of both)assert.equal(value.snapshot.byLga.get("CARPENTARIA").customers,10);
+assert.equal(store.read().snapshot.byLga.get("BRISBANE").customers,33);
+clock+=14*60000;await store.refresh();assert.equal(calls,1);
+clock+=60000;failLoad=true;await store.refresh();assert.equal(calls,2);
+assert.match(store.read().message,/unavailable/);
+assert.equal(store.read().snapshot.byLga.get("BURKE").customers,6);
+clock+=40*60000;
+assert.equal(store.read().snapshot,null,"Original publisher timestamps expire even after failed refresh");
+console.log("PASS shared power store: cold report load, single-flight, existing cadence, retained and expired data");

@@ -1,5 +1,5 @@
-// Read-only consolidation of existing explorer snapshots. No fetch, relay or map changes.
-import {publishedLgaKey} from "./power-outage-published-lga-v1.js?v=official-publisher-snapshot-20261113-v1";
+// Read-only consolidation of road snapshots and shared verified power cache. No relay or map changes.
+import {publishedLgaKey,sharedPublishedProviderLga} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v1";
 import {roadOwnershipClass} from "./road-ownership-report-v1.js?v=road-ownership-report-20261027-v1";
 export const COUNCILS=Object.freeze([
 "Aurukun","Balonne","Banana","Barcaldine","Barcoo","Blackall-Tambo","Boulia","Brisbane","Bulloo","Bundaberg","Burdekin","Burke","Cairns","Carpentaria","Cassowary Coast","Central Highlands","Charters Towers","Cherbourg","Cloncurry","Cook","Croydon","Diamantina","Doomadgee","Douglas","Etheridge","Flinders","Fraser Coast","Gladstone","Gold Coast","Goondiwindi","Gympie","Hinchinbrook","Hope Vale","Ipswich","Isaac","Kowanyama","Livingstone","Lockhart River","Lockyer Valley","Logan","Longreach","Mackay","Mapoon","Maranoa","Mareeba","McKinlay","Moreton Bay","Mornington","Mount Isa","Murweh","Napranum","Noosa","North Burnett","Northern Peninsula Area","Palm Island","Paroo","Pormpuraaw","Quilpie","Redland","Richmond","Rockhampton","Scenic Rim","Somerset","South Burnett","Southern Downs","Sunshine Coast","Tablelands","Toowoomba","Torres","Torres Strait Island","Townsville","Western Downs","Whitsunday","Winton","Woorabinda","Wujal Wujal","Yarrabah","Weipa"
@@ -25,7 +25,8 @@ export function buildImpactReport({road,ownership,power,now=Date.now(),councils=
  }
  const owner=fresh(ownership?.at,now,10*60000)?ownership.snapshot:null;
  const p=power?.snapshot;
- const pValid=!!p&&fresh(Date.parse(p.snapshotUtc),now,35*60000)&&p.verifiedProviders?.size>0&&[...p.verifiedProviders.values()].every(v=>fresh(Date.parse(v.sourceUpdatedUtc),now,45*60000));
+ const pFresh=(stamp,max)=>Number.isFinite(Date.parse(stamp))&&Date.parse(stamp)<=now+5*60000&&now-Date.parse(stamp)<=max;
+ const pValid=!!p&&pFresh(p.snapshotUtc,35*60000)&&p.verifiedProviders?.size>0&&[...p.verifiedProviders.values()].every(v=>pFresh(v.sourceUpdatedUtc,45*60000));
  const providers=pValid?[...p.verifiedProviders.values()]:[];
  const pState=!pValid?"unavailable":providers.length!==2?"partial":/unavailable|checking/i.test(power?.message??"")||providers.some(v=>v.retained)?"retained":"current";
  const pBy=new Map(),powerUnknown=[];
@@ -105,8 +106,10 @@ export function mountCommunityImpactReport(){
  function refresh(){
    if(!dialog.open)return;
    const read=name=>{try{return registry.get(name)?.();}catch{return null;}};
-   const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:read("power")});
-   const text="QLDTraffic: "+report.roadState+" · "+stamp(report.roadAt)+" · Ownership: "+stamp(report.ownerAt)+" · Power: "+report.pState+" · "+stamp(report.powerAt)+" · Unassigned road closures: "+report.unknownRoads+(report.unknownPower.length?" · Unmatched power LGAs: "+report.unknownPower.join(", "):"");
+   // Demand refresh only while visible; shared store enforces the existing 15-minute cadence.
+   void sharedPublishedProviderLga.refresh();
+   const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:sharedPublishedProviderLga.read()});
+   const text="QLDTraffic: "+report.roadState+" · "+stamp(report.roadAt)+" · Ownership: "+stamp(report.ownerAt)+" · Power: "+report.pState+" · "+stamp(report.powerAt)+" · "+sharedPublishedProviderLga.read().message+" · Unassigned road closures: "+report.unknownRoads+(report.unknownPower.length?" · Unmatched power LGAs: "+report.unknownPower.join(", "):"");
    const next=JSON.stringify([report.rows,text]);if(signature===next)return;
    signature=next;rows=report.rows;status.textContent=text;renderTable();renderDetail();
  }

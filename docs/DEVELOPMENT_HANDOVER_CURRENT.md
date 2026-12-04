@@ -1,5 +1,7 @@
 # Q-SCOPE — 26 November 2026 release and restore record (AEST)
 
+**5 December consolidated power correction:** The LGA report previously depended on private map explorer snapshot registration. Both reports now consume one verified publisher cache keyed by the same module URL; the community report can request it independently, while visible, with the existing 15-minute single-flight throttle, no new polling interval and no Worker calls. Exact provider validation and original publisher expiry retained. Deployment and live acceptance required.
+
 **5 December deployment correction:** The initial merged release `1bad073` failed before Pages upload at wallboard packaging: shared road ownership imports reached a report module with automatic DOM mounting. The report module now exports an explicit, idempotent UI mount invoked only by the map document; importing shared data must not read the DOM, register UI listeners or start timers. Both source and packaged regression suites reproduce the wallboard placeholder DOM and verify explicit map mount. The full existing wallboard packaging test remains unchanged. No relay, polling, source allocation or historical restore changes. Deployment verification remains required.
 
 ## 5 December 2026 — LGA community impact report (candidate)
