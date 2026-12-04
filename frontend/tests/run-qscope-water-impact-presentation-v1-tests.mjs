@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import {waterImpactPresentation} from "../src/context-layers/qscope-water-impact-presentation-v1.js";
+const now=Date.parse("2026-12-04T16:42:40Z"),checkedUtc=new Date(now-1000).toISOString();
+const evidence={sources:{tablelands:{lga:"Tablelands",scope:"quality",status:"ok",checkedUtc,events:[{id:"ravenshoe",kind:"boil_water",location:"Specified properties, Ravenshoe water supply scheme",url:"https://www.trc.qld.gov.au/services-and-facilities/water/bwn/"}]},redland:{lga:"Redland",scope:"supply",status:"unavailable",checkedUtc}}};
+const tablelands=waterImpactPresentation(evidence,"Tablelands",now);
+assert.equal(tablelands.summary,"1 drinking-water advisory");
+assert.equal(tablelands.supply.label,"Not monitored");
+assert.equal(tablelands.quality.events[0].title,"Boil water notice");
+assert.equal(tablelands.quality.events[0].location,"Specified properties, Ravenshoe water supply scheme");
+assert.equal(waterImpactPresentation(evidence,"Redland",now).summary,"Unavailable");
+assert.equal(waterImpactPresentation(evidence,"Brisbane",now).summary,"Not monitored");
+assert.equal(waterImpactPresentation(evidence,"Tablelands",now+31*60000).summary,"Unavailable");
+const empty={sources:{redland:{lga:"Redland",scope:"supply",status:"ok",checkedUtc,events:[]}}};
+assert.equal(waterImpactPresentation(empty,"Redland",now).supply.label,"None reported");
+assert.equal(waterImpactPresentation(empty,"Redland",now).quality.label,"Not monitored");
+const unsafe=structuredClone(evidence);unsafe.sources.tablelands.events[0].url="https://example.org/notice";
+assert.equal(waterImpactPresentation(unsafe,"Tablelands",now).quality.label,"Unavailable");
+console.log("PASS simple water presentation, independent coverage, official link, stale evidence and no false all-clear");

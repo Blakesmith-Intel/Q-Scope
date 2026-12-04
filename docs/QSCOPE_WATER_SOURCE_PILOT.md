@@ -15,3 +15,9 @@ Sources:
 Quality advisories and unplanned supply interruptions require separate coverage states. A missing/unavailable feed must never produce zero or an assertion of safe drinking water. No automatic expiration of a public-health advisory based only on an estimated end time. Retrieval timestamp is not publisher issue time.
 
 Next gate: inspect actual GitHub runner retrieval and parser evidence, then design bounded publication and operational integration. Unverified providers remain not integrated.
+
+## Verified retrieval and approved presentation (5 December)
+
+Run 47378957575 passed all six parser fixtures. Actual retrieval: Tablelands quality notice successfully parsed; Unitywater current section accessible (one unplanned label, LGA allocation not verified); Redland HTTP 403. No operational data publication yet.
+
+Keep the statewide table water column short: e.g. "1 drinking-water advisory", "1 unplanned supply disruption", "None reported in monitored sources", "Unavailable", "Not monitored". Individual LGA detail: two headings, **Water supply** and **Drinking-water advisories**; plain notice type, affected locality or explicitly limited property scope, source link and checked time. Never infer customer counts, suburb-wide impacts or safe drinking water. Positive notices remain distinct from supply status. Use one coverage note rather than technical status suffixes. A provisional 30-minute pilot freshness threshold applies to checked evidence, not to the advisory itself; stale evidence is unavailable, never an automatic all-clear. The presentation model is tested in isolation before production wiring; the source evidence remains non-operational.
