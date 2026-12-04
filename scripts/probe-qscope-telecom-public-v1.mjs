@@ -4,11 +4,10 @@ import {writeFile} from "node:fs/promises";
 const providers=[
  {name:"Telstra",url:"https://www.telstra.com.au/outages",hosts:["telstra.com.au","telstra.com"]},
  {name:"Optus",url:"https://www.optus.com.au/living-network/service-status",hosts:["optus.com.au","spatialbuzz.net"]},
- {name:"Optus direct checker",url:"https://opt-au.spatialbuzz.net/cust/6E867DF0/au-opt-integration-health-iframe-src.html?origin=https%3A%2F%2Fwww.optus.com.au",hosts:["optus.com.au","spatialbuzz.net"]},
- {name:"Vodafone",url:"https://www.vodafone.com.au/network/status",hosts:["vodafone.com.au","tpgtelecom.com.au"]}
+ {name:"Optus direct checker",url:"https://opt-au.spatialbuzz.net/cust/6E867DF0/au-opt-integration-health-iframe-src.html?origin=https%3A%2F%2Fwww.optus.com.au",hosts:["optus.com.au","spatialbuzz.net"]}
 ];
 const hostAllowed=(host,roots)=>roots.some(root=>host===root||host.endsWith("."+root));
-const cleanPath=url=>{const u=new URL(url);return u.origin+u.pathname.split("/").map(p=>p.length>64||/^[a-f0-9]{24,}$/i.test(p)?"[redacted]":p).join("/");};
+const cleanPath=url=>{const u=new URL(url);return u.origin+u.pathname.replace(/\/(customer|auth)\/[^/]+/gi,"/$1/[redacted]").split("/").map(p=>p.length>32||/^[a-f0-9]{24,}$/i.test(p)?"[redacted]":p).join("/");};
 const relevant=/outage|incident|fault|network.?status|maintenance|disruption|service.?status|spatialbuzz|coverage/i;
 function shape(data,depth=0){
  if(depth>3)return Array.isArray(data)?"array":typeof data;
@@ -34,7 +33,8 @@ try{
      // endpoint may be recorded. Never reuse session/header tokens.
      if(p.name==="Telstra"&&u.hostname==="prod.okapi.ogw.evolve.okapi.telstra.com"&&u.pathname==="/tcom-ext/v1/outages/global-outage"&&method==="GET"&&status===200){
        const state=u.searchParams.get("state");
-       if(state!==null&&/^(?:QLD|NSW|VIC|TAS|SA|WA|NT|ACT|ALL|Australia|Queensland)?$/i.test(state)){
+       result.globalStateObserved=state===null?"absent":/^[a-zA-Z ,]{0,40}$/.test(state)?state:"unrecognised";
+       if(state!==null&&/^(?:QLD|NSW|VIC|TAS|SA|WA|NT|ACT|ALL|Australia|Queensland|national|null|undefined)?$/i.test(state)){
          result.globalState=state;
          globalRequest=new URL(u.origin+u.pathname);
          globalRequest.searchParams.set("state",state);
@@ -89,16 +89,16 @@ try{
      }
      if(p.name==="Telstra"){
        // A single normal public suburb search, not a sweep or individual address.
-       const suburb=page.getByRole("button",{name:"Suburb",exact:true}).first();
+       const suburb=page.getByRole("button",{name:"Suburb",exact:true}).filter({visible:true}).first();
        if(await suburb.count()&&await suburb.isVisible()){
          await suburb.click({timeout:5000});
          const fields=await page.locator("input,select,[role=combobox]").evaluateAll(ns=>ns.filter(n=>n.getClientRects().length).map(n=>({tag:n.tagName,type:n.getAttribute("type"),role:n.getAttribute("role"),placeholder:n.getAttribute("placeholder"),aria:n.getAttribute("aria-label"),name:n.getAttribute("name")})));
          result.suburbFields=fields;
-         const input=page.locator('input[placeholder*="suburb" i],input[aria-label*="suburb" i]').filter({visible:true}).first();
+         const input=page.locator('input[placeholder*="suburb" i],input[aria-label*="suburb" i],input[role="combobox"],input[placeholder*="postcode" i]').filter({visible:true}).first();
          if(await input.count()){
            await input.fill("Townsville",{timeout:5000});
            await page.waitForTimeout(1800);
-           const option=page.getByRole("option",{name:/Townsville.*QLD|Townsville.*4810/i}).first();
+           const option=page.getByText(/Townsville.*(?:QLD|4810)/i).filter({visible:true}).first();
            if(await option.count()&&await option.isVisible()){
              await option.click({timeout:5000});
              const search=page.getByRole("button",{name:"Search",exact:true}).first();
@@ -122,6 +122,21 @@ try{
            }
            result.directGlobal=direct;
          }catch(e){result.directGlobal={error:String(e.message).slice(0,120)};}
+       }
+     }
+     if(p.name==="Optus direct checker"){
+       // Inspect the public form only; never call token-bound API routes directly.
+       result.publicFields=await page.locator("input,select,[role=combobox]").evaluateAll(ns=>ns.filter(n=>n.getClientRects().length).map(n=>({tag:n.tagName,placeholder:n.getAttribute("placeholder"),aria:n.getAttribute("aria-label"),role:n.getAttribute("role")})));
+       const input=page.locator('input[placeholder*="address" i],input[placeholder*="location" i],input[placeholder*="suburb" i],input[role="combobox"]').filter({visible:true}).first();
+       if(await input.count()){
+         await input.fill("Townsville QLD",{timeout:5000});
+         await page.waitForTimeout(2000);
+         const opt=page.getByText(/Townsville.*(?:Queensland|QLD|4810)/i).filter({visible:true}).first();
+         if(await opt.count()){
+           await opt.click({timeout:5000});
+           result.publicSuburbSearch="Townsville QLD";
+           await page.waitForTimeout(5000);
+         }
        }
      }
      await Promise.allSettled([...pending]);
