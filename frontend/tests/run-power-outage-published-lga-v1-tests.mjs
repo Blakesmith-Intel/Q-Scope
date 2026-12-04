@@ -85,3 +85,17 @@ assert.equal(store.read().snapshot.byLga.get("BURKE").customers,6);
 clock+=40*60000;
 assert.equal(store.read().snapshot,null,"Original publisher timestamps expire even after failed refresh");
 console.log("PASS shared power store: cold report load, single-flight, existing cadence, retained and expired data");
+
+const nearExpiry={...result,snapshotUtc:utc(now-60000),verifiedProviders:new Map([...result.verifiedProviders].map(([name,p])=>[name,{...p,sourceUpdatedUtc:utc(now-(name==="Energex"?44:5)*60000)}]))};
+let expiryClock=now;
+const expiryStore=createPublishedProviderLgaStore({now:()=>expiryClock,load:async()=>nearExpiry});
+await expiryStore.refresh();
+assert.equal(expiryStore.read().snapshot.verifiedProviders.size,2);
+expiryClock+=2*60000;
+const remaining=expiryStore.read().snapshot;
+assert.deepEqual([...remaining.verifiedProviders.keys()],["Ergon"]);
+assert.equal(remaining.byLga.get("CARPENTARIA").customers,10);
+assert.equal(remaining.byLga.has("BRISBANE"),false);
+assert.equal(remaining.byEventLga.has("Energex:INCD-100|BRISBANE"),false);
+assert.match(remaining.errors.Energex,/expired/);
+console.log("PASS independent provider expiry preserves valid Ergon and removes expired Energex allocations");

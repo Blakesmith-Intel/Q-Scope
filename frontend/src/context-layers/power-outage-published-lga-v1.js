@@ -151,9 +151,23 @@ export function createPublishedProviderLgaStore({load=fetchPublishedProviderLga,
  let snapshot=null,message="Checking provider council figures…",attemptAt=-Infinity,pending=null;
  function read(){
    const at=now();
-   const valid=snapshot&&sourceFresh(snapshot.snapshotUtc,at,PUBLISHED_LGA_MAX_SNAPSHOT_AGE_MS)&&
-     [...snapshot.verifiedProviders.values()].every(p=>sourceFresh(p.sourceUpdatedUtc,at,PUBLISHED_LGA_MAX_PROVIDER_AGE_MS));
-   return {snapshot:valid?snapshot:null,message};
+   if(!snapshot||!sourceFresh(snapshot.snapshotUtc,at,PUBLISHED_LGA_MAX_SNAPSHOT_AGE_MS))return {snapshot:null,message};
+   const verifiedProviders=new Map([...snapshot.verifiedProviders].filter(([,p])=>sourceFresh(p.sourceUpdatedUtc,at,PUBLISHED_LGA_MAX_PROVIDER_AGE_MS)));
+   if(!verifiedProviders.size)return {snapshot:null,message:"Provider council figures have expired; awaiting verified update"};
+   if(verifiedProviders.size===snapshot.verifiedProviders.size)return {snapshot,message};
+   // Expiry is provider-specific. Rebuild only from reconciled allocations;
+   // never retain expired customers or count another provider's events.
+   const errors={...snapshot.errors};
+   for(const name of snapshot.verifiedProviders.keys())if(!verifiedProviders.has(name))errors[name]="Last verified provider update expired";
+   const byLga=new Map(),byEventLga=new Map();
+   for(const [key,row] of snapshot.byLga){
+     const providers=new Map([...row.providers].filter(([name])=>verifiedProviders.has(name)));
+     if(!providers.size)continue;
+     const events=new Set([...row.events].filter(id=>verifiedProviders.has(id.split(":")[0])));
+     byLga.set(key,{...row,providers,events,customers:[...providers.values()].reduce((a,b)=>a+b,0)});
+   }
+   for(const [key,count] of snapshot.byEventLga)if(verifiedProviders.has(key.split(":")[0]))byEventLga.set(key,count);
+   return {snapshot:{...snapshot,verifiedProviders,byLga,byEventLga,errors},message:"Some provider council figures have expired; awaiting verified update"};
  }
  function refresh(){
    if(pending)return pending;

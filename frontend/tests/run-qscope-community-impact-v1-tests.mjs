@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v4",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
+const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v5",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
 // Reproduce the deployment wallboard DOM stub: even bogus placeholder nodes
 // must never be touched during a shared dependency import.
 let domReads=0;

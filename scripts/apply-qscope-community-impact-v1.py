@@ -6,7 +6,7 @@ import subprocess
 
 site=Path("_site")
 layers=site/"src/context-layers"
-version="20261205-community-impact-v4"
+version="20261205-community-impact-v5"
 name="qscope-community-impact-v1.js"
 copy2(Path("frontend/src/context-layers")/name,layers/name)
 
@@ -54,15 +54,15 @@ dialog="""
   <p id="qscopeImpactStatus" role="status">Waiting for verified data…</p>
   <div class="impact-controls">
     <label>Find LGA <input id="qscopeImpactSearch" type="search" placeholder="Council name"></label>
-    <label>Sort <select id="qscopeImpactSort"><option value="name">LGA name</option><option value="roads">Road closures</option><option value="power">Power customers</option></select></label>
+    <label>Sort <select id="qscopeImpactSort"><option value="name">LGA name</option><option value="roads">Road closures</option><option value="power">Unplanned power outage customers</option></select></label>
     <button type="button" id="qscopeImpactExport">Export filtered CSV</button>
   </div>
-  <div class="impact-table"><table><thead><tr><th scope="col">LGA</th><th scope="col">Road closures</th><th scope="col">Power customers</th><th scope="col">Water</th><th scope="col">Telecommunications</th></tr></thead><tbody id="qscopeImpactRows"></tbody></table></div>
+  <div class="impact-table"><table><thead><tr><th scope="col">LGA</th><th scope="col">Road closures</th><th scope="col">Unplanned power outage customers</th><th scope="col">Water</th><th scope="col">Telecommunications</th></tr></thead><tbody id="qscopeImpactRows"></tbody></table></div>
   <label>Individual LGA report <select id="qscopeImpactLga"></select></label>
   <section id="qscopeImpactDetail" aria-label="Selected LGA report"></section>
 </dialog>
 <script type="module">
-import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v4";
+import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v5";
 mountCommunityImpactReport();
 </script>
 """

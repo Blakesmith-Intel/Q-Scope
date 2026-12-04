@@ -1,5 +1,5 @@
 // Read-only consolidation of road snapshots and shared verified power cache. No relay or map changes.
-import {publishedLgaKey,sharedPublishedProviderLga} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v1";
+import {publishedLgaKey,sharedPublishedProviderLga} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v2";
 import {roadOwnershipClass} from "./road-ownership-report-v1.js?v=road-ownership-report-20261027-v1";
 export const COUNCILS=Object.freeze([
 "Aurukun","Balonne","Banana","Barcaldine","Barcoo","Blackall-Tambo","Boulia","Brisbane","Bulloo","Bundaberg","Burdekin","Burke","Cairns","Carpentaria","Cassowary Coast","Central Highlands","Charters Towers","Cherbourg","Cloncurry","Cook","Croydon","Diamantina","Doomadgee","Douglas","Etheridge","Flinders","Fraser Coast","Gladstone","Gold Coast","Goondiwindi","Gympie","Hinchinbrook","Hope Vale","Ipswich","Isaac","Kowanyama","Livingstone","Lockhart River","Lockyer Valley","Logan","Longreach","Mackay","Mapoon","Maranoa","Mareeba","McKinlay","Moreton Bay","Mornington","Mount Isa","Murweh","Napranum","Noosa","North Burnett","Northern Peninsula Area","Palm Island","Paroo","Pormpuraaw","Quilpie","Redland","Richmond","Rockhampton","Scenic Rim","Somerset","South Burnett","Southern Downs","Sunshine Coast","Tablelands","Toowoomba","Torres","Torres Strait Island","Townsville","Western Downs","Whitsunday","Winton","Woorabinda","Wujal Wujal","Yarrabah","Weipa"
@@ -81,7 +81,12 @@ export function coverageNotice(report){
  const issues=[];
  if(report.roadState!=="current")issues.push("road figures may be incomplete or out of date");
  if(report.unknownRoads)issues.push(report.unknownRoads+" road closure"+(report.unknownRoads===1?" is":"s are")+" not yet assigned to a council");
- if(report.rows.some(r=>r.powerStatus!=="current"))issues.push("some electricity figures are from the latest available update or have incomplete provider coverage");
+ if(report.rows.some(r=>r.powerStatus!=="current")){
+   const unavailable=["Energex","Ergon"].filter(name=>!report.providers.some(p=>p.name===name));
+   if(unavailable.length)issues.push(unavailable.join(" and ")+" verified outage figures unavailable; awaiting provider update");
+   else if(report.providers.some(p=>p.retained))issues.push("some power figures use the last verified provider update");
+   if(report.rows.some(r=>r.powerStatus==="partial"||r.powerStatus==="unavailable"))issues.push("some council areas have incomplete power coverage");
+ }
  if(report.unknownPower.length)issues.push("some electricity outages could not be assigned to a council");
  return issues.length?"Data notice: "+issues.join("; ")+". Figures show confirmed information only.":"";
 }
@@ -90,7 +95,7 @@ const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.
 const $=id=>document.getElementById(id);
 const csvCell=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
 export function reportCsv(rows){return [
- ["LGA","Road closures","Road status","State-controlled","Local","Ownership unverified","Power customers","Power events","Power status","Water","Telecommunications"],
+ ["LGA","Road closures","Road status","State-controlled","Local","Ownership unverified","Unplanned power outage customers","Unplanned power outages","Power status","Water","Telecommunications"],
  ...rows.map(r=>[r.name,r.roadCount,r.roadStatus,r.roadCount==null?null:r.split.state,r.roadCount==null?null:r.split.local,r.roadCount==null?null:r.split.unverified,r.customers,r.events,r.powerStatus,r.waterStatus,r.telecomStatus])
  ].map(row=>row.map(csvCell).join(",")).join("\r\n");}
 // The shared module is imported by road/power and the headless wallboard.
@@ -117,7 +122,7 @@ export function mountCommunityImpactReport(){
      line.append(document.createTextNode(" · Updated "+String(s.lastUpdated??"unavailable")));
      detail.append(line);
    }
-   detail.append(make("h3","Electricity"),make("p",(r.powerStatus==="partial"?"Confirmed customers: ":"Customers: ")+metric(r.customers)+" · Outages: "+metric(r.events)));
+   detail.append(make("h3","Unplanned power outages"),make("p",(r.powerStatus==="partial"?"Confirmed customers: ":"Customers: ")+metric(r.customers)+" · Outages: "+metric(r.events)));
    if(!r.powerProviders.length)detail.append(make("p","Provider coverage not verified."));
    for(const p of r.powerProviders){
      const line=make("p",p.name+": "+(p.count===null?"Unavailable":fmt(p.count)+" customers · Updated: "+stamp(p.at)));
@@ -145,7 +150,7 @@ export function mountCommunityImpactReport(){
    // Demand refresh only while visible; shared store enforces the existing 15-minute cadence.
    void sharedPublishedProviderLga.refresh();
    const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:sharedPublishedProviderLga.read()});
-   const text="Roads updated: "+stamp(report.roadAt)+" · Electricity snapshot: "+stamp(report.powerAt)+(coverageNotice(report)?" | "+coverageNotice(report):"");
+   const text="Roads updated: "+stamp(report.roadAt)+" · Unplanned power outages snapshot: "+stamp(report.powerAt)+(coverageNotice(report)?" | "+coverageNotice(report):"");
    const next=JSON.stringify([report.rows,text]);if(signature===next)return;
    signature=next;rows=report.rows;status.textContent=text;renderTable();renderDetail();
  }

@@ -10,7 +10,7 @@ import {groupOutagesByVerifiedGeometry,resolveOutageEventLgas,
 import {groupOutagesBySuburb,filterOutageSuburbGroups,outageLocation}
   from "./power-outage-suburb-model-v1.js?v=suburb-explorer-20261017-v1";
 import {sharedPublishedProviderLga,publishedLgaKey}
- from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v1";
+ from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v2";
 
 // View over the EXISTING layer snapshot; no duplicate requests, no map pick,
 // no new Cesium entities, no weather-frame redraws.
