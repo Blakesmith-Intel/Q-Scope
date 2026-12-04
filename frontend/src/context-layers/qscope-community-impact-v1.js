@@ -58,10 +58,17 @@ export function reportCsv(rows){return [
  ["LGA","Road closures","Road status","State-controlled","Local","Ownership unverified","Power customers","Power events","Power status","Water","Telecommunications"],
  ...rows.map(r=>[r.name,r.roadCount,r.roadStatus,r.roadCount==null?null:r.split.state,r.roadCount==null?null:r.split.local,r.roadCount==null?null:r.split.unverified,r.customers,r.events,r.powerStatus,r.waterStatus,r.telecomStatus])
  ].map(row=>row.map(csvCell).join(",")).join("\r\n");}
-function mount(){
+// The shared module is imported by road/power and the headless wallboard.
+// Only the map document explicitly invokes this UI entry point.
+export function mountCommunityImpactReport(){
+ if(typeof document==="undefined")return false;
  const dialog=$("qscopeCommunityImpactReport"),open=$("openQscopeCommunityImpactReport");
- if(!dialog||!open)return;
+ if(typeof dialog?.showModal!=="function"||typeof open?.addEventListener!=="function")return false;
  const select=$("qscopeImpactLga"),search=$("qscopeImpactSearch"),sort=$("qscopeImpactSort"),body=$("qscopeImpactRows"),detail=$("qscopeImpactDetail"),status=$("qscopeImpactStatus");
+ const close=$("closeQscopeCommunityImpactReport"),exportButton=$("qscopeImpactExport");
+ if(![select,search,sort,close,exportButton].every(n=>typeof n?.addEventListener==="function")||!body||!detail||!status||typeof dialog.addEventListener!=="function")return false;
+ if(dialog.dataset.communityImpactMounted==="true")return true;
+ dialog.dataset.communityImpactMounted="true";
  let rows=[],timer=null,signature="";
  for(const name of COUNCILS){const option=make("option",name);option.value=impactKey(name);select.append(option);}
  function selected(){return rows.find(r=>r.key===select.value);}
@@ -104,12 +111,12 @@ function mount(){
    signature=next;rows=report.rows;status.textContent=text;renderTable();renderDetail();
  }
  open.addEventListener("click",()=>{if(dialog.open)return;dialog.showModal();signature="";refresh();timer=setInterval(refresh,1000);search.focus();});
- $("closeQscopeCommunityImpactReport").addEventListener("click",()=>dialog.close());
+ close.addEventListener("click",()=>dialog.close());
  dialog.addEventListener("close",()=>{clearInterval(timer);timer=null;});
  search.addEventListener("input",renderTable);sort.addEventListener("change",renderTable);select.addEventListener("change",renderDetail);
- $("qscopeImpactExport").addEventListener("click",()=>{
+ exportButton.addEventListener("click",()=>{
    refresh();const url=URL.createObjectURL(new Blob([reportCsv(filtered())],{type:"text/csv;charset=utf-8"}));
    const a=make("a");a.href=url;a.download="qscope-community-impact-"+new Date().toISOString().slice(0,10)+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  });
+ return true;
 }
-if(typeof document!=="undefined"){if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount,{once:true});else mount();}

@@ -6,7 +6,7 @@ import subprocess
 
 site=Path("_site")
 layers=site/"src/context-layers"
-version="20261205-community-impact-v1"
+version="20261205-community-impact-v2"
 name="qscope-community-impact-v1.js"
 copy2(Path("frontend/src/context-layers")/name,layers/name)
 
@@ -63,7 +63,10 @@ dialog="""
   <label>Individual LGA report <select id="qscopeImpactLga"></select></label>
   <section id="qscopeImpactDetail" aria-label="Selected LGA report"></section>
 </dialog>
-<script type="module" src="./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v1"></script>
+<script type="module">
+import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v2";
+mountCommunityImpactReport();
+</script>
 """
 replace_once(html,"</body>",dialog+"\n</body>")
 css="""
@@ -90,5 +93,8 @@ replace_once(html,"</head>",css+"\n</head>")
 subprocess.run(["node","--check",str(layers/name)],check=True)
 subprocess.run(["node","frontend/tests/run-qscope-community-impact-v1-tests.mjs"],check=True)
 assert html.read_text().count('id="qscopeCommunityImpactReport"')==1
+assert html.read_text().count("mountCommunityImpactReport();")==1
+# Exercise the actual packaged module graph using the same versioned URL as the map.
+subprocess.run(["node","frontend/tests/run-qscope-community-impact-v1-tests.mjs","--packaged"],check=True)
 with (site/"BUILD.txt").open("a",encoding="utf-8") as f:
     f.write("Q-SCOPE CONSOLIDATED LGA COMMUNITY IMPACT REPORT 20261205; read-only road and published power snapshots\n")

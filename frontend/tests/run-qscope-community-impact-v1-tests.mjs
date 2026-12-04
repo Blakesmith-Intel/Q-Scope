@@ -1,5 +1,26 @@
 import assert from "node:assert/strict";
-import {COUNCILS,impactKey,buildImpactReport,reportCsv} from "../src/context-layers/qscope-community-impact-v1.js";
+const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v2",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
+// Reproduce the deployment wallboard DOM stub: even bogus placeholder nodes
+// must never be touched during a shared dependency import.
+let domReads=0;
+globalThis.document={hidden:true,createElement(){throw Error("Unexpected interactive element creation");},addEventListener(){throw Error("Unexpected interactive DOM listener");},getElementById(){domReads++;return {};}};
+const {COUNCILS,impactKey,buildImpactReport,reportCsv,mountCommunityImpactReport}=await import(moduleUrl.href);
+assert.equal(domReads,0,"Shared import must not access the DOM");
+assert.equal(mountCommunityImpactReport(),false,"Wallboard placeholders must not mount report controls");
+let listeners=0;
+const nodes=new Map();
+for(const id of ["qscopeCommunityImpactReport","openQscopeCommunityImpactReport","qscopeImpactLga","qscopeImpactSearch","qscopeImpactSort","qscopeImpactRows","qscopeImpactDetail","qscopeImpactStatus","closeQscopeCommunityImpactReport","qscopeImpactExport"]){nodes.set(id,{dataset:{},children:[],append(...xs){this.children.push(...xs);},addEventListener(){listeners++;}});}
+const dialog=nodes.get("qscopeCommunityImpactReport");dialog.showModal=()=>{};dialog.close=()=>{};
+globalThis.document={getElementById:id=>nodes.get(id)??null,createElement:()=>({})};
+assert.equal(mountCommunityImpactReport(),true);
+assert.equal(nodes.get("qscopeImpactLga").children.length,78);
+assert.equal(listeners,7,"Exactly one explicit map listener set");
+assert.equal(mountCommunityImpactReport(),true);
+assert.equal(listeners,7,"Explicit mount is idempotent");
+assert.equal(nodes.get("qscopeImpactLga").children.length,78);
+delete globalThis.document;
+assert.equal(mountCommunityImpactReport(),false);
+console.log("PASS shared import has no UI side effects; wallboard placeholders rejected; explicit map mount idempotent");
 const now=Date.parse("2026-12-05T00:00:00Z");
 const iso=n=>new Date(n).toISOString();
 assert.equal(COUNCILS.length,78);
