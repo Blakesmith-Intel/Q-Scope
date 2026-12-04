@@ -9,6 +9,10 @@ on:
       - 'scripts/test_qscope_flood_cached_join_v1.py'
       - 'scripts/probe_qscope_flood_scope_v1.py'
       - 'scripts/test_qscope_flood_scope_v1.py'
+      - 'scripts/validate_qscope_flood_scope_v1.py'
+      - 'scripts/test_qscope_flood_scope_pair_v1.py'
+      - 'scripts/check_qscope_navigation_preservation_v1.py'
+      - 'scripts/test_qscope_navigation_preservation_v1.py'
       - 'data/flood-catchment-lga-candidate-v1.json'
       - '.github/workflows/qa-qscope-flood-warning-sources-v1.yml'
   workflow_dispatch:
@@ -36,6 +40,12 @@ jobs:
         run: python3 scripts/test_qscope_flood_scope_v1.py
       - name: Verify full product discovery and forecast site scope
         run: python3 scripts/probe_qscope_flood_scope_v1.py
+      - name: Test paired flood scope and navigation preservation guards
+        run: |
+          python3 scripts/test_qscope_flood_scope_pair_v1.py
+          python3 scripts/test_qscope_navigation_preservation_v1.py
+      - name: Replay official watch sample and verify live per-area severity
+        run: python3 scripts/validate_qscope_flood_scope_v1.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -44,3 +54,4 @@ jobs:
             flood-warning-source-evidence.json
             flood-catchment-lga-evidence.json
             flood-scope-evidence.json
+            flood-paired-scope-evidence.json
