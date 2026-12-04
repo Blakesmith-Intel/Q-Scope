@@ -14,7 +14,7 @@ export function floodImpactPresentation(snapshot,name,now=Date.now()){
 }
 export function createFloodStore(fetcher=(...args)=>fetch(...args),clock=()=>Date.now()){
  let snapshot=null,last=-Infinity,pending=null,failed=false;
- return {nextAt:()=>Number.isFinite(last)?last+15*60000:clock(),read:()=>failed&&snapshot?{...snapshot,coverage:"partial"}:snapshot,refresh(){
+ return {nextAt:()=>Number.isFinite(last)?last+15*60000:clock(),read:()=>failed&&snapshot?{...snapshot,coverage:"partial",refreshFailed:true}:snapshot,refresh(){
    if(pending)return pending;
    if(clock()-last<15*60000)return Promise.resolve(snapshot);
    last=clock();

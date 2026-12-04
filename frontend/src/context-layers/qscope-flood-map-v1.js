@@ -1,4 +1,4 @@
-import {sharedFloodStore,floodImpactPresentation} from "./qscope-flood-current-v1.js?v=20261205-flood-v1";
+import {sharedFloodStore,floodImpactPresentation} from "./qscope-flood-current-v1.js?v=20261205-flood-v2";
 const GEOMETRY_URL="https://raw.githubusercontent.com/Blakesmith-Intel/Q-Scope/flood-data-v1/flood-geometry-v1.json";
 const HASHES={IDM00017:"6c6c02d03d2cc2504d8f2c767c58c02f3ba4e5f209c3361edb775875a5e88bb0",IDM00020:"a83cf8404a307d62483e862ea41d7ec218a5278056765b87426a5d4f9814417c"};
 export const colours={Watch:"#94a3b8",General:"#3b82f6",Minor:"#16a34a",Moderate:"#eab308",Major:"#dc2626"};
