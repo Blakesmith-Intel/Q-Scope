@@ -6,10 +6,11 @@ import subprocess
 
 site=Path("_site")
 layers=site/"src/context-layers"
-version="20261205-community-impact-v12"
+version="20261205-community-impact-v13"
 name="qscope-community-impact-v1.js"
 copy2(Path("frontend/src/context-layers")/name,layers/name)
 copy2(Path("frontend/src/context-layers/qscope-water-current-v1.js"),layers/"qscope-water-current-v1.js")
+copy2(Path("frontend/src/context-layers/qscope-flood-current-v1.js"),layers/"qscope-flood-current-v1.js")
 
 def replace_once(file,old,new):
     text=file.read_text(encoding="utf-8")
@@ -65,7 +66,7 @@ dialog="""
   <section id="qscopeImpactDetail" aria-label="Selected LGA report"></section>
 </dialog>
 <script type="module">
-import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v12";
+import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v13";
 mountCommunityImpactReport();
 </script>
 """

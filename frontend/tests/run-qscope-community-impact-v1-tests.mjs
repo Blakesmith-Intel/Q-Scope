@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v12",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
+const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v13",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
 // Reproduce the deployment wallboard DOM stub: even bogus placeholder nodes
 // must never be touched during a shared dependency import.
 let domReads=0;
@@ -161,3 +161,13 @@ assert.deepEqual(sortImpactRows(sample,"flood").map(r=>r.name),["Alpha","Beta","
 assert.equal(sample[0].name,"Zulu","Sort must not mutate source rows");
 assert.match(reportCsv(sortedWater).split("\r\n")[1],/^"Burdekin"/);
 console.log("PASS water and flood warning sort, ties, unavailable data and CSV order");
+
+const floodSnapshot={schema:"qscope-flood-current-v1",operational:true,checkedUtc:iso(now-60000),coverage:"current",rows:{"Bulloo":[{product:"IDQ20855",aac:"QLD_RC126",description:"Bulloo River downstream of Quilpie",severity:"Moderate",kind:"warning",scope:"issued-area-applicability",issued:iso(now-60000),expiry:iso(now+3600000),retained:false}],"Gold Coast":[]}};
+const floodReport=buildImpactReport({now,flood:floodSnapshot});
+assert.equal(get(floodReport,"Bulloo").floodRank,4);
+assert.equal(get(floodReport,"Bulloo").floodStatus,"Moderate");
+assert.equal(get(floodReport,"Gold Coast").floodStatus,"Nil reported");
+assert.equal(get(buildImpactReport({now,flood:{...floodSnapshot,coverage:"partial"}}),"Gold Coast").floodStatus,"Data unavailable");
+assert.equal(get(buildImpactReport({now:now+61*60000,flood:floodSnapshot}),"Bulloo").floodRank,null);
+assert.match(reportCsv(floodReport.rows),/Moderate/);
+console.log("PASS shared flood snapshot, stale/partial guard, severity and CSV");
