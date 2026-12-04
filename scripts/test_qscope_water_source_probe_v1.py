@@ -26,6 +26,11 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(result["events"]),1)
         with self.assertRaises(ValueError):
             tablelands("Boil Water Notices: generic advice only")
+    def test_tablelands_explicit_withdrawal_only(self):
+        lifted="Boil Water Notices. The boil water notices for the two properties connected to the Ravenshoe water supply scheme have been lifted."
+        self.assertTrue(tablelands(lifted)["explicitlyLifted"])
+        for text in [lifted.replace("have been","have not been"),"Boil Water Notices. General advice.",lifted+" A boil water notice remains in place for two properties connected to the Ravenshoe water supply scheme. until further notice."]:
+            with self.assertRaises(ValueError):tablelands(text)
     def test_unity_review_only(self):
         result=unity_probe("Current outages Example Unplanned outage Recently completed Other Unplanned outage")
         self.assertEqual(result["unplanned_labels"],1)

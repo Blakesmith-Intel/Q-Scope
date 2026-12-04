@@ -25,8 +25,12 @@ jobs:
         run: |
           python3 scripts/test_qscope_water_source_probe_v1.py
           python3 scripts/test_qscope_water_current_v1.py
-      - name: Collect public provider and Guardian data
-        run: python3 scripts/qscope_water_current_v1.py --output "$RUNNER_TEMP/water-current.json"
+      - name: Collect public provider and Guardian data with retained notice state
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/water-data-v1:refs/remotes/origin/water-data-v1
+          git show refs/remotes/origin/water-data-v1:water-current.json > "$RUNNER_TEMP/water-previous.json"
+          python3 scripts/qscope_water_current_v1.py --previous "$RUNNER_TEMP/water-previous.json" --output "$RUNNER_TEMP/water-current.json"
       - name: Publish data only, separate from Pages deployment
         run: |
           set -euo pipefail

@@ -87,8 +87,11 @@ def tablelands(html):
     if "Boil Water Notices" not in text:
         raise ValueError("Missing official advisory heading")
     match = re.search(r"boil(?:ed)? water notice(?:s)?(?:\s*\(BWN\))?\s+(?:also\s+)?remain(?:s)? in place for\s+two properties connected to the Ravenshoe water supply scheme", text, re.I)
-    if not match or not re.search(r"until further notice", text, re.I):
-        raise ValueError("Advisory wording changed; review before reporting")
+    lifted=re.search(r"\b(?:The )?boil water notice(?:s)?(?:\s*\(BWN\))? for (?:the )?two properties connected to the Ravenshoe water supply scheme (?:has|have) been lifted[.!]",text,re.I)
+    if lifted and not match:
+        return {"lga":"Tablelands","scope":"quality","status":"ok","events":[],"explicitlyLifted":True}
+    if lifted or not match or not re.search(r"until further notice", text, re.I):
+        raise ValueError("Advisory wording changed or contradictory; review before reporting")
     # The repeated notices on this page describe the same scope; do not
     # imply the entire town is under advisory or add duplicate properties.
     return {"lga":"Tablelands","scope":"quality","status":"ok","events":[{"id":"tablelands-ravenshoe-bwn","kind":"boil_water","location":"Specified properties, Ravenshoe water supply scheme","description":"Council reports ongoing property-specific boil-water notices; see official advice for applicability.","url":TABLELANDS}]}
