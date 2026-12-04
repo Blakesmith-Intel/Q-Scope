@@ -46,26 +46,43 @@ export function validatePublishedProviderLga(manifest,geo,{
   try{
    const source=manifest.provider_council_counts[key];
    const allocation=manifest.council_allocation_status?.[meta.name];
-   if(source?.status!=="ok"||source.scope!=="all_councils"||
+   // The website explicitly publishes matched-current-event council totals
+   // when another incident has no allocation. Consume those exact rows.
+   const partial=source?.status==="partial"&&source.scope==="matched_current_events"&&allocation?.status==="partial"&&allocation.allocation_source==="provider";
+   if((!partial&&(source?.status!=="ok"||source.scope!=="all_councils"))||
       source.outage_type!=="unplanned" ||
       !Array.isArray(source.rows)||!validCount(source.total_customers) ||
       sourceHost(source.source_url)!==meta.domain ||
-      allocation?.status!=="provider" && allocation?.status!=="provider_cache" ||
+      (!partial&&!["provider","provider_cache"].includes(allocation?.status)) ||
       !sourceFresh(source.source_updated_utc,nowMs,PUBLISHED_LGA_MAX_PROVIDER_AGE_MS) ||
       !sourceFresh(allocation.source_updated_utc,nowMs,PUBLISHED_LGA_MAX_PROVIDER_AGE_MS) ||
       dateValue(source.source_updated_utc)!==dateValue(allocation.source_updated_utc) ||
       allocation.published_customers!==source.total_customers)
     throw Error("Source council totals unavailable, unverified or outdated");
-   const listed=new Map(),detail=new Map(),ids=new Set(),events=new Map();
+   const unmatched=new Set(partial?allocation.unmatched_current_event_ids??[]:[]);
+   if(partial&&(!Array.isArray(allocation.unmatched_current_event_ids)||!unmatched.size||
+      unmatched.size!==allocation.unmatched_current_event_ids.length||
+      source.matched_event_count!==allocation.event_count||
+      source.current_event_count!==allocation.event_count+unmatched.size||
+      !validCount(source.unallocated_customers)||
+      source.current_total_customers!==source.total_customers+source.unallocated_customers))
+     throw Error("Invalid published matched-event scope");
+   const listed=new Map(),detail=new Map(),ids=new Set(),events=new Map(),skipped=new Set();
+   let skippedCustomers=0;
    let eventTotal=0;
    for(const feature of geo.features){
     const p=feature?.properties??{};
     if(p.provider_code!==meta.code)continue;
     const id=String(p.outage_id??"").trim();
+    if(partial&&unmatched.has(id)){
+      if(skipped.has(id)||p.snapshot_utc!==manifest.generated_utc||p.outage_type!=="unplanned"||!validCount(p.affected_customers))
+        throw Error("Invalid unmatched event");
+      skipped.add(id);skippedCustomers+=p.affected_customers;continue;
+    }
     if(!id||ids.has(id) || p.outage_type!=="unplanned" ||
        p.snapshot_utc!==manifest.generated_utc ||
        p.council_source_url!==allocation.source_url ||
-       dateValue(p.provider_data_as_of_utc)!==dateValue(source.source_updated_utc) ||
+       dateValue(p.council_data_as_of_utc??p.provider_data_as_of_utc)!==dateValue(source.source_updated_utc) ||
        !["provider","provider_cache"].includes(p.lga_assignment_source) ||
        !validCount(p.affected_customers) ||
        !Array.isArray(p.lga_allocations)||!p.lga_allocations.length)
@@ -89,6 +106,8 @@ export function validatePublishedProviderLga(manifest,geo,{
      throw Error("Provider council split does not sum to its event total: "+id);
     eventTotal+=localTotal;
    }
+   if(partial&&(skipped.size!==unmatched.size||skippedCustomers!==source.unallocated_customers))
+     throw Error("Unmatched website events do not reconcile");
    if(ids.size!==allocation.event_count||eventTotal!==source.total_customers)
     throw Error("Missing website-only events or unbalanced provider incident total");
    const reported=new Map();
@@ -108,8 +127,10 @@ export function validatePublishedProviderLga(manifest,geo,{
     name:meta.name,customers:source.total_customers,
     sourceUpdatedUtc:source.source_updated_utc,
     sourceUrl:source.source_url,retained:source.retained===true,
-    eventCount:ids.size
+    eventCount:ids.size,partial,unallocatedCustomers:partial?source.unallocated_customers:0,
+    unmatchedEventIds:[...unmatched]
    });
+   if(partial)errors[meta.name]="Some current website incidents have no published council allocation";
    for(const [lga,row] of detail){
     if(!byLga.has(lga))
      byLga.set(lga,{name:row.name,customers:0,providers:new Map(),events:new Set()});

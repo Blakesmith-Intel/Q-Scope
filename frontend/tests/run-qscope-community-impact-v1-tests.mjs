@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v6",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
+const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v7",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
 // Reproduce the deployment wallboard DOM stub: even bogus placeholder nodes
 // must never be touched during a shared dependency import.
 let domReads=0;
@@ -115,3 +115,16 @@ const missingCount=buildImpactReport({now,powerMap:{...layer,groups:[{name:"Gold
 assert.equal(get(missingCount,"Gold Coast").customers,null);
 assert.equal(get(buildImpactReport({now,powerMap:{...layer,status:{...layer.status,loadedAt:now-61*60000}}}),"McKinlay").customers,null);
 console.log("PASS map-only fallback, exact-source precedence, no double allocation, Essential Energy, incomplete feed, point-only and expired records");
+
+const partialPublished={...snapshot,verifiedProviders:new Map([["Ergon",{...v("Ergon"),partial:true,unmatchedEventIds:["NEW65"],unallocatedCustomers:65}]]),byLga:new Map([
+ ["CARPENTARIA",{name:"Carpentaria",customers:11,events:new Set(["Ergon:OLD"]),providers:new Map([["Ergon",11]])}],
+ ["BURKE",{name:"Burke",customers:6,events:new Set(["Ergon:OLD"]),providers:new Map([["Ergon",6]])}],
+ ["TORRESSTRAITISLAND",{name:"Torres Strait Island",customers:34,events:new Set(["Ergon:ISLAND"]),providers:new Map([["Ergon",34]])}]
+])};
+const partialWebsite=buildImpactReport({now,power:{snapshot:partialPublished,message:"Partial official council source"},powerMap:{...layer,groups:[{name:"Carpentaria",items:[item("ergon:OLD","Ergon",17)]},{name:"Burke",items:[item("ergon:OLD","Ergon",17)]},{name:"McKinlay",items:[item("ergon:NEW65","Ergon",65)]}]}});
+assert.equal(get(partialWebsite,"Carpentaria").customers,11);
+assert.equal(get(partialWebsite,"Burke").customers,6);
+assert.equal(get(partialWebsite,"Torres Strait Island").customers,34);
+assert.equal(get(partialWebsite,"McKinlay").customers,65);
+assert.equal(get(partialWebsite,"Cairns").customers,null);
+console.log("PASS website allocation precedence during incomplete provider update; unmatched-only fallback; no artificial zeros");

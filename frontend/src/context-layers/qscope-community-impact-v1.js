@@ -1,5 +1,5 @@
 // Read-only consolidation of road snapshots and shared verified power cache. No relay or map changes.
-import {publishedLgaKey,sharedPublishedProviderLga} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v2";
+import {publishedLgaKey,sharedPublishedProviderLga} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
 import {roadOwnershipClass} from "./road-ownership-report-v1.js?v=road-ownership-report-20261027-v1";
 export const COUNCILS=Object.freeze([
 "Aurukun","Balonne","Banana","Barcaldine","Barcoo","Blackall-Tambo","Boulia","Brisbane","Bulloo","Bundaberg","Burdekin","Burke","Cairns","Carpentaria","Cassowary Coast","Central Highlands","Charters Towers","Cherbourg","Cloncurry","Cook","Croydon","Diamantina","Doomadgee","Douglas","Etheridge","Flinders","Fraser Coast","Gladstone","Gold Coast","Goondiwindi","Gympie","Hinchinbrook","Hope Vale","Ipswich","Isaac","Kowanyama","Livingstone","Lockhart River","Lockyer Valley","Logan","Longreach","Mackay","Mapoon","Maranoa","Mareeba","McKinlay","Moreton Bay","Mornington","Mount Isa","Murweh","Napranum","Noosa","North Burnett","Northern Peninsula Area","Palm Island","Paroo","Pormpuraaw","Quilpie","Redland","Richmond","Rockhampton","Scenic Rim","Somerset","South Burnett","Southern Downs","Sunshine Coast","Tablelands","Toowoomba","Torres","Torres Strait Island","Townsville","Western Downs","Whitsunday","Winton","Woorabinda","Wujal Wujal","Yarrabah","Weipa"
@@ -32,7 +32,7 @@ const uniq=items=>[...new Map(items.filter(i=>i?.id!=null&&String(i.id).trim()).
 // Reuse the map explorer's existing unique provider incidents and government
 // LGA intersections. A provider point locates an incident, not a multi-customer
 // footprint. Missing counts, multi-LGA areas and unlocated events stay unresolved.
-export function mappedPowerByCouncil(layer,now,known){
+export function mappedPowerByCouncil(layer,now,known,partialProviders=new Map()){
  const at=Number(layer?.status?.loadedAt);
  const valid=layer?.loaded&&fresh(at,now,60*60000)&&["ok","warning"].includes(layer.status?.kind)&&Array.isArray(layer.status?.providers);
  const providers=new Map(),byLga=new Map(),events=new Map(),unknown=new Set();
@@ -45,6 +45,11 @@ export function mappedPowerByCouncil(layer,now,known){
  function add(item,key){
    const name=item?.summary?.provider,id=String(item?.id??"");
    if(!providers.has(name)||!id||item.summary.type!=="UNPLANNED")return;
+   const partial=partialProviders.get(name);
+   if(partial){
+     const eventId=String(item.summary.eventId??id.split(":").at(-1)).trim();
+     if(!partial.unmatchedEventIds.includes(eventId))return;
+   }
    const identity=name+"|"+id;
    if(!events.has(identity))events.set(identity,{item,name,keys:new Set(),unlocated:false});
    const e=events.get(identity);
@@ -93,8 +98,9 @@ export function buildImpactReport({road,ownership,power,powerMap,now=Date.now(),
    if(!known.has(key)||pBy.has(key)){powerUnknown.push(group.name||raw);continue;}
    pBy.set(key,group);
  }
- const mapped=mappedPowerByCouncil(powerMap,now,known);
- const fallbackProviders=[...mapped.providers.values()].filter(v=>!providers.some(p=>p.name===v.name));
+ const partialProviders=new Map(providers.filter(v=>v.partial).map(v=>[v.name,v]));
+ const mapped=mappedPowerByCouncil(powerMap,now,known,partialProviders);
+ const fallbackProviders=[...mapped.providers.values()].filter(v=>!providers.some(p=>p.name===v.name&&!p.partial));
  const rows=councils.map(name=>{
    const key=impactKey(name),items=roadBy.get(key)??[],split={state:0,local:0,unverified:0};
    for(const item of items)split[roadOwnershipClass(item.id,owner)]++;
@@ -104,16 +110,16 @@ export function buildImpactReport({road,ownership,power,powerMap,now=Date.now(),
    const applicable=applicablePowerProviders(name,[...(pg?.providers?.keys()??[]),...(mapRow?.keys()??[])]);
    const powerProviders=applicable.map(name=>{
      const v=providers.find(p=>p.name===name);
-     if(v){
+     if(v&&(!v.partial||pg?.providers?.has(name))){
        const eventIds=[...(pg?.events??[])];
        const events=eventIds.filter(id=>id.startsWith(name+":")).length;
        return {name,at:v.sourceUpdatedUtc,url:v.sourceUrl,count:pg?.providers?.get(name)??0,
          events:pg?.providers?.size===1&&pg.providers.has(name)?eventIds.length:events,
-         incomplete:powerUnknown.length>0,retained:!!(v.retained||/unavailable|checking/i.test(power?.message??"")),basis:"published"};
+         incomplete:!!v.partial||powerUnknown.length>0,retained:!!(v.retained||/unavailable|checking/i.test(power?.message??"")),basis:"published"};
      }
      const fallback=mapped.providers.get(name),row=mapRow?.get(name);
      if(fallback){
-       const incomplete=fallback.incomplete||!!row?.incomplete;
+       const incomplete=!!v?.partial||fallback.incomplete||!!row?.incomplete;
        const count=row?.count??0,events=row?.events??0;
        return {name,at:fallback.at,url:providerLinks[name],count:incomplete&&count===0?null:count,
          events:incomplete&&events===0?null:events,incomplete,retained:false,basis:"mapped"};
@@ -148,6 +154,7 @@ export function coverageNotice(report){
    else if(report.providers.some(p=>p.retained))issues.push("some power figures use the last verified provider update");
    if(report.rows.some(r=>r.powerStatus==="partial"||r.powerStatus==="unavailable"))issues.push("some council areas have incomplete power coverage");
  }
+ if(report.providers.some(p=>p.partial))issues.push("published council allocations shown; some outage customers are not yet allocated");
  if(report.fallbackProviders.length)issues.push("using existing provider outage records where published council totals are unavailable");
  if(report.unallocatedMapEvents&&report.fallbackProviders.length)issues.push("some outage customer counts cannot be assigned to one council");
  if(report.unknownPower.length)issues.push("some electricity outages could not be assigned to a council");

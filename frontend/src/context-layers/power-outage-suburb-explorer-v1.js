@@ -10,7 +10,7 @@ import {groupOutagesByVerifiedGeometry,resolveOutageEventLgas,
 import {groupOutagesBySuburb,filterOutageSuburbGroups,outageLocation}
   from "./power-outage-suburb-model-v1.js?v=suburb-explorer-20261017-v1";
 import {sharedPublishedProviderLga,publishedLgaKey}
- from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v2";
+ from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
 
 // View over the EXISTING layer snapshot; no duplicate requests, no map pick,
 // no new Cesium entities, no weather-frame redraws.
@@ -243,7 +243,7 @@ export function createPowerOutageSuburbExplorer({
       ? `${matching.length} council areas · ${unique.size} distinct mapped outages`+
         (published?
           " · official Ergon/Energex LGA customers as published"+
-          (published.verifiedProviders.size<2?" (partial provider coverage)":""):
+          ((published.verifiedProviders.size<2||[...published.verifiedProviders.values()].some(p=>p.partial))?" (partial provider coverage)":""):
           " · "+providerCouncilSourceStatus())+
         (unlocated.length?` · ${unlocated.length} awaiting location`:"")
       : "Waiting for outage information";
@@ -262,8 +262,9 @@ export function createPowerOutageSuburbExplorer({
       const parentTitle=create("summary","outage-suburb-title");
       const totals=councilOutageCustomerSummary(council,groups);
       const officialCouncil=published?.byLga.get(publishedLgaKey(council.name));
-      const officialCustomers=published?officialCouncil?.customers??0:null;
-      const officialEvents=published?officialCouncil?.events.size??0:null;
+      const complete=published&&published.verifiedProviders.size===2&&[...published.verifiedProviders.values()].every(p=>!p.partial);
+      const officialCustomers=officialCouncil?officialCouncil.customers:complete?0:null;
+      const officialEvents=officialCouncil?officialCouncil.events.size:complete?0:null;
       const confirmedProviders=published?[...published.verifiedProviders.keys()].join("/"):"";
       const badges=create("span","outage-council-metrics");
       badges.append(
@@ -290,7 +291,7 @@ export function createPowerOutageSuburbExplorer({
           (totals.crossCouncilEvents?" Multi-council mapped events are attributed using each provider's genuine LGA allocations. ":"")+
           sourceTimes+" · Source: published Ergon/Energex text-view allocations, "+
           "independently verified and mirrored at gowlettluke.github.io/qldpoweroutages. "+
-          (published.verifiedProviders.size<2?
+          ((published.verifiedProviders.size<2||[...published.verifiedProviders.values()].some(p=>p.partial))?
             "Provider coverage PARTIAL; the displayed count excludes unavailable provider data. ":"")+
           "Essential Energy allocations, if present, are not included."));
       }else{
