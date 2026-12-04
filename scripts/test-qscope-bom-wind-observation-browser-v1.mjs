@@ -16,7 +16,11 @@ try {
  const compiled=readFileSync("_site/live3d-operational-v9.html","utf8");
  const runtime=readFileSync("_site/src/live3d-operational-v9.js","utf8");
  assert(runtime.includes("initialiseOperationalBomWindObservations({viewer})"));
- assert(runtime.includes("qscopeOperationalWindEvents.queueWindow(mode,frames.length)"));
+ // The 17 November operator-approved retirement prohibits experimental
+ // event processing on the operational root; archived research is separate.
+ assert.doesNotMatch(runtime,/qscopeOperationalWindEvents|qscopeWindScheduleAnalysis|createOperationalWindBridge/);
+ assert(!compiled.includes("qscope-reviewable-event-inbox"));
+ assert(runtime.includes("severeStormAlertOverlay.setEnabled(false);"));
  assert(runtime.includes("initialiseOperationalSignificantRainfall({viewer})"));
  assert(runtime.includes("PUBLISHED_PRODUCTION_RUNTIME"));
  assert(compiled.includes('id="showBomWindObservations"'));
@@ -68,9 +72,11 @@ try {
    VerticalOrigin:{BOTTOM:1},HeightReference:{CLAMP_TO_GROUND:1}};
   const now=Date.now();
   const iso=new Date(now-300000).toISOString();
+  const peak=new Date(now-900000).toISOString();
+  window._windFixturePeak=peak;
   const observations=[
    {wmo:"94576",stationId:"040913",name:"Brisbane",latitude:-27.48,longitude:153.04,
-    observedUtc:iso,gustKmh:130,todayMaximumGustKmh:140,sustainedKmh:75,windAveragingMinutes:10,current:true},
+    observedUtc:iso,gustKmh:130,todayMaximumGustKmh:140,todayMaximumGustUtc:peak,sustainedKmh:75,windAveragingMinutes:10,current:true},
    {wmo:"94578",stationId:"040842",name:"Brisbane Airport",latitude:-27.39,longitude:153.13,
     observedUtc:iso,gustKmh:96,todayMaximumGustKmh:100,sustainedKmh:38,windAveragingMinutes:10,current:true},
    {wmo:"94579",stationId:"040100",name:"Gale Station",latitude:-27.1,longitude:152.7,
@@ -111,7 +117,10 @@ try {
  assert.equal(await page.evaluate(()=>window._windRequests.length),1,
   "Opening report must not trigger per-station history fetches");
  const gusts=await page.locator("#bomWindGustReportRows .rainfall-report-mm").allInnerTexts();
- assert.deepEqual(gusts.slice(0,3),["140 km/hr","100 km/hr","60 km/hr"]);
+ const expectedPeak=await page.evaluate(()=>new Date(window._windFixturePeak).toLocaleString("en-AU",{
+  timeZone:"Australia/Brisbane",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST");
+ assert.deepEqual(gusts.slice(0,3),["140 km/hr · "+expectedPeak,"100 km/hr · Time unavailable","60 km/hr · Time unavailable"]);
+ assert.match(gusts[3],/Unavailable/i);
  const box=await dialog.boundingBox();
  assert(box,"Wind report must render");
  const viewport=page.viewportSize();
