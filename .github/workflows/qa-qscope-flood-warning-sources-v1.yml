@@ -4,6 +4,10 @@ on:
     paths:
       - 'scripts/probe_qscope_flood_warning_sources_v1.py'
       - 'scripts/test_qscope_flood_warning_sources_v1.py'
+      - 'scripts/build_qscope_flood_catchment_lga_v1.py'
+      - 'scripts/test_qscope_flood_catchment_lga_v1.py'
+      - 'scripts/test_qscope_flood_cached_join_v1.py'
+      - 'data/flood-catchment-lga-candidate-v1.json'
       - '.github/workflows/qa-qscope-flood-warning-sources-v1.yml'
   workflow_dispatch:
 permissions:
@@ -16,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate classification guards
         run: python3 scripts/test_qscope_flood_warning_sources_v1.py
+      - name: Audit frozen candidate against report roster
+        run: python3 scripts/test_qscope_flood_cached_join_v1.py
       - name: Check live warning index and official catchment metadata
         run: python3 scripts/probe_qscope_flood_warning_sources_v1.py
       - name: Install pinned spatial validation dependencies
