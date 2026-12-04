@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   browser-regression:
@@ -123,17 +124,14 @@ jobs:
 
       - name: Audit final root navigation and map package (no deployment)
         if: github.head_ref == 'feature/flood-warning-lga-v1'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python scripts/apply-ftp-aep-release-v10.py
           python scripts/apply-radar-auto-refresh-v1.py
           bash scripts/apply-qscope-quiet-seven-finalize-v1.sh
-          # The dry run must build the same source-backed registries as Pages
-          # before applying any of the rainfall report overlays.
-          python -m pip install --disable-pip-version-check 'pyshp==2.3.1' 'shapely==2.1.2' 'pyproj==3.7.2'
-          python scripts/build-bom-rainfall-basins.py --out _site/data/qld-rainfall-basins-v1.json
-          python scripts/build-qscope-live-rainfall-inventory-v1.py --base _site/data/qld-rainfall-basins-v1.json --out _site/data/qscope-rainfall-gauge-inventory-v1.json --require-station 042123
-          python scripts/build-bom-rainfall-forecast-districts-v1.py --stations _site/data/qscope-rainfall-gauge-inventory-v1.json --out _site/data/qld-rainfall-forecast-districts-v1.json
-          python scripts/build-qscope-ses-nearest-crossborder-v1.py --stations _site/data/qscope-rainfall-gauge-inventory-v1.json --out _site/data/qld-rainfall-ses-regions-v1.json
+          # Use exactly the same hash-verified static registries as Pages.
+          python scripts/reuse_qscope_rainfall_registries_v1.py --out _site/data
           python scripts/apply-rainfall-forecast-district-report-v1.py
           python scripts/apply-rainfall-ses-region-report-v1.py
           python scripts/apply-qscope-ses-nearest-crossborder-v1.py

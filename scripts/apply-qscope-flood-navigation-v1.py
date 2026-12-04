@@ -66,6 +66,10 @@ DIALOG='''<dialog id="issuedFloodReport" aria-labelledby="issuedFloodTitle"><hea
 <p>Official issued catchments and forecast sites. Gauge observations have a separate report. Catchment boundaries are generalised for display; not actual inundation extent.</p><section id="issuedFloodReportRows"></section></dialog>'''
 def reorganise(html):
     original=html
+    # The historical toolbar link was inadvertently nested in Map Style.
+    # Move the existing anchor intact to the direct toolbar children.
+    html,dashboard_toolbar=cut(html,by_id(html,"qscopeDashboardView"))
+    html=before_close(html,"nav",dashboard_toolbar)
     if 'id="floodingDetails"' in html:raise ValueError("Already applied")
     # Move complete original gauge group and wind controls, including countdowns.
     html,gauge=cut(html,by_class(html,"severe-weather-flood"))
@@ -94,6 +98,8 @@ def reorganise(html):
     result=verify(original,html)
     for id in ("qscopeDashboardView","qscopeDashboardShortcut","openQscopeCommunityImpactReport","openRoadLgaExplorer","openPowerOutageExplorer","openFloodGaugeReport","openBomWindGustReport","showIssuedFloodWarnings","showIssuedFloodWatches"):
         by_id(html,id)
+    a,b,*_=by_id(html,"mapStyleDetails")
+    assert not a<=by_id(html,"qscopeDashboardView")[0]<b,"Dashboard must not be hidden inside Map Style"
     print("NAVIGATION_PRESERVATION",result)
     return html
 def main():

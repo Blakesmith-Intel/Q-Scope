@@ -16,3 +16,7 @@ body.simple-ui #controlSidebar #communityImpactsDetails .sidebar-shortcuts{displ
 #issuedFloodReport:not([open]){display:none}#issuedFloodReport{box-sizing:border-box;width:min(94vw,860px);max-height:88dvh;overflow:auto;padding:16px;background:#10242d;color:#edf6fa;border:1px solid #56818e;border-radius:10px}
 #issuedFloodReport::backdrop{background:#0009}#issuedFloodReport header{display:flex;justify-content:space-between;align-items:center;gap:8px}#issuedFloodReport h2{font-size:18px}#issuedFloodReport article{border-top:1px solid #345260;padding:9px 0}#issuedFloodReport a{color:#7edbdc}#issuedFloodReport p{overflow-wrap:anywhere}
 @media(max-width:700px){body.simple-ui #controlSidebar #qscopeDashboardShortcut{min-height:48px;font-size:14px}#issuedFloodReport{width:94vw}}
+
+/* Existing toolbar link is a real sibling of Map Style, even with sidebar hidden. */
+body.simple-ui #mapPanel #nav #qscopeDashboardView{min-height:34px;font-size:12px;min-width:0;white-space:normal;text-align:center}
+@media(max-width:430px){body.simple-ui #mapPanel #nav #qscopeDashboardView{grid-column:1/-1;min-height:32px;width:100%;font-size:12px}}
