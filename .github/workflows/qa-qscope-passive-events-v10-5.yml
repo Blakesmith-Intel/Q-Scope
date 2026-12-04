@@ -23,7 +23,13 @@ jobs:
   interactive-qa:
     name: Q-SCOPE research event interactions (${{ matrix.platform }})
     runs-on: ubuntu-24.04
+    # Use the same version-matched image as the operational wind browser guard.
+    # Native WebKit/Chromium libraries are preinstalled; avoid flaky apt installs.
+    container: mcr.microsoft.com/playwright:v1.58.2-noble
     timeout-minutes: 24
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -53,6 +59,10 @@ jobs:
           ref: f3a07688ca02f5f0234ae6425fc1177722518c53
           path: checked/wind-hook-v10.3-qa
           persist-credentials: false
+      - name: Provide pinned assembler Python alias inside Playwright image
+        run: |
+          command -v python3
+          ln -sf "$(command -v python3)" /usr/local/bin/python
       - name: Build five isolated QA previews, keep accepted operational root intact
         run: |
           set -euo pipefail
@@ -75,7 +85,7 @@ jobs:
       - name: Install tested browser engine
         run: |
           npm install --no-save --ignore-scripts playwright@1.58.2
-          npx playwright install --with-deps ${{ matrix.platform == 'mobile' && 'webkit' || 'chromium' }}
+          # Both matching browser binaries and native dependencies are in the image.
       - name: Verify real alert interactions, frame navigation and mobile fit
         env:
           STORMTRACKER_BROWSER: ${{ matrix.platform }}
