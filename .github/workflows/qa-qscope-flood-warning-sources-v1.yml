@@ -1,0 +1,73 @@
+name: Q-Scope official flood warning source verification
+on:
+  pull_request:
+    paths:
+      - 'scripts/probe_qscope_flood_warning_sources_v1.py'
+      - 'scripts/test_qscope_flood_warning_sources_v1.py'
+      - 'scripts/build_qscope_flood_catchment_lga_v1.py'
+      - 'scripts/test_qscope_flood_catchment_lga_v1.py'
+      - 'scripts/test_qscope_flood_cached_join_v1.py'
+      - 'scripts/probe_qscope_flood_scope_v1.py'
+      - 'scripts/test_qscope_flood_scope_v1.py'
+      - 'scripts/validate_qscope_flood_scope_v1.py'
+      - 'scripts/qscope_flood_current_v1.py'
+      - 'scripts/test_qscope_flood_current_v1.py'
+      - 'data/flood-forecast-site-lga-v1.json'
+      - 'frontend/src/context-layers/qscope-flood-current-v1.js'
+      - 'frontend/src/context-layers/qscope-community-impact-v1.js'
+      - 'scripts/apply-qscope-community-impact-v1.py'
+      - 'scripts/test_qscope_flood_scope_pair_v1.py'
+      - 'scripts/check_qscope_navigation_preservation_v1.py'
+      - 'scripts/test_qscope_navigation_preservation_v1.py'
+      - 'data/flood-catchment-lga-candidate-v1.json'
+      - '.github/workflows/qa-qscope-flood-warning-sources-v1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate classification guards
+        run: python3 scripts/test_qscope_flood_warning_sources_v1.py
+      - name: Audit frozen candidate against report roster
+        run: python3 scripts/test_qscope_flood_cached_join_v1.py
+      - name: Check live warning index and official catchment metadata
+        run: python3 scripts/probe_qscope_flood_warning_sources_v1.py
+      - name: Install pinned spatial validation dependencies
+        run: python3 -m pip install pyshp==2.3.1 shapely==2.1.2 pyproj==3.7.2
+      - name: Test positive area and boundary-only joins
+        run: python3 scripts/test_qscope_flood_catchment_lga_v1.py
+      - name: Build candidate official catchment-to-LGA cross-reference
+        run: python3 scripts/build_qscope_flood_catchment_lga_v1.py
+      - name: Test edition ordering and explicit cancellation
+        run: python3 scripts/test_qscope_flood_scope_v1.py
+      - name: Verify full product discovery and forecast site scope
+        run: python3 scripts/probe_qscope_flood_scope_v1.py
+      - name: Test paired flood scope and navigation preservation guards
+        run: |
+          python3 scripts/test_qscope_flood_scope_pair_v1.py
+          python3 scripts/test_qscope_navigation_preservation_v1.py
+      - name: Replay official watch sample and verify live per-area severity
+        run: python3 scripts/validate_qscope_flood_scope_v1.py
+      - name: Test operational snapshot and report source
+        run: |
+          python3 scripts/test_qscope_flood_current_v1.py
+          node frontend/tests/run-qscope-community-impact-v1-tests.mjs
+      - name: Collect candidate live snapshot without publication
+        run: python3 scripts/qscope_flood_current_v1.py --output flood-current.json
+      - name: Build and validate static official map geometry
+        run: python3 scripts/build_qscope_flood_map_geometry_v1.py --output flood-geometry-v1.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flood-warning-source-evidence
+          path: |
+            flood-warning-source-evidence.json
+            flood-catchment-lga-evidence.json
+            flood-scope-evidence.json
+            flood-paired-scope-evidence.json
+            flood-current.json
+            flood-geometry-v1.json

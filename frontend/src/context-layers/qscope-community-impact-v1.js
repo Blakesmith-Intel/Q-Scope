@@ -1,3 +1,4 @@
+import {floodImpactPresentation,sharedFloodStore} from "./qscope-flood-current-v1.js?v=20261205-flood-v1";
 // Read-only consolidation of road, power and water snapshots. No relay or map changes.
 import {waterImpactPresentation,sharedWaterStore} from "./qscope-water-current-v1.js?v=20261205-water-v2";
 import {publishedLgaKey,sharedPublishedProviderLga} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
@@ -77,7 +78,7 @@ export function mappedPowerByCouncil(layer,now,known,partialProviders=new Map())
  }
  return {providers,byLga,unknown,at};
 }
-export function buildImpactReport({road,ownership,power,powerMap,water,now=Date.now(),councils=COUNCILS}={}){
+export function buildImpactReport({road,ownership,power,powerMap,water,flood,now=Date.now(),councils=COUNCILS}={}){
  const roadFresh=road?.loaded&&fresh(road.at,now,getRoadAge);
  const roadState=!roadFresh?"unavailable":road.status?.kind==="ok"?"current":road.status?.kind==="loading"?"checking":"stale";
  const roadBy=new Map(),unknown=[];
@@ -136,9 +137,10 @@ export function buildImpactReport({road,ownership,power,powerMap,water,now=Date.
    const customers=available.length&&(!incomplete||confirmed>0)?confirmed:null;
    const events=knownEvents.length&&(eventCount>0||knownEvents.length===applicable.length&&applicable.length>0)?eventCount:null;
    const waterImpact=waterImpactPresentation(water,name,now);
+   const floodImpact=floodImpactPresentation(flood,name,now);
    return {name,key,roadStatus,roadCount:roadFresh?items.length:null,items,split,
      roadAt:roadFresh?road.at:null,powerStatus,customers,events,powerProviders,
-     waterStatus:waterImpact.summary,waterImpact,floodStatus:"Data unavailable",floodRank:null};
+     waterStatus:waterImpact.summary,waterImpact,floodStatus:floodImpact.summary,floodRank:floodImpact.rank,floodImpact};
  });
  return {rows,roadState,pState,roadAt:roadFresh?road.at:null,ownerAt:owner?ownership.at:null,
    unknownRoads:uniq(unknown).length,unknownPower:powerUnknown,powerAt:pValid?p.snapshotUtc:mapped.at,providers,
@@ -242,8 +244,10 @@ export function mountCommunityImpactReport(){
      if(scope.checkedAt)detail.append(make("p","Checked: "+stamp(scope.checkedAt)));
    }
    detail.append(sectionHeading("Flood warning","flood"));
-   const floodLine=make("p",r.floodStatus+" · LGA allocation not yet verified.");
+   const floodLine=make("p",r.floodStatus+" · Issued catchment applicability, not inundation extent.");
    const floodLink=make("a"," Official BoM warnings ↗");floodLink.href="https://www.bom.gov.au/qld/warnings.shtml";floodLink.target="_blank";floodLink.rel="noopener noreferrer";floodLine.append(floodLink);detail.append(floodLine);
+   if(r.floodImpact.checkedAt)detail.append(make("p","Checked: "+stamp(r.floodImpact.checkedAt)));
+   for(const e of r.floodImpact.events){const line=make("p",e.severity+" · "+e.description+" · "+e.product+" · "+(e.scope==="forecast-site"?"Forecast site":"Warned catchment")+" · Issued: "+stamp(e.issued)+(e.retained?" · Retained / unverified refresh":""));const link=make("a"," Official BoM warnings ↗");link.href="https://www.bom.gov.au/qld/warnings.shtml";link.target="_blank";link.rel="noopener noreferrer";line.append(link);detail.append(line);}
  }
  function filtered(){
    const q=search.value.trim().toLowerCase(),mode=sort.value;
@@ -264,7 +268,8 @@ export function mountCommunityImpactReport(){
    // Demand refresh only while visible; shared store enforces the existing 15-minute cadence.
    void sharedPublishedProviderLga.refresh();
    void sharedWaterStore.refresh();
-   const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:sharedPublishedProviderLga.read(),powerMap:read("powerMap"),water:sharedWaterStore.read()});
+   void sharedFloodStore.refresh();
+   const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:sharedPublishedProviderLga.read(),powerMap:read("powerMap"),water:sharedWaterStore.read(),flood:sharedFloodStore.read()});
    const text="Roads updated: "+stamp(report.roadAt)+" · Unplanned power outages snapshot: "+stamp(report.powerAt)+(coverageNotice(report)?" | "+coverageNotice(report):"");
    const next=JSON.stringify([report.rows,text]);if(signature===next)return;
    signature=next;rows=report.rows;status.textContent=text;renderTable();renderDetail();

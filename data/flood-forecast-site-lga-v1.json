@@ -1,0 +1,2816 @@
+{
+  "schemaVersion": 1,
+  "sourceRun": 47397061754,
+  "sourceArchive": "ftp://ftp.bom.gov.au/anon/home/adfd/spatial/IDM00018.zip",
+  "sha256": "88cfe87b321a0928d367308a07c8b72b6b72bee3c3af53e9cbc335a43b5d573d",
+  "fields": [
+    "AAC",
+    "PT_NAME",
+    "DESCRIPTN",
+    "ALT_REF",
+    "DISP_ORDER",
+    "AAC_SRC",
+    "OFFICE",
+    "STATE_CODE",
+    "LAT",
+    "LON",
+    "PRODUCT_ID"
+  ],
+  "sourceCount": 498,
+  "qldRows": 147,
+  "statusCounts": {
+    "unique": 145,
+    "review": 2
+  },
+  "rows": [
+    {
+      "attributes": {
+        "AAC": "QLD_RS138",
+        "PT_NAME": "Albert River at Burketown Airstrip",
+        "DESCRIPTN": "Burketown Airstrip",
+        "ALT_REF": "29157",
+        "DISP_ORDER": "16900",
+        "AAC_SRC": "QLD_RC137",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-17.7561",
+        "LON": "139.5283",
+        "PRODUCT_ID": "IDQ20876"
+      },
+      "lgas": [
+        "Burke Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS131",
+        "PT_NAME": "Barron River at Kamerunga Bridge",
+        "DESCRIPTN": "Kamerunga Br",
+        "ALT_REF": "531048",
+        "DISP_ORDER": "17100",
+        "AAC_SRC": "QLD_RC049",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-16.8747",
+        "LON": "145.6856",
+        "PRODUCT_ID": "IDQ20710"
+      },
+      "lgas": [
+        "Cairns Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS132",
+        "PT_NAME": "Barron River at Cairns Airport",
+        "DESCRIPTN": "Cairns Airport",
+        "ALT_REF": "531049",
+        "DISP_ORDER": "17200",
+        "AAC_SRC": "QLD_RC049",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-16.8622",
+        "LON": "145.7419",
+        "PRODUCT_ID": "IDQ20710"
+      },
+      "lgas": [
+        "Cairns Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS125",
+        "PT_NAME": "Mulgrave River at Gordonvale",
+        "DESCRIPTN": "Gordonvale",
+        "ALT_REF": "531051",
+        "DISP_ORDER": "17400",
+        "AAC_SRC": "QLD_RC050",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-17.1011",
+        "LON": "145.7894",
+        "PRODUCT_ID": "IDQ20712"
+      },
+      "lgas": [
+        "Cairns Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS124",
+        "PT_NAME": "Mulgrave River at Peets Bridge",
+        "DESCRIPTN": "Peets Bridge",
+        "ALT_REF": "531052",
+        "DISP_ORDER": "17300",
+        "AAC_SRC": "QLD_RC050",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-17.1336",
+        "LON": "145.7644",
+        "PRODUCT_ID": "IDQ20712"
+      },
+      "lgas": [
+        "Cairns Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS128",
+        "PT_NAME": "Johnstone River at Innisfail Wharf",
+        "DESCRIPTN": "Innisfail Wharf",
+        "ALT_REF": "32163",
+        "DISP_ORDER": "17700",
+        "AAC_SRC": "QLD_RC150",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-17.5236",
+        "LON": "146.0325",
+        "PRODUCT_ID": "IDQ20715"
+      },
+      "lgas": [
+        "Cassowary Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS126",
+        "PT_NAME": "North Johnstone River at McAvoy Bridge",
+        "DESCRIPTN": "McAvoy Bridge",
+        "ALT_REF": "532023",
+        "DISP_ORDER": "17500",
+        "AAC_SRC": "QLD_RC151",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-17.5047",
+        "LON": "145.9928",
+        "PRODUCT_ID": "IDQ20715"
+      },
+      "lgas": [
+        "Cassowary Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS127",
+        "PT_NAME": "South Johnstone River at Mourilyan Mill",
+        "DESCRIPTN": "Mourilyan Mill",
+        "ALT_REF": "532025",
+        "DISP_ORDER": "17600",
+        "AAC_SRC": "QLD_RC152",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-17.5806",
+        "LON": "146.0297",
+        "PRODUCT_ID": "IDQ20715"
+      },
+      "lgas": [
+        "Cassowary Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS129",
+        "PT_NAME": "Tully River at Euramo",
+        "DESCRIPTN": "Euramo",
+        "ALT_REF": "532059",
+        "DISP_ORDER": "17800",
+        "AAC_SRC": "QLD_RC052",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-17.9922",
+        "LON": "145.9425",
+        "PRODUCT_ID": "IDQ20720"
+      },
+      "lgas": [
+        "Cassowary Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS130",
+        "PT_NAME": "Murray River at Murray Flats",
+        "DESCRIPTN": "Murray Flats",
+        "ALT_REF": "532060",
+        "DISP_ORDER": "17900",
+        "AAC_SRC": "QLD_RC053",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-18.0297",
+        "LON": "145.9242",
+        "PRODUCT_ID": "IDQ20720"
+      },
+      "lgas": [
+        "Cassowary Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS122",
+        "PT_NAME": "Herbert River at Gleneagle",
+        "DESCRIPTN": "Gleneagle",
+        "ALT_REF": "32018",
+        "DISP_ORDER": "18000",
+        "AAC_SRC": "QLD_RC054",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-18.1919",
+        "LON": "145.3325",
+        "PRODUCT_ID": "IDQ20725"
+      },
+      "lgas": [
+        "Tablelands Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS134",
+        "PT_NAME": "Herbert River at Ingham Pump Station",
+        "DESCRIPTN": "Ingham Pump Station",
+        "ALT_REF": "32171",
+        "DISP_ORDER": "18200",
+        "AAC_SRC": "QLD_RC055",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-18.6347",
+        "LON": "146.1444",
+        "PRODUCT_ID": "IDQ20725"
+      },
+      "lgas": [
+        "Hinchinbrook Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS136",
+        "PT_NAME": "Herbert River at Halifax",
+        "DESCRIPTN": "Halifax",
+        "ALT_REF": "32185",
+        "DISP_ORDER": "18400",
+        "AAC_SRC": "QLD_RC055",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-18.5789",
+        "LON": "146.2803",
+        "PRODUCT_ID": "IDQ20725"
+      },
+      "lgas": [
+        "Hinchinbrook Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS135",
+        "PT_NAME": "Herbert River at Gairloch",
+        "DESCRIPTN": "Gairloch",
+        "ALT_REF": "532027",
+        "DISP_ORDER": "18300",
+        "AAC_SRC": "QLD_RC055",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-18.6178",
+        "LON": "146.1836",
+        "PRODUCT_ID": "IDQ20725"
+      },
+      "lgas": [
+        "Hinchinbrook Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS133",
+        "PT_NAME": "Herbert River at Abergowrie Bridge",
+        "DESCRIPTN": "Abergowrie Bridge",
+        "ALT_REF": "532028",
+        "DISP_ORDER": "18100",
+        "AAC_SRC": "QLD_RC055",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-18.5144",
+        "LON": "146.0006",
+        "PRODUCT_ID": "IDQ20725"
+      },
+      "lgas": [
+        "Hinchinbrook Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS062",
+        "PT_NAME": "Ross River at Aplin Weir",
+        "DESCRIPTN": "Aplin Weir",
+        "ALT_REF": "532029",
+        "DISP_ORDER": "18500",
+        "AAC_SRC": "QLD_RC056",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-19.3039",
+        "LON": "146.7803",
+        "PRODUCT_ID": "IDQ20735"
+      },
+      "lgas": [
+        "Townsville City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS063",
+        "PT_NAME": "Bohle River at Mt Bohle",
+        "DESCRIPTN": "Mt Bohle",
+        "ALT_REF": "532053",
+        "DISP_ORDER": "18600",
+        "AAC_SRC": "QLD_RC058",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-19.2675",
+        "LON": "146.7031",
+        "PRODUCT_ID": "IDQ20735"
+      },
+      "lgas": [
+        "Townsville City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS137",
+        "PT_NAME": "Haughton River at Giru",
+        "DESCRIPTN": "Giru",
+        "ALT_REF": "533051",
+        "DISP_ORDER": "18700",
+        "AAC_SRC": "QLD_RC153",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-19.5125",
+        "LON": "147.1114",
+        "PRODUCT_ID": "IDQ20740"
+      },
+      "lgas": [
+        "Burdekin Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS060",
+        "PT_NAME": "Alpha Creek at Alpha",
+        "DESCRIPTN": "Alpha",
+        "ALT_REF": "35229",
+        "DISP_ORDER": "18800",
+        "AAC_SRC": "QLD_RC059",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-23.65",
+        "LON": "146.645",
+        "PRODUCT_ID": "IDQ20745"
+      },
+      "lgas": [
+        "Barcaldine Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS061",
+        "PT_NAME": "Suttor River at St Anns",
+        "DESCRIPTN": "St Anns",
+        "ALT_REF": "534012",
+        "DISP_ORDER": "18900",
+        "AAC_SRC": "QLD_RC059",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-21.2289",
+        "LON": "146.9128",
+        "PRODUCT_ID": "IDQ20745"
+      },
+      "lgas": [
+        "Charters Towers Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS059",
+        "PT_NAME": "Cape River at Taemas",
+        "DESCRIPTN": "Taemas",
+        "ALT_REF": "534010",
+        "DISP_ORDER": "19000",
+        "AAC_SRC": "QLD_RC060",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-20.9994",
+        "LON": "146.4272",
+        "PRODUCT_ID": "IDQ20745"
+      },
+      "lgas": [
+        "Charters Towers Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS058",
+        "PT_NAME": "Burdekin River at Burdekin Dam",
+        "DESCRIPTN": "Burdekin Dam",
+        "ALT_REF": "34097",
+        "DISP_ORDER": "19200",
+        "AAC_SRC": "QLD_RC061",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-20.6467",
+        "LON": "147.1372",
+        "PRODUCT_ID": "IDQ20745"
+      },
+      "lgas": [
+        "Whitsunday Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS057",
+        "PT_NAME": "Burdekin River at Sellheim",
+        "DESCRIPTN": "Sellheim",
+        "ALT_REF": "533075",
+        "DISP_ORDER": "19100",
+        "AAC_SRC": "QLD_RC061",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-20.0061",
+        "LON": "146.4392",
+        "PRODUCT_ID": "IDQ20745"
+      },
+      "lgas": [
+        "Charters Towers Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS056",
+        "PT_NAME": "Burdekin River at Inkerman Bridge",
+        "DESCRIPTN": "Inkerman Bridge",
+        "ALT_REF": "33288",
+        "DISP_ORDER": "19500",
+        "AAC_SRC": "QLD_RC062",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-19.6433",
+        "LON": "147.3972",
+        "PRODUCT_ID": "IDQ20745"
+      },
+      "lgas": [
+        "Burdekin Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS054",
+        "PT_NAME": "Burdekin River at Dalbeg",
+        "DESCRIPTN": "Dalbeg",
+        "ALT_REF": "33291",
+        "DISP_ORDER": "19300",
+        "AAC_SRC": "QLD_RC062",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-20.3089",
+        "LON": "147.2961",
+        "PRODUCT_ID": "IDQ20745"
+      },
+      "lgas": [
+        "Burdekin Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS053",
+        "PT_NAME": "Proserpine River at Proserpine",
+        "DESCRIPTN": "Proserpine",
+        "ALT_REF": "533018",
+        "DISP_ORDER": "19600",
+        "AAC_SRC": "QLD_RC063",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-20.4",
+        "LON": "148.5833",
+        "PRODUCT_ID": "IDQ20750"
+      },
+      "lgas": [
+        "Whitsunday Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS083",
+        "PT_NAME": "Don River at Bowen Pump Station",
+        "DESCRIPTN": "Bowen Pump Station",
+        "ALT_REF": "33264",
+        "DISP_ORDER": "19700",
+        "AAC_SRC": "QLD_RC064",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-20.0089",
+        "LON": "148.2044",
+        "PRODUCT_ID": "IDQ20750"
+      },
+      "lgas": [
+        "Whitsunday Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS140",
+        "PT_NAME": "Pioneer River at Mackay",
+        "DESCRIPTN": "Mackay",
+        "ALT_REF": "33303",
+        "DISP_ORDER": "19900",
+        "AAC_SRC": "QLD_RC015",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-21.1397",
+        "LON": "149.1883",
+        "PRODUCT_ID": "IDQ20755"
+      },
+      "lgas": [
+        "Mackay Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS052",
+        "PT_NAME": "Pioneer River at Mirani",
+        "DESCRIPTN": "Mirani",
+        "ALT_REF": "33152",
+        "DISP_ORDER": "19800",
+        "AAC_SRC": "QLD_RC015",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-21.1558",
+        "LON": "148.8692",
+        "PRODUCT_ID": "IDQ20755"
+      },
+      "lgas": [
+        "Mackay Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS050",
+        "PT_NAME": "Dawson River at Taroom",
+        "DESCRIPTN": "Taroom",
+        "ALT_REF": "35282",
+        "DISP_ORDER": "20000",
+        "AAC_SRC": "QLD_RC065",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.6333",
+        "LON": "149.7833",
+        "PRODUCT_ID": "IDQ20765"
+      },
+      "lgas": [
+        "Banana Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS051",
+        "PT_NAME": "Dawson River at Theodore",
+        "DESCRIPTN": "Theodore",
+        "ALT_REF": "535110",
+        "DISP_ORDER": "20100",
+        "AAC_SRC": "QLD_RC065",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.9517",
+        "LON": "150.0717",
+        "PRODUCT_ID": "IDQ20765"
+      },
+      "lgas": [
+        "Banana Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS047",
+        "PT_NAME": "Dawson River at Baralaba",
+        "DESCRIPTN": "Baralaba",
+        "ALT_REF": "39143",
+        "DISP_ORDER": "20300",
+        "AAC_SRC": "QLD_RC066",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.1817",
+        "LON": "149.81",
+        "PRODUCT_ID": "IDQ20765"
+      },
+      "lgas": [
+        "Banana Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS046",
+        "PT_NAME": "Dawson River at Moura",
+        "DESCRIPTN": "Moura",
+        "ALT_REF": "39296",
+        "DISP_ORDER": "20200",
+        "AAC_SRC": "QLD_RC066",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.5917",
+        "LON": "149.9017",
+        "PRODUCT_ID": "IDQ20765"
+      },
+      "lgas": [
+        "Banana Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS049",
+        "PT_NAME": "Nogoa River at Emerald",
+        "DESCRIPTN": "Emerald",
+        "ALT_REF": "535076",
+        "DISP_ORDER": "20400",
+        "AAC_SRC": "QLD_RC069",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-23.5297",
+        "LON": "148.1658",
+        "PRODUCT_ID": "IDQ20765"
+      },
+      "lgas": [
+        "Central Highlands Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS048",
+        "PT_NAME": "Isaac River at Yatton",
+        "DESCRIPTN": "Yatton",
+        "ALT_REF": "534014",
+        "DISP_ORDER": "20500",
+        "AAC_SRC": "QLD_RC070",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-22.6658",
+        "LON": "149.1169",
+        "PRODUCT_ID": "IDQ20765"
+      },
+      "lgas": [
+        "Isaac Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS079",
+        "PT_NAME": "Mackenzie River at Tartrus",
+        "DESCRIPTN": "Tartrus",
+        "ALT_REF": "34096",
+        "DISP_ORDER": "20600",
+        "AAC_SRC": "QLD_RC071",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-22.9575",
+        "LON": "149.4222",
+        "PRODUCT_ID": "IDQ20765"
+      },
+      "lgas": [
+        "Livingstone Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS077",
+        "PT_NAME": "Fitzroy River at Yaamba",
+        "DESCRIPTN": "Yaamba",
+        "ALT_REF": "33076",
+        "DISP_ORDER": "20700",
+        "AAC_SRC": "QLD_RC072",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-23.1333",
+        "LON": "150.3669",
+        "PRODUCT_ID": "IDQ20765"
+      },
+      "lgas": [
+        "Livingstone Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS078",
+        "PT_NAME": "Fitzroy River at Rockhampton",
+        "DESCRIPTN": "Rockhampton",
+        "ALT_REF": "39264",
+        "DISP_ORDER": "20800",
+        "AAC_SRC": "QLD_RC072",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-23.3811",
+        "LON": "150.5172",
+        "PRODUCT_ID": "IDQ20765"
+      },
+      "lgas": [
+        "Rockhampton Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS044",
+        "PT_NAME": "Barambah Creek at Brian Pastures",
+        "DESCRIPTN": "Brian Pastures",
+        "ALT_REF": "40428",
+        "DISP_ORDER": "21000",
+        "AAC_SRC": "QLD_RC077",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.655",
+        "LON": "151.745",
+        "PRODUCT_ID": "IDQ20770"
+      },
+      "lgas": [
+        "North Burnett Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS043",
+        "PT_NAME": "Barambah Creek at Stonelands",
+        "DESCRIPTN": "Stonelands",
+        "ALT_REF": "40837",
+        "DISP_ORDER": "20900",
+        "AAC_SRC": "QLD_RC077",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.0467",
+        "LON": "151.725",
+        "PRODUCT_ID": "IDQ20770"
+      },
+      "lgas": [
+        "South Burnett Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS042",
+        "PT_NAME": "Boyne River at Dunollie",
+        "DESCRIPTN": "Dunollie",
+        "ALT_REF": "40455",
+        "DISP_ORDER": "21100",
+        "AAC_SRC": "QLD_RC074",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.85",
+        "LON": "151.3667",
+        "PRODUCT_ID": "IDQ20770"
+      },
+      "lgas": [
+        "North Burnett Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS081",
+        "PT_NAME": "Burnett River at Eidsvold Bridge",
+        "DESCRIPTN": "Eidsvold Bridge",
+        "ALT_REF": "39259",
+        "DISP_ORDER": "21200",
+        "AAC_SRC": "QLD_RC073",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.3772",
+        "LON": "151.0819",
+        "PRODUCT_ID": "IDQ20770"
+      },
+      "lgas": [
+        "North Burnett Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS087",
+        "PT_NAME": "Burnett River at Gayndah",
+        "DESCRIPTN": "Gayndah",
+        "ALT_REF": "39191",
+        "DISP_ORDER": "21400",
+        "AAC_SRC": "QLD_RC076",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.6283",
+        "LON": "151.6133",
+        "PRODUCT_ID": "IDQ20770"
+      },
+      "lgas": [
+        "North Burnett Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS155",
+        "PT_NAME": "Burnett River at Walla",
+        "DESCRIPTN": "Walla",
+        "ALT_REF": "39258",
+        "DISP_ORDER": "21500",
+        "AAC_SRC": "QLD_RC078",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.1357999999",
+        "LON": "151.9844",
+        "PRODUCT_ID": "IDQ20770"
+      },
+      "lgas": [
+        "Bundaberg Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS139",
+        "PT_NAME": "Burnett River at Bundaberg",
+        "DESCRIPTN": "Bundaberg",
+        "ALT_REF": "39352",
+        "DISP_ORDER": "21600",
+        "AAC_SRC": "QLD_RC078",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.8639",
+        "LON": "152.3503",
+        "PRODUCT_ID": "IDQ20770"
+      },
+      "lgas": [
+        "Bundaberg Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS045",
+        "PT_NAME": "Kolan River at Bucca Weir",
+        "DESCRIPTN": "BUCCA WEIR ALERT",
+        "ALT_REF": "539205",
+        "DISP_ORDER": "21700",
+        "AAC_SRC": "QLD_RC079",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.8592",
+        "LON": "152.0717",
+        "PRODUCT_ID": "IDQ20775"
+      },
+      "lgas": [
+        "Bundaberg Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS080",
+        "PT_NAME": "Baffle Creek at Essendean Bridge",
+        "DESCRIPTN": "Essendean Bridge",
+        "ALT_REF": "539126",
+        "DISP_ORDER": "21800",
+        "AAC_SRC": "QLD_RC080",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.6014",
+        "LON": "151.8453",
+        "PRODUCT_ID": "IDQ20775"
+      },
+      "lgas": [
+        "Gladstone Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS041",
+        "PT_NAME": "Cherwell River at Pacific Haven",
+        "DESCRIPTN": "Pacific Haven",
+        "ALT_REF": "40903",
+        "DISP_ORDER": "22000",
+        "AAC_SRC": "QLD_RC083",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.2386",
+        "LON": "152.5319",
+        "PRODUCT_ID": "IDQ20785"
+      },
+      "lgas": [
+        "Fraser Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS040",
+        "PT_NAME": "Burrum River at Howard",
+        "DESCRIPTN": "Howard",
+        "ALT_REF": "40907",
+        "DISP_ORDER": "21900",
+        "AAC_SRC": "QLD_RC083",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.3289",
+        "LON": "152.5619",
+        "PRODUCT_ID": "IDQ20785"
+      },
+      "lgas": [
+        "Fraser Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS036",
+        "PT_NAME": "Mary River at Gympie",
+        "DESCRIPTN": "Gympie",
+        "ALT_REF": "40993",
+        "DISP_ORDER": "22300",
+        "AAC_SRC": "QLD_RC085",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.1925",
+        "LON": "152.655",
+        "PRODUCT_ID": "IDQ20790"
+      },
+      "lgas": [
+        "Gympie Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS034",
+        "PT_NAME": "Mary River at Moy Pocket",
+        "DESCRIPTN": "Moy Pocket",
+        "ALT_REF": "540330",
+        "DISP_ORDER": "22100",
+        "AAC_SRC": "QLD_RC085",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.5258",
+        "LON": "152.7442",
+        "PRODUCT_ID": "IDQ20790"
+      },
+      "lgas": [
+        "Gympie Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS035",
+        "PT_NAME": "Mary River at Dagun Pocket",
+        "DESCRIPTN": "Dagun Pocket",
+        "ALT_REF": "540569",
+        "DISP_ORDER": "22200",
+        "AAC_SRC": "QLD_RC085",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.3225",
+        "LON": "152.7025",
+        "PRODUCT_ID": "IDQ20790"
+      },
+      "lgas": [
+        "Gympie Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS039",
+        "PT_NAME": "Mary River at Maryborough",
+        "DESCRIPTN": "Maryborough",
+        "ALT_REF": "40443",
+        "DISP_ORDER": "22600",
+        "AAC_SRC": "QLD_RC087",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.5411",
+        "LON": "152.7056",
+        "PRODUCT_ID": "IDQ20790"
+      },
+      "lgas": [
+        "Fraser Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS037",
+        "PT_NAME": "Mary River at Miva",
+        "DESCRIPTN": "Miva",
+        "ALT_REF": "40826",
+        "DISP_ORDER": "22400",
+        "AAC_SRC": "QLD_RC087",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.95",
+        "LON": "152.5",
+        "PRODUCT_ID": "IDQ20790"
+      },
+      "lgas": [
+        "Gympie Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS033",
+        "PT_NAME": "Maroochy River at Dunethin Rock",
+        "DESCRIPTN": "Dunethin Rock",
+        "ALT_REF": "540095",
+        "DISP_ORDER": "22700",
+        "AAC_SRC": "QLD_RC089",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.5758",
+        "LON": "153.0092",
+        "PRODUCT_ID": "IDQ20795"
+      },
+      "lgas": [
+        "Sunshine Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS103",
+        "PT_NAME": "Noosa River at Tewantin",
+        "DESCRIPTN": "Tewantin",
+        "ALT_REF": "540310",
+        "DISP_ORDER": "31100",
+        "AAC_SRC": "QLD_RC092",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.395",
+        "LON": "153.0408",
+        "PRODUCT_ID": "IDQ20795"
+      },
+      "lgas": [
+        "Noosa Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS018",
+        "PT_NAME": "Stanley River at Woodford",
+        "DESCRIPTN": "WOODFORD ALERT-P",
+        "ALT_REF": "540337",
+        "DISP_ORDER": "22900",
+        "AAC_SRC": "QLD_RC093",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.9383",
+        "LON": "152.76",
+        "PRODUCT_ID": "IDQ20800"
+      },
+      "lgas": [
+        "Moreton Bay City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS019",
+        "PT_NAME": "Brisbane River at Gregor Creek",
+        "DESCRIPTN": "Gregor Ck",
+        "ALT_REF": "540139",
+        "DISP_ORDER": "23000",
+        "AAC_SRC": "QLD_RC094",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.9906",
+        "LON": "152.4042",
+        "PRODUCT_ID": "IDQ20800"
+      },
+      "lgas": [
+        "Somerset Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS020",
+        "PT_NAME": "Lockyer Creek at Gatton",
+        "DESCRIPTN": "Gatton",
+        "ALT_REF": "40444",
+        "DISP_ORDER": "23100",
+        "AAC_SRC": "QLD_RC158",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.555",
+        "LON": "152.275",
+        "PRODUCT_ID": "IDQ20807"
+      },
+      "lgas": [
+        "Lockyer Valley Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS021",
+        "PT_NAME": "Laidley Creek at Laidley",
+        "DESCRIPTN": "Laidley",
+        "ALT_REF": "40716",
+        "DISP_ORDER": "23200",
+        "AAC_SRC": "QLD_RC159",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.6514",
+        "LON": "152.3808",
+        "PRODUCT_ID": "IDQ20807"
+      },
+      "lgas": [
+        "Lockyer Valley Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS022",
+        "PT_NAME": "Warrill Creek at Kalbar",
+        "DESCRIPTN": "Kalbar",
+        "ALT_REF": "40440",
+        "DISP_ORDER": "23700",
+        "AAC_SRC": "QLD_RC162",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.9233",
+        "LON": "152.6008",
+        "PRODUCT_ID": "IDQ20809"
+      },
+      "lgas": [
+        "Scenic Rim Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS027",
+        "PT_NAME": "Bremer River at Ipswich",
+        "DESCRIPTN": "Ipswich",
+        "ALT_REF": "40831",
+        "DISP_ORDER": "23600",
+        "AAC_SRC": "QLD_RC161",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.6117",
+        "LON": "152.7611",
+        "PRODUCT_ID": "IDQ20809"
+      },
+      "lgas": [
+        "Ipswich City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS024",
+        "PT_NAME": "Warrill Creek at Amberley",
+        "DESCRIPTN": "Amberley",
+        "ALT_REF": "540180",
+        "DISP_ORDER": "23900",
+        "AAC_SRC": "QLD_RC162",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.6783",
+        "LON": "152.6989",
+        "PRODUCT_ID": "IDQ20809"
+      },
+      "lgas": [
+        "Ipswich City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS023",
+        "PT_NAME": "Warrill Creek at Harrisville",
+        "DESCRIPTN": "HARRISVILLE ALERT",
+        "ALT_REF": "540154",
+        "DISP_ORDER": "23800",
+        "AAC_SRC": "QLD_RC162",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.8133",
+        "LON": "152.6417",
+        "PRODUCT_ID": "IDQ20809"
+      },
+      "lgas": [
+        "Scenic Rim Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS028",
+        "PT_NAME": "Brisbane River at Lowood",
+        "DESCRIPTN": "Lowood",
+        "ALT_REF": "40441",
+        "DISP_ORDER": "24000",
+        "AAC_SRC": "QLD_RC097",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.4708",
+        "LON": "152.5894",
+        "PRODUCT_ID": "IDQ20811"
+      },
+      "lgas": [
+        "Somerset Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS030",
+        "PT_NAME": "Brisbane River at Moggill",
+        "DESCRIPTN": "Moggill",
+        "ALT_REF": "40812",
+        "DISP_ORDER": "24200",
+        "AAC_SRC": "QLD_RC097",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.5861",
+        "LON": "152.8578",
+        "PRODUCT_ID": "IDQ20811"
+      },
+      "lgas": [
+        "Brisbane City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS032",
+        "PT_NAME": "Brisbane River at Brisbane City",
+        "DESCRIPTN": "Brisbane City",
+        "ALT_REF": "540198",
+        "DISP_ORDER": "24400",
+        "AAC_SRC": "QLD_RC097",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.4733",
+        "LON": "153.03",
+        "PRODUCT_ID": "IDQ20811"
+      },
+      "lgas": [
+        "Brisbane City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS029",
+        "PT_NAME": "Brisbane River at Mt Crosby",
+        "DESCRIPTN": "Mt Crosby",
+        "ALT_REF": "540199",
+        "DISP_ORDER": "24100",
+        "AAC_SRC": "QLD_RC097",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.5364",
+        "LON": "152.7992",
+        "PRODUCT_ID": "IDQ20811"
+      },
+      "lgas": [
+        "Brisbane City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS012",
+        "PT_NAME": "Logan River at Beaudesert",
+        "DESCRIPTN": "Beaudesert",
+        "ALT_REF": "40939",
+        "DISP_ORDER": "24500",
+        "AAC_SRC": "QLD_RC098",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.9681",
+        "LON": "152.9861",
+        "PRODUCT_ID": "IDQ20815"
+      },
+      "lgas": [
+        "Scenic Rim Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS014",
+        "PT_NAME": "Logan River at Waterford",
+        "DESCRIPTN": "Waterford",
+        "ALT_REF": "40878",
+        "DISP_ORDER": "24700",
+        "AAC_SRC": "QLD_RC099",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.6947",
+        "LON": "153.1364",
+        "PRODUCT_ID": "IDQ20815"
+      },
+      "lgas": [
+        "Logan City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS013",
+        "PT_NAME": "Logan River at Maclean Bridge",
+        "DESCRIPTN": "Maclean Bridge",
+        "ALT_REF": "40935",
+        "DISP_ORDER": "24600",
+        "AAC_SRC": "QLD_RC099",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.7864",
+        "LON": "153.0161",
+        "PRODUCT_ID": "IDQ20815"
+      },
+      "lgas": [
+        "Logan City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS016",
+        "PT_NAME": "Albert River at Wolffdene",
+        "DESCRIPTN": "Wolffdene",
+        "ALT_REF": "40761",
+        "DISP_ORDER": "24900",
+        "AAC_SRC": "QLD_RC100",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.7828",
+        "LON": "153.1889",
+        "PRODUCT_ID": "IDQ20815"
+      },
+      "lgas": [
+        "Logan City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS010",
+        "PT_NAME": "Nerang River at Clearview",
+        "DESCRIPTN": "Clearview",
+        "ALT_REF": "40846",
+        "DISP_ORDER": "25100",
+        "AAC_SRC": "QLD_RC102",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.0017",
+        "LON": "153.3083",
+        "PRODUCT_ID": "IDQ20820"
+      },
+      "lgas": [
+        "Gold Coast City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS011",
+        "PT_NAME": "Nerang River at Evandale",
+        "DESCRIPTN": "Evandale",
+        "ALT_REF": "540318",
+        "DISP_ORDER": "25200",
+        "AAC_SRC": "QLD_RC102",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.005",
+        "LON": "153.4161",
+        "PRODUCT_ID": "IDQ20820"
+      },
+      "lgas": [
+        "Gold Coast City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS003",
+        "PT_NAME": "Condamine River at Warwick",
+        "DESCRIPTN": "Warwick",
+        "ALT_REF": "41534",
+        "DISP_ORDER": "25300",
+        "AAC_SRC": "QLD_RC165",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.2111",
+        "LON": "152.0275",
+        "PRODUCT_ID": "IDQ20827"
+      },
+      "lgas": [
+        "Southern Downs Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS064",
+        "PT_NAME": "Condamine River at Cecil Plains",
+        "DESCRIPTN": "Cecil Plains",
+        "ALT_REF": "41498",
+        "DISP_ORDER": "25600",
+        "AAC_SRC": "QLD_RC167",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.5333",
+        "LON": "151.205",
+        "PRODUCT_ID": "IDQ20827"
+      },
+      "lgas": [
+        "Toowoomba Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS005",
+        "PT_NAME": "Condamine River at Tummaville",
+        "DESCRIPTN": "Tummaville",
+        "ALT_REF": "41499",
+        "DISP_ORDER": "25500",
+        "AAC_SRC": "QLD_RC167",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.875",
+        "LON": "151.505",
+        "PRODUCT_ID": "IDQ20827"
+      },
+      "lgas": [
+        "Toowoomba Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS004",
+        "PT_NAME": "Condamine River at Pratten",
+        "DESCRIPTN": "Pratten",
+        "ALT_REF": "41501",
+        "DISP_ORDER": "25400",
+        "AAC_SRC": "QLD_RC167",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.055",
+        "LON": "151.7881",
+        "PRODUCT_ID": "IDQ20827"
+      },
+      "lgas": [
+        "Southern Downs Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS065",
+        "PT_NAME": "Myall Creek at Dalby",
+        "DESCRIPTN": "Dalby",
+        "ALT_REF": "541041",
+        "DISP_ORDER": "25700",
+        "AAC_SRC": "QLD_RC169",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.1833",
+        "LON": "151.2661",
+        "PRODUCT_ID": "IDQ20829"
+      },
+      "lgas": [
+        "Western Downs Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS067",
+        "PT_NAME": "Condamine River at Chinchilla Weir",
+        "DESCRIPTN": "Chinchilla Weir",
+        "ALT_REF": "41517",
+        "DISP_ORDER": "25800",
+        "AAC_SRC": "QLD_RC170",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.8",
+        "LON": "150.5667",
+        "PRODUCT_ID": "IDQ20829"
+      },
+      "lgas": [
+        "Western Downs Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS070",
+        "PT_NAME": "Balonne River at Surat",
+        "DESCRIPTN": "Surat",
+        "ALT_REF": "43063",
+        "DISP_ORDER": "26300",
+        "AAC_SRC": "QLD_RC174",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.1519",
+        "LON": "149.0728",
+        "PRODUCT_ID": "IDQ20831"
+      },
+      "lgas": [
+        "Maranoa Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS069",
+        "PT_NAME": "Balonne River at Warkon",
+        "DESCRIPTN": "Warkon",
+        "ALT_REF": "43052",
+        "DISP_ORDER": "26100",
+        "AAC_SRC": "QLD_RC174",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.0006",
+        "LON": "149.4969",
+        "PRODUCT_ID": "IDQ20831"
+      },
+      "lgas": [
+        "Maranoa Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS072",
+        "PT_NAME": "Balonne River at Warroo",
+        "DESCRIPTN": "Warroo",
+        "ALT_REF": "43107",
+        "DISP_ORDER": "26400",
+        "AAC_SRC": "QLD_RC176",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.645",
+        "LON": "148.7411",
+        "PRODUCT_ID": "IDQ20831"
+      },
+      "lgas": [
+        "Balonne Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS001",
+        "PT_NAME": "Dumaresq River at Texas",
+        "DESCRIPTN": "Texas",
+        "ALT_REF": "41548",
+        "DISP_ORDER": "26500",
+        "AAC_SRC": "QLD_RC114",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.8675",
+        "LON": "151.1611",
+        "PRODUCT_ID": "IDQ20835"
+      },
+      "lgas": [],
+      "locationStatus": "review"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS105",
+        "PT_NAME": "Macintyre River at Goondiwindi",
+        "DESCRIPTN": "Goondiwindi",
+        "ALT_REF": "41500",
+        "DISP_ORDER": "27000",
+        "AAC_SRC": "QLD_RC117",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.5508",
+        "LON": "150.3081",
+        "PRODUCT_ID": "IDQ20835"
+      },
+      "lgas": [],
+      "locationStatus": "review"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS104",
+        "PT_NAME": "Weir River at Talwood",
+        "DESCRIPTN": "Talwood",
+        "ALT_REF": "42066",
+        "DISP_ORDER": "27200",
+        "AAC_SRC": "QLD_RC147",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.4983",
+        "LON": "149.4819",
+        "PRODUCT_ID": "IDQ20835"
+      },
+      "lgas": [
+        "Goondiwindi Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS009",
+        "PT_NAME": "Moonie River at Flinton",
+        "DESCRIPTN": "Flinton",
+        "ALT_REF": "42053",
+        "DISP_ORDER": "27300",
+        "AAC_SRC": "QLD_RC118",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.8967",
+        "LON": "149.5586",
+        "PRODUCT_ID": "IDQ20840"
+      },
+      "lgas": [
+        "Western Downs Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS006",
+        "PT_NAME": "Moonie River at Nindigully",
+        "DESCRIPTN": "Nindigully",
+        "ALT_REF": "44194",
+        "DISP_ORDER": "27400",
+        "AAC_SRC": "QLD_RC119",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.3544",
+        "LON": "148.8217",
+        "PRODUCT_ID": "IDQ20840"
+      },
+      "lgas": [
+        "Balonne Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS008",
+        "PT_NAME": "Moonie River at Thallon Bridge",
+        "DESCRIPTN": "Thallon Bridge",
+        "ALT_REF": "542009",
+        "DISP_ORDER": "27500",
+        "AAC_SRC": "QLD_RC119",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.6383",
+        "LON": "148.8514",
+        "PRODUCT_ID": "IDQ20840"
+      },
+      "lgas": [
+        "Balonne Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS088",
+        "PT_NAME": "Warrego River at Augathella",
+        "DESCRIPTN": "Augathella",
+        "ALT_REF": "544011",
+        "DISP_ORDER": "27600",
+        "AAC_SRC": "QLD_RC120",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.7944",
+        "LON": "146.5847",
+        "PRODUCT_ID": "IDQ20845"
+      },
+      "lgas": [
+        "Murweh Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS089",
+        "PT_NAME": "Warrego River at Charleville",
+        "DESCRIPTN": "Charleville",
+        "ALT_REF": "44229",
+        "DISP_ORDER": "27700",
+        "AAC_SRC": "QLD_RC120",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.4031",
+        "LON": "146.2383",
+        "PRODUCT_ID": "IDQ20845"
+      },
+      "lgas": [
+        "Murweh Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS092",
+        "PT_NAME": "Warrego River at Cunnamulla Bridge",
+        "DESCRIPTN": "Cunnamulla Bridge",
+        "ALT_REF": "44116",
+        "DISP_ORDER": "28000",
+        "AAC_SRC": "QLD_RC122",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.0714",
+        "LON": "145.6775",
+        "PRODUCT_ID": "IDQ20845"
+      },
+      "lgas": [
+        "Paroo Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS090",
+        "PT_NAME": "Warrego River at Bakers Bend",
+        "DESCRIPTN": "Bakers Bend",
+        "ALT_REF": "44233",
+        "DISP_ORDER": "27800",
+        "AAC_SRC": "QLD_RC122",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.7053",
+        "LON": "146.1089",
+        "PRODUCT_ID": "IDQ20845"
+      },
+      "lgas": [
+        "Murweh Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS093",
+        "PT_NAME": "Warrego River at Rocky",
+        "DESCRIPTN": "Rocky",
+        "ALT_REF": "44210",
+        "DISP_ORDER": "28100",
+        "AAC_SRC": "QLD_RC122",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.4264",
+        "LON": "145.735",
+        "PRODUCT_ID": "IDQ20845"
+      },
+      "lgas": [
+        "Paroo Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS091",
+        "PT_NAME": "Warrego River at Wyandra",
+        "DESCRIPTN": "Wyandra",
+        "ALT_REF": "544014",
+        "DISP_ORDER": "27900",
+        "AAC_SRC": "QLD_RC122",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.25",
+        "LON": "145.9667",
+        "PRODUCT_ID": "IDQ20845"
+      },
+      "lgas": [
+        "Paroo Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS107",
+        "PT_NAME": "Paroo River at Eulo",
+        "DESCRIPTN": "Eulo",
+        "ALT_REF": "44153",
+        "DISP_ORDER": "28200",
+        "AAC_SRC": "QLD_RC123",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.1631",
+        "LON": "145.0431",
+        "PRODUCT_ID": "IDQ20850"
+      },
+      "lgas": [
+        "Paroo Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS108",
+        "PT_NAME": "Paroo River at Hungerford",
+        "DESCRIPTN": "Hungerford",
+        "ALT_REF": "44181",
+        "DISP_ORDER": "28300",
+        "AAC_SRC": "QLD_RC124",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.9972",
+        "LON": "144.4094",
+        "PRODUCT_ID": "IDQ20850"
+      },
+      "lgas": [
+        "Bulloo Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS094",
+        "PT_NAME": "Bulloo River at Quilpie",
+        "DESCRIPTN": "Quilpie",
+        "ALT_REF": "545007",
+        "DISP_ORDER": "28400",
+        "AAC_SRC": "QLD_RC125",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.6167",
+        "LON": "144.2833",
+        "PRODUCT_ID": "IDQ20855"
+      },
+      "lgas": [
+        "Quilpie Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS076",
+        "PT_NAME": "Bulloo River at Thargomindah",
+        "DESCRIPTN": "Thargomindah",
+        "ALT_REF": "45045",
+        "DISP_ORDER": "28500",
+        "AAC_SRC": "QLD_RC126",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.9947",
+        "LON": "143.8278",
+        "PRODUCT_ID": "IDQ20855"
+      },
+      "lgas": [
+        "Bulloo Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS095",
+        "PT_NAME": "Thomson River at Camoola Park",
+        "DESCRIPTN": "Camoola Park",
+        "ALT_REF": "36013",
+        "DISP_ORDER": "28600",
+        "AAC_SRC": "QLD_RC127",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-23.0394",
+        "LON": "144.5194",
+        "PRODUCT_ID": "IDQ20860"
+      },
+      "lgas": [
+        "Longreach Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS096",
+        "PT_NAME": "Thomson River at Longreach",
+        "DESCRIPTN": "Longreach",
+        "ALT_REF": "36161",
+        "DISP_ORDER": "28700",
+        "AAC_SRC": "QLD_RC127",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-23.4167",
+        "LON": "144.2333",
+        "PRODUCT_ID": "IDQ20860"
+      },
+      "lgas": [
+        "Longreach Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS097",
+        "PT_NAME": "Thomson River at Stonehenge",
+        "DESCRIPTN": "Stonehenge",
+        "ALT_REF": "37040",
+        "DISP_ORDER": "28800",
+        "AAC_SRC": "QLD_RC127",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.3514",
+        "LON": "143.2881",
+        "PRODUCT_ID": "IDQ20860"
+      },
+      "lgas": [
+        "Barcoo Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS098",
+        "PT_NAME": "Thomson River at Jundah",
+        "DESCRIPTN": "Jundah",
+        "ALT_REF": "38037",
+        "DISP_ORDER": "28900",
+        "AAC_SRC": "QLD_RC127",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.8361",
+        "LON": "143.05",
+        "PRODUCT_ID": "IDQ20860"
+      },
+      "lgas": [
+        "Barcoo Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS099",
+        "PT_NAME": "Jordan River at Jericho",
+        "DESCRIPTN": "Jericho",
+        "ALT_REF": "35285",
+        "DISP_ORDER": "29000",
+        "AAC_SRC": "QLD_RC128",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-23.6033",
+        "LON": "146.13",
+        "PRODUCT_ID": "IDQ20860"
+      },
+      "lgas": [
+        "Barcaldine Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS102",
+        "PT_NAME": "Barcoo River at Isisford",
+        "DESCRIPTN": "Isisford",
+        "ALT_REF": "36026",
+        "DISP_ORDER": "29300",
+        "AAC_SRC": "QLD_RC128",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.2591",
+        "LON": "144.4406",
+        "PRODUCT_ID": "IDQ20860"
+      },
+      "lgas": [
+        "Longreach Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS101",
+        "PT_NAME": "Barcoo River at Blackall",
+        "DESCRIPTN": "Blackall",
+        "ALT_REF": "36155",
+        "DISP_ORDER": "29200",
+        "AAC_SRC": "QLD_RC128",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.4292",
+        "LON": "145.4608",
+        "PRODUCT_ID": "IDQ20860"
+      },
+      "lgas": [
+        "Blackall Tambo Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS100",
+        "PT_NAME": "Alice River at Barcaldine",
+        "DESCRIPTN": "Barcaldine",
+        "ALT_REF": "36157",
+        "DISP_ORDER": "29100",
+        "AAC_SRC": "QLD_RC128",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-23.615",
+        "LON": "145.2783",
+        "PRODUCT_ID": "IDQ20860"
+      },
+      "lgas": [
+        "Barcaldine Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS120",
+        "PT_NAME": "Western River at Winton",
+        "DESCRIPTN": "Winton",
+        "ALT_REF": "37018",
+        "DISP_ORDER": "29600",
+        "AAC_SRC": "QLD_RC132",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-22.4",
+        "LON": "143.0403",
+        "PRODUCT_ID": "IDQ20865"
+      },
+      "lgas": [
+        "Winton Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS121",
+        "PT_NAME": "Diamantina River at Birdsville",
+        "DESCRIPTN": "Birdsville",
+        "ALT_REF": "38002",
+        "DISP_ORDER": "29700",
+        "AAC_SRC": "QLD_RC133",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.9003",
+        "LON": "139.3486",
+        "PRODUCT_ID": "IDQ20865"
+      },
+      "lgas": [
+        "Diamantina Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS118",
+        "PT_NAME": "Eyre Creek at Bedourie",
+        "DESCRIPTN": "Bedourie",
+        "ALT_REF": "38000",
+        "DISP_ORDER": "29900",
+        "AAC_SRC": "QLD_RC136",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.3597",
+        "LON": "139.4714",
+        "PRODUCT_ID": "IDQ20870"
+      },
+      "lgas": [
+        "Diamantina Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS117",
+        "PT_NAME": "Georgina River at Marion Downs",
+        "DESCRIPTN": "Marion Downs",
+        "ALT_REF": "38014",
+        "DISP_ORDER": "29800",
+        "AAC_SRC": "QLD_RC134",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-23.365",
+        "LON": "139.6556",
+        "PRODUCT_ID": "IDQ20870"
+      },
+      "lgas": [
+        "Boulia Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS119",
+        "PT_NAME": "Eyre Creek at Glengyle",
+        "DESCRIPTN": "Glengyle",
+        "ALT_REF": "38009",
+        "DISP_ORDER": "30000",
+        "AAC_SRC": "QLD_RC136",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.7856",
+        "LON": "139.5919",
+        "PRODUCT_ID": "IDQ20870"
+      },
+      "lgas": [
+        "Diamantina Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS113",
+        "PT_NAME": "Flinders River at Richmond",
+        "DESCRIPTN": "Richmond",
+        "ALT_REF": "30045",
+        "DISP_ORDER": "30100",
+        "AAC_SRC": "QLD_RC139",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-20.7289",
+        "LON": "143.1425",
+        "PRODUCT_ID": "IDQ20878"
+      },
+      "lgas": [
+        "Richmond Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS114",
+        "PT_NAME": "Flinders River at Walkers Bend",
+        "DESCRIPTN": "Walkers Bend",
+        "ALT_REF": "529007",
+        "DISP_ORDER": "30200",
+        "AAC_SRC": "QLD_RC140",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-18.1667",
+        "LON": "140.85",
+        "PRODUCT_ID": "IDQ20878"
+      },
+      "lgas": [
+        "Carpentaria Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS115",
+        "PT_NAME": "Cloncurry River at Cloncurry",
+        "DESCRIPTN": "Cloncurry",
+        "ALT_REF": "529011",
+        "DISP_ORDER": "30300",
+        "AAC_SRC": "QLD_RC141",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-20.7039",
+        "LON": "140.49",
+        "PRODUCT_ID": "IDQ20878"
+      },
+      "lgas": [
+        "Cloncurry Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS116",
+        "PT_NAME": "Norman River at Normanton",
+        "DESCRIPTN": "Normanton",
+        "ALT_REF": "529049",
+        "DISP_ORDER": "30400",
+        "AAC_SRC": "QLD_RC142",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-17.6667",
+        "LON": "141.0867",
+        "PRODUCT_ID": "IDQ20879"
+      },
+      "lgas": [
+        "Carpentaria Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS073",
+        "PT_NAME": "Maranoa River at Mitchell",
+        "DESCRIPTN": "Mitchell",
+        "ALT_REF": "43064",
+        "DISP_ORDER": "30500",
+        "AAC_SRC": "QLD_RC177",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.4872",
+        "LON": "147.9783",
+        "PRODUCT_ID": "IDQ20831"
+      },
+      "lgas": [
+        "Maranoa Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS074",
+        "PT_NAME": "Maranoa River at Springfield",
+        "DESCRIPTN": "Springfield",
+        "ALT_REF": "43099",
+        "DISP_ORDER": "30600",
+        "AAC_SRC": "QLD_RC177",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.82",
+        "LON": "148.0244",
+        "PRODUCT_ID": "IDQ20831"
+      },
+      "lgas": [
+        "Maranoa Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS075",
+        "PT_NAME": "Maranoa River at Woodlands",
+        "DESCRIPTN": "Woodlands",
+        "ALT_REF": "44075",
+        "DISP_ORDER": "30700",
+        "AAC_SRC": "QLD_RC177",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.265",
+        "LON": "148.0814",
+        "PRODUCT_ID": "IDQ20831"
+      },
+      "lgas": [
+        "Maranoa Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS109",
+        "PT_NAME": "Balonne River at St George",
+        "DESCRIPTN": "St George",
+        "ALT_REF": "43053",
+        "DISP_ORDER": "30800",
+        "AAC_SRC": "QLD_RC145",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.0533",
+        "LON": "148.5633",
+        "PRODUCT_ID": "IDQ20833"
+      },
+      "lgas": [
+        "Balonne Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS110",
+        "PT_NAME": "Balonne River Minor at Dirranbandi",
+        "DESCRIPTN": "Dirranbandi",
+        "ALT_REF": "44117",
+        "DISP_ORDER": "30900",
+        "AAC_SRC": "QLD_RC145",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.5722",
+        "LON": "148.2311",
+        "PRODUCT_ID": "IDQ20833"
+      },
+      "lgas": [
+        "Balonne Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS111",
+        "PT_NAME": "Bokhara River at Hebel",
+        "DESCRIPTN": "Hebel",
+        "ALT_REF": "544016",
+        "DISP_ORDER": "31000",
+        "AAC_SRC": "QLD_RC145",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.97",
+        "LON": "147.795",
+        "PRODUCT_ID": "IDQ20833"
+      },
+      "lgas": [
+        "Balonne Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS141",
+        "PT_NAME": "Maroochy River at Picnic Point",
+        "DESCRIPTN": "Picnic Point",
+        "ALT_REF": "540094",
+        "DISP_ORDER": "22800",
+        "AAC_SRC": "QLD_RC089",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.6444",
+        "LON": "153.0825",
+        "PRODUCT_ID": "IDQ20795"
+      },
+      "lgas": [
+        "Sunshine Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS106",
+        "PT_NAME": "Wallam Creek at Bollon",
+        "DESCRIPTN": "Bollon",
+        "ALT_REF": "44010",
+        "DISP_ORDER": "26700",
+        "AAC_SRC": "QLD_RC155",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.0331",
+        "LON": "147.4795",
+        "PRODUCT_ID": "IDQ20842"
+      },
+      "lgas": [
+        "Balonne Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS026",
+        "PT_NAME": "Bremer River at Walloon",
+        "DESCRIPTN": "Walloon",
+        "ALT_REF": "540504",
+        "DISP_ORDER": "23500",
+        "AAC_SRC": "QLD_RC161",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.6033",
+        "LON": "152.6928",
+        "PRODUCT_ID": "IDQ20809"
+      },
+      "lgas": [
+        "Ipswich City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS031",
+        "PT_NAME": "Brisbane River at Jindalee",
+        "DESCRIPTN": "Jindalee (Centenary)",
+        "ALT_REF": "40713",
+        "DISP_ORDER": "24300",
+        "AAC_SRC": "QLD_RC097",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.5283",
+        "LON": "152.9467",
+        "PRODUCT_ID": "IDQ20811"
+      },
+      "lgas": [
+        "Brisbane City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS017",
+        "PT_NAME": "Albert River at Beenleigh",
+        "DESCRIPTN": "Beenleigh",
+        "ALT_REF": "540644",
+        "DISP_ORDER": "25000",
+        "AAC_SRC": "QLD_RC100",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.7258",
+        "LON": "153.2192",
+        "PRODUCT_ID": "IDQ20815"
+      },
+      "lgas": [
+        "Logan City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS142",
+        "PT_NAME": "Bremer River at Five Mile Bridge",
+        "DESCRIPTN": "Five Mile Bridge",
+        "ALT_REF": "540147",
+        "DISP_ORDER": "23400",
+        "AAC_SRC": "QLD_RC161",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.6289",
+        "LON": "152.6681",
+        "PRODUCT_ID": "IDQ20809"
+      },
+      "lgas": [
+        "Ipswich City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS112",
+        "PT_NAME": "Condamine River at Condamine",
+        "DESCRIPTN": "Condamine",
+        "ALT_REF": "542019",
+        "DISP_ORDER": "25910",
+        "AAC_SRC": "QLD_RC170",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.9269",
+        "LON": "150.1419",
+        "PRODUCT_ID": "IDQ20829"
+      },
+      "lgas": [
+        "Western Downs Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS123",
+        "PT_NAME": "Daintree River at Daintree Village",
+        "DESCRIPTN": "DAINTREE VILLAGE TM",
+        "ALT_REF": "531110",
+        "DISP_ORDER": "17000",
+        "AAC_SRC": "QLD_RC148",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-16.2497",
+        "LON": "145.3172",
+        "PRODUCT_ID": "IDQ20705"
+      },
+      "lgas": [
+        "Douglas Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS082",
+        "PT_NAME": "Burnett River at Mundubbera",
+        "DESCRIPTN": "MUNDUBBERA ALERT",
+        "ALT_REF": "539197",
+        "DISP_ORDER": "21300",
+        "AAC_SRC": "QLD_RC073",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.5936",
+        "LON": "151.3",
+        "PRODUCT_ID": "IDQ20770"
+      },
+      "lgas": [
+        "North Burnett Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS025",
+        "PT_NAME": "Bremer River at Rosewood",
+        "DESCRIPTN": "ROSEWOOD ALERT",
+        "ALT_REF": "540193",
+        "DISP_ORDER": "23300",
+        "AAC_SRC": "QLD_RC161",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.6594",
+        "LON": "152.6044",
+        "PRODUCT_ID": "IDQ20809"
+      },
+      "lgas": [
+        "Ipswich City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS038",
+        "PT_NAME": "Mary River at Tiaro",
+        "DESCRIPTN": "TIARO ALERT",
+        "ALT_REF": "540706",
+        "DISP_ORDER": "22500",
+        "AAC_SRC": "QLD_RC087",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.7244",
+        "LON": "152.5775",
+        "PRODUCT_ID": "IDQ20790"
+      },
+      "lgas": [
+        "Fraser Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS002",
+        "PT_NAME": "Macintyre Brook at Inglewood Bridge",
+        "DESCRIPTN": "INGLEWOOD BRIDGE ALERT",
+        "ALT_REF": "541107",
+        "DISP_ORDER": "26600",
+        "AAC_SRC": "QLD_RC115",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.4133",
+        "LON": "151.0825",
+        "PRODUCT_ID": "IDQ20835"
+      },
+      "lgas": [
+        "Goondiwindi Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS068",
+        "PT_NAME": "Charleys Creek at Chinchilla",
+        "DESCRIPTN": "CHINCHILLA AL",
+        "ALT_REF": "541123",
+        "DISP_ORDER": "25900",
+        "AAC_SRC": "QLD_RC171",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.7369",
+        "LON": "150.6228",
+        "PRODUCT_ID": "IDQ20829"
+      },
+      "lgas": [
+        "Western Downs Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "NSW_RS144",
+        "PT_NAME": "Barwon River at Mungindi",
+        "DESCRIPTN": "Mungindi",
+        "ALT_REF": "52068",
+        "DISP_ORDER": "10085010",
+        "AAC_SRC": "NSW_RC084",
+        "OFFICE": "NSWRO",
+        "STATE_CODE": "NSW",
+        "LAT": "-28.9683",
+        "LON": "148.9833",
+        "PRODUCT_ID": "IDN36634"
+      },
+      "lgas": [
+        "Balonne Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS143",
+        "PT_NAME": "Macintyre River at Boggabilla",
+        "DESCRIPTN": "Boggabilla",
+        "ALT_REF": "53101",
+        "DISP_ORDER": "26900",
+        "AAC_SRC": "QLD_RC117",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-28.6083",
+        "LON": "150.365",
+        "PRODUCT_ID": "IDQ20835"
+      },
+      "lgas": [
+        "Goondiwindi Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS144",
+        "PT_NAME": "Mooloolah River at Palmview",
+        "DESCRIPTN": "Palmview",
+        "ALT_REF": "540350",
+        "DISP_ORDER": "22650",
+        "AAC_SRC": "QLD_RC090",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.745",
+        "LON": "153.0831",
+        "PRODUCT_ID": "IDQ20795"
+      },
+      "lgas": [
+        "Sunshine Coast Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS145",
+        "PT_NAME": "Lockyer Ck at Glenore Grove",
+        "DESCRIPTN": "Glenore Grove",
+        "ALT_REF": "540149",
+        "DISP_ORDER": "23300",
+        "AAC_SRC": "QLD_RC158",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.5231",
+        "LON": "152.4092",
+        "PRODUCT_ID": "IDQ20807"
+      },
+      "lgas": [
+        "Lockyer Valley Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS147",
+        "PT_NAME": "Callide Creek at Jambin",
+        "DESCRIPTN": "Jambin",
+        "ALT_REF": "539240",
+        "DISP_ORDER": "20375",
+        "AAC_SRC": "QLD_RC067",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.198",
+        "LON": "150.367",
+        "PRODUCT_ID": "IDQ20765"
+      },
+      "lgas": [
+        "Banana Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS146",
+        "PT_NAME": "Kroombit Creek at Biloela",
+        "DESCRIPTN": "Biloela",
+        "ALT_REF": "539232",
+        "DISP_ORDER": "20325",
+        "AAC_SRC": "QLD_RC067",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-24.435",
+        "LON": "150.541",
+        "PRODUCT_ID": "IDQ20765"
+      },
+      "lgas": [
+        "Banana Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS148",
+        "PT_NAME": "Logan River at Parklands",
+        "DESCRIPTN": "Parklands",
+        "ALT_REF": "540645",
+        "DISP_ORDER": "24800",
+        "AAC_SRC": "QLD_RC099",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.6989",
+        "LON": "153.1925",
+        "PRODUCT_ID": "IDQ20815"
+      },
+      "lgas": [
+        "Logan City"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS149",
+        "PT_NAME": "Barcoo River at Retreat",
+        "DESCRIPTN": "Retreat (Barcoo River)",
+        "ALT_REF": "538001",
+        "DISP_ORDER": "29400",
+        "AAC_SRC": "QLD_RC129",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.1856",
+        "LON": "143.2814",
+        "PRODUCT_ID": "IDQ20860"
+      },
+      "lgas": [
+        "Barcoo Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS150",
+        "PT_NAME": "Burdekin River at Clare",
+        "DESCRIPTN": "Clare",
+        "ALT_REF": "33286",
+        "DISP_ORDER": "19400",
+        "AAC_SRC": "QLD_RC062",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-19.7586",
+        "LON": "147.2436",
+        "PRODUCT_ID": "IDQ20745"
+      },
+      "lgas": [
+        "Burdekin Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS151",
+        "PT_NAME": "Bungil Creek at Roma",
+        "DESCRIPTN": "Roma",
+        "ALT_REF": "543010",
+        "DISP_ORDER": "26200",
+        "AAC_SRC": "QLD_RC175",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-26.5711",
+        "LON": "148.795",
+        "PRODUCT_ID": "IDQ20831"
+      },
+      "lgas": [
+        "Maranoa Regional"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS152",
+        "PT_NAME": "Cooper Ck at Windorah (Main Channel) TM",
+        "DESCRIPTN": "Windorah (Main Channel)",
+        "ALT_REF": "538010",
+        "DISP_ORDER": "29500",
+        "AAC_SRC": "QLD_RC130",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-25.3702",
+        "LON": "142.7453",
+        "PRODUCT_ID": "IDQ20860"
+      },
+      "lgas": [
+        "Barcoo Shire"
+      ],
+      "locationStatus": "unique"
+    },
+    {
+      "attributes": {
+        "AAC": "QLD_RS153",
+        "PT_NAME": "Condamine River at Loudoun Bridge",
+        "DESCRIPTN": "Loudoun Bridge Alert",
+        "ALT_REF": "541155",
+        "DISP_ORDER": "25600",
+        "AAC_SRC": "QLD_RC170",
+        "OFFICE": "QLDRO",
+        "STATE_CODE": "QLD",
+        "LAT": "-27.225",
+        "LON": "151.1856",
+        "PRODUCT_ID": "IDQ20829"
+      },
+      "lgas": [
+        "Western Downs Regional"
+      ],
+      "locationStatus": "unique"
+    }
+  ]
+}
