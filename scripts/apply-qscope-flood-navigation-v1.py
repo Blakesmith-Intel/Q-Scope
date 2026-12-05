@@ -6,7 +6,7 @@ import re,subprocess
 from html.parser import HTMLParser
 from check_qscope_navigation_preservation_v1 import verify
 SITE=Path("_site")
-VERSION="20261205-flood-nav-v3"
+VERSION="20261205-flood-nav-v4"
 # Parse element boundaries without reserialising any original controls.
 class Spans(HTMLParser):
     VOID=set("area base br col embed hr img input link meta param source track wbr".split())
