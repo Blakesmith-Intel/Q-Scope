@@ -6,7 +6,7 @@ import subprocess
 
 site=Path("_site")
 layers=site/"src/context-layers"
-version="20261205-community-impact-v15"
+version="20261205-community-impact-v16"
 name="qscope-community-impact-v1.js"
 copy2(Path("frontend/src/context-layers")/name,layers/name)
 copy2(Path("frontend/src/context-layers/qscope-water-current-v1.js"),layers/"qscope-water-current-v1.js")
@@ -66,7 +66,7 @@ dialog="""
   <section id="qscopeImpactDetail" aria-label="Selected LGA report"></section>
 </dialog>
 <script type="module">
-import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v15";
+import {mountCommunityImpactReport} from "./src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v16";
 mountCommunityImpactReport();
 </script>
 """

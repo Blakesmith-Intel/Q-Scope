@@ -10,7 +10,9 @@ const feature={properties:{product:"IDQ20829",aac:"QLD_RC170",layer:"IDM00017"}}
 assert.equal(matchFloodPolygons(areas,new Map([["IDM00017:QLD_RC170",feature]])).found.length,1);
 assert.equal(matchFloodPolygons(areas,new Map([["IDM00017:QLD_RC170",{properties:{product:"IDQ20830"}}]])).missing.length,1);
 assert.equal(floodAreas({...snapshot,rows:{"Western Downs":[]}},now).length,0);
-assert.equal(floodAreas(snapshot,now+61*60000).length,0);
+assert.equal(floodAreas(snapshot,now+61*60000).length,1);
+assert.equal(floodAreas(snapshot,now+4*86400000).length,1);
+assert.equal(floodAreas({...snapshot,rows:{"Western Downs":[{...e,kind:"watch",severity:"Watch"}]}},now+4*86400000).length,0);
 assert.equal(matchFloodPolygons([{...areas[0],scope:"forecast-site"}],new Map()).missing.length,0);
 console.log("PASS issued geometry identity, LGA deduplication, expiry and finalisation removal");
 
@@ -21,11 +23,12 @@ assert.equal(selectedFloodAreas([m,watch],145.5,-27.5,{warning:true,watch:true},
 assert.equal(selectedFloodAreas([m,watch],145.5,-27.5,{warning:true,watch:false},now).length,1);
 assert.equal(selectedFloodAreas([m],146.5,-26.5,{warning:true},now).length,0,"Polygon hole not selected");
 assert.equal(selectedFloodAreas([m],149,-26,{warning:true},now).length,0);
-assert.equal(selectedFloodAreas([m],145.5,-27.5,{warning:true},now+4*86400000).length,0);
+assert.equal(selectedFloodAreas([m],145.5,-27.5,{warning:true},now+4*86400000).length,1);
+assert.equal(selectedFloodAreas([watch],145.5,-27.5,{watch:true},now+4*86400000).length,0);
 assert.equal(selectedFloodAreas([{...m,feature:{geometry:{type:"MultiPolygon",coordinates:[square.coordinates]}}}],145.5,-27.5,{warning:true},now).length,1);
 const details={headline:"Official warning",description:"River forecast",instruction:"Official advice"};
 const withDetails={...snapshot,products:{IDQ20829:{bulletinDetails:{issued:e.issued,areas:{QLD_RC170:details}}}}};
 assert.deepEqual(floodBulletinDetails(withDetails,e),details);
 assert.equal(floodBulletinDetails(withDetails,{...e,issued:"2026-12-05T00:00:00Z"}),null);
 assert.equal(floodBulletinDetails(withDetails,{...e,aac:"QLD_RC174"}),null);
-console.log("PASS geographic warning taps, holes, overlap, hidden/expired areas and exact-edition bulletin text");
+console.log("PASS geographic warning taps, holes, overlap, hidden/expired watches and persistent warnings and exact-edition bulletin text");

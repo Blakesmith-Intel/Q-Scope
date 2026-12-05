@@ -1,5 +1,5 @@
 import {warningContainsPoint} from "./bom-warning-terrain-imagery-v1.js?v=20261102-unified-terrain-warning-polygon-v1";
-import {sharedFloodStore,floodImpactPresentation} from "./qscope-flood-current-v1.js?v=20261205-flood-v2";
+import {sharedFloodStore,floodImpactPresentation,floodSnapshotValid,floodSnapshotDelayed,floodEventActive} from "./qscope-flood-current-v1.js?v=20261205-flood-v3";
 const GEOMETRY_URL="https://raw.githubusercontent.com/Blakesmith-Intel/Q-Scope/flood-data-v1/flood-geometry-v1.json";
 const HASHES={IDM00017:"6c6c02d03d2cc2504d8f2c767c58c02f3ba4e5f209c3361edb775875a5e88bb0",IDM00020:"a83cf8404a307d62483e862ea41d7ec218a5278056765b87426a5d4f9814417c"};
 export const colours={Watch:"#94a3b8",General:"#3b82f6",Minor:"#16a34a",Moderate:"#eab308",Major:"#dc2626"};
@@ -40,7 +40,7 @@ export function selectedFloodAreas(matches,longitude,latitude,enabled,now=Date.n
  if(!Number.isFinite(longitude)||!Number.isFinite(latitude))return [];
  const selected=new Map();
  for(const {event:e,feature:f} of matches??[]){
-   if(enabled?.[e.kind]&&Date.parse(e.expiry)>now&&warningContainsPoint(f.geometry,longitude,latitude))selected.set(e.product+":"+e.aac,e);
+   if(enabled?.[e.kind]&&floodEventActive(e,now)&&warningContainsPoint(f.geometry,longitude,latitude))selected.set(e.product+":"+e.aac,e);
  }
  return [...selected.values()].sort((a,b)=>rank[b.severity]-rank[a.severity]||a.description.localeCompare(b.description));
 }
@@ -77,7 +77,7 @@ export function mountFloodMap({viewer,CesiumRef=globalThis.Cesium,store=sharedFl
    if(!entries.length)rows.append(node("p",selected?"Selected warning is no longer current or verified.":"No current verified entries available."));
    for(const e of entries){
      const article=node("article");article.dataset.floodKey=e.product+":"+e.aac;
-     article.append(node("strong",e.severity+" · "+e.description),node("p",e.product+" · "+(e.scope==="forecast-site"?"Forecast site":"Issued catchment")+" · "+e.lgas.join(", ")),node("p","Issued "+fmt(e.issued)+" · Expires "+fmt(e.expiry)+(e.retained?" · Retained, refresh unverified":"")));
+     article.append(node("strong",e.severity+" · "+e.description),node("p",e.product+" · "+(e.scope==="forecast-site"?"Forecast site":"Issued catchment")+" · "+e.lgas.join(", ")),node("p","Issued "+fmt(e.issued)+(e.kind==="watch"?" · Expires ":" · Bulletin expiry metadata ")+fmt(e.expiry)+(e.kind==="warning"&&Date.parse(e.expiry)<=clock()?" · Last issued warning retained; awaiting official resolution":e.retained?" · Retained, refresh unverified":"")));
      const details=floodBulletinDetails(snapshot,e);
      const title=details?.headline??snapshot?.products?.[e.product]?.edition?.titles?.[0];
      if(typeof title==="string"&&title.trim())article.append(node("h4",title));
@@ -124,9 +124,9 @@ export function mountFloodMap({viewer,CesiumRef=globalThis.Cesium,store=sharedFl
      const snap=store.read(),areas=floodAreas(snap,clock());
      if((warning.checked||watch.checked)&&areas.some(e=>e.scope==="issued-area-applicability"))await loadGeometry();
      const matches=index?matchFloodPolygons(areas,index):{found:[],missing:areas.filter(e=>e.scope==="issued-area-applicability")};
-     const fresh=snap?.operational===true&&Number.isFinite(Date.parse(snap.checkedUtc))&&clock()-Date.parse(snap.checkedUtc)<=60*60000&&Date.parse(snap.checkedUtc)<=clock()+120000;
-     const health=!fresh?"Data unavailable":snap.coverage==="current"?(areas.length?"Verified issued warnings and watches":"No current warnings or watches"):"Partial coverage · absence is not an all-clear";
-     const msg=health+(fresh?" · Checked "+fmt(snap.checkedUtc):"")+((warning.checked||watch.checked)&&matches.missing.length?" · Some polygons unavailable":"");
+     const valid=floodSnapshotValid(snap,clock()),delayed=floodSnapshotDelayed(snap,clock());
+     const health=!valid?"Data unavailable":delayed?"Last published warning snapshot · refresh delayed; absence is not an all-clear":snap.coverage==="current"&&!areas.some(e=>e.partial)?(areas.length?"Verified issued warnings and watches":"No current warnings or watches"):"Partial coverage · absence is not an all-clear";
+     const msg=health+(valid?" · Snapshot checked "+fmt(snap.checkedUtc):"")+((warning.checked||watch.checked)&&matches.missing.length?" · Some polygons unavailable":"");
      status.textContent=msg;
      const sig=JSON.stringify([areas,health,snap?.checkedUtc,!!index]);
      if(sig!==signature){
@@ -168,7 +168,7 @@ export function mountFloodMap({viewer,CesiumRef=globalThis.Cesium,store=sharedFl
    if(!hit)return;
    const loc=CesiumRef.Cartographic.fromCartesian(hit);
    const snap=store.read(),now=clock();
-   // A previously rendered but now stale/finalised feature must not reopen.
+   // A previously rendered but now resolved feature must not reopen.
    const current=new Set(floodAreas(snap,now).map(a=>a.product+":"+a.aac+":"+a.issued));
    const matches=selectedFloodAreas(visibleMatches,CesiumRef.Math.toDegrees(loc.longitude),CesiumRef.Math.toDegrees(loc.latitude),{warning:warning.checked,watch:watch.checked},now).filter(a=>current.has(a.product+":"+a.aac+":"+a.issued));
    if(!matches.length)return;
