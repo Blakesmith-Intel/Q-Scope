@@ -27,7 +27,8 @@ def bulletin_details(edition,cap):
     return {"issued":edition["issued"],"areas":out}
 def normalize(previous,editions,listed,errors,now,index_titles=None,details=None):
     """Store product tombstones and retain absent/failed active editions as
-    explicitly incomplete, not as cancellation. No expired active display."""
+    explicitly incomplete, not as cancellation. Flood warnings persist until
+    explicit resolution; time-bounded watches still expire."""
     state=dict(previous.get("products",{}))
     errors=dict(errors)
     for e in editions:
@@ -75,9 +76,10 @@ def normalize(previous,editions,listed,errors,now,index_titles=None,details=None
         if code in errors:incomplete=True
         for a in p["active"].values():
             if stamp(a["expiry"])<=now:
-                incomplete=True;continue
+                incomplete=True
+                if a["kind"]=="watch":continue
             # For a stale retained area, keep positive evidence but label it.
-            retained=code in errors or code not in listed
+            retained=code in errors or code not in listed or stamp(a["expiry"])<=now
             e={"product":code,"kind":a["kind"],"areas":[a]}
             hit=allocations(e,SITES)[0]
             if hit["review"] or hit["status"] in {"unresolved-site","outside-or-unresolved"}:
