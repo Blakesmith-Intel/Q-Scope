@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v15",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
+const moduleUrl=process.argv.includes("--packaged")?new URL("../../_site/src/context-layers/qscope-community-impact-v1.js?v=20261205-community-impact-v16",import.meta.url):new URL("../src/context-layers/qscope-community-impact-v1.js",import.meta.url);
 // Reproduce the deployment wallboard DOM stub: even bogus placeholder nodes
 // must never be touched during a shared dependency import.
 let domReads=0;
@@ -180,8 +180,11 @@ assert.equal(get(partialFlood,"Bulloo").floodStatus,"Moderate");
 assert.equal(get(partialFlood,"Bulloo").floodRank,4);
 assert.match(coverageNotice(partialFlood),/flood warning coverage incomplete/);
 assert.equal(get(buildImpactReport({now,flood:{...floodSnapshot,coverage:"partial",errors:{ftp:"Failed"}}}),"Gold Coast").floodStatus,"Data unavailable");
-assert.equal(get(buildImpactReport({now,flood:{...floodSnapshot,coverage:"partial",refreshFailed:true}}),"Gold Coast").floodStatus,"Data unavailable");
-assert.equal(get(buildImpactReport({now:now+61*60000,flood:floodSnapshot}),"Gold Coast").floodStatus,"Data unavailable");
-assert.equal(get(buildImpactReport({now:now+61*60000,flood:floodSnapshot}),"Bulloo").floodRank,null);
+assert.equal(get(buildImpactReport({now,flood:{...floodSnapshot,coverage:"partial",refreshFailed:true}}),"Gold Coast").floodStatus,"Nil at last check");
+assert.equal(get(buildImpactReport({now:now+61*60000,flood:floodSnapshot}),"Gold Coast").floodStatus,"Nil at last check");
+assert.equal(get(buildImpactReport({now:now+61*60000,flood:floodSnapshot}),"Bulloo").floodRank,4);
+assert.equal(get(buildImpactReport({now:now+3*86400000,flood:floodSnapshot}),"Bulloo").floodStatus,"Moderate · last reported");
+assert.equal(get(buildImpactReport({now,flood:{...floodSnapshot,refreshFailed:true}}),"Bulloo").floodStatus,"Moderate · last reported");
+assert.equal(get(buildImpactReport({now,flood:{...floodSnapshot,rows:{"Bulloo":[],"Gold Coast":[]}}}),"Bulloo").floodStatus,"Nil reported");
 assert.match(reportCsv(floodReport.rows),/Moderate/);
 console.log("PASS shared flood snapshot, stale/partial guard, severity and CSV");
