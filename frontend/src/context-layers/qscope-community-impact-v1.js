@@ -144,6 +144,8 @@ export function buildImpactReport({road,ownership,power,powerMap,water,flood,now
    if(floodImpact.events.length){
      floodImpact.summary=floodImpact.summary.replace(/ · partial$/,"");
      if(floodImpact.delayed||floodImpact.events.some(e=>e.retained||Date.parse(e.expiry)<=now))floodImpact.summary+=" · last reported";
+   }else if(floodImpact.checkedAt&&floodImpact.delayed&&Object.keys(flood?.errors??{}).length===0&&flood.rows[name].length===0){
+     floodImpact.summary="Nil at last check";floodImpact.rank=null;
    }else if(floodImpact.checkedAt&&!floodImpact.delayed&&!flood?.refreshFailed&&
      Object.keys(flood?.errors??{}).length===0&&flood.rows[name].length===0){
      floodImpact.summary="Nil reported";floodImpact.rank=0;
