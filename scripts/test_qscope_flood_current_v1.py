@@ -23,7 +23,14 @@ class CurrentTests(unittest.TestCase):
         self.assertTrue(second["rows"]["Western Downs"][0]["retained"])
         late=normalize(second,[],set(),{},NOW+dt.timedelta(days=4),[])
         self.assertEqual(late["coverage"],"partial")
-        self.assertEqual(late["rows"]["Western Downs"],[])
+        self.assertTrue(late["rows"]["Western Downs"][0]["retained"])
+        final=edition(phase="FIN",time="2026-12-08T00:00:00Z")
+        resolved=normalize(late,[final],{a["product"]},{},NOW+dt.timedelta(days=4),[])
+        self.assertEqual(resolved["rows"]["Western Downs"],[])
+        watch=edition();watch["kind"]="watch"
+        first_watch=normalize({},[watch],{watch["product"]},{},NOW,[])
+        expired_watch=normalize(first_watch,[],set(),{},NOW+dt.timedelta(days=4),[])
+        self.assertEqual(expired_watch["rows"]["Western Downs"],[])
     def test_index_mismatch_partial_and_roster(self):
         a=normalize({},[],set(),{},NOW,["Unmatched Flood Warning"])
         self.assertEqual(a["coverage"],"partial")
