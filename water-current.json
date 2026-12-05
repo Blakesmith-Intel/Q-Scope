@@ -1,13 +1,13 @@
 {
   "schema": "qscope-water-current-v1",
   "operational": true,
-  "checkedUtc": "2026-12-05T16:32:04.678636+00:00",
+  "checkedUtc": "2026-12-05T22:46:45.940846+00:00",
   "sources": {
     "tablelands": {
       "lga": "Tablelands",
       "scope": "quality",
-      "checkedUtc": "2026-12-04T17:15:36.765752+00:00",
-      "status": "retained",
+      "checkedUtc": "2026-12-05T22:46:41.962616+00:00",
+      "status": "ok",
       "events": [
         {
           "id": "tablelands-ravenshoe-bwn",
@@ -16,14 +16,12 @@
           "description": "Council reports ongoing property-specific boil-water notices; see official advice for applicability.",
           "url": "https://www.trc.qld.gov.au/services-and-facilities/water/bwn/"
         }
-      ],
-      "attemptedUtc": "2026-12-05T16:32:00.778914+00:00",
-      "reason": "Official source not reverified; last positive notice retained"
+      ]
     },
     "sunwater": {
       "lga": "Burdekin",
       "scope": "quality",
-      "checkedUtc": "2026-12-05T16:32:02.339623+00:00",
+      "checkedUtc": "2026-12-05T22:46:42.733393+00:00",
       "status": "ok",
       "events": [
         {
@@ -40,55 +38,55 @@
     "Tablelands:imsBulletin": {
       "lga": "Tablelands",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-05T16:32:03.530376+00:00",
+      "checkedUtc": "2026-12-05T22:46:43.643339+00:00",
       "candidateCount": 0
     },
     "Tablelands:dashOutages": {
       "lga": "Tablelands",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-05T16:32:03.612356+00:00",
+      "checkedUtc": "2026-12-05T22:46:43.659586+00:00",
       "candidateCount": 0
     },
     "Redland:dashOutages": {
       "lga": "Redland",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-05T16:32:03.075382+00:00",
+      "checkedUtc": "2026-12-05T22:46:43.645727+00:00",
       "candidateCount": 0
     },
     "Burdekin:imsBulletin": {
       "lga": "Burdekin",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-05T16:32:03.377569+00:00",
+      "checkedUtc": "2026-12-05T22:46:44.047467+00:00",
       "candidateCount": 0
     },
     "Burdekin:dashOutages": {
       "lga": "Burdekin",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-05T16:32:03.831958+00:00",
+      "checkedUtc": "2026-12-05T22:46:44.490081+00:00",
       "candidateCount": 0
     },
     "Richmond:imsBulletin": {
       "lga": "Richmond",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-05T16:32:04.251026+00:00",
+      "checkedUtc": "2026-12-05T22:46:44.546532+00:00",
       "candidateCount": 0
     },
     "Richmond:dashOutages": {
       "lga": "Richmond",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-05T16:32:04.315594+00:00",
+      "checkedUtc": "2026-12-05T22:46:44.553535+00:00",
       "candidateCount": 0
     },
     "Barcaldine:bulletin": {
       "lga": "Barcaldine",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-05T16:32:04.602046+00:00",
+      "checkedUtc": "2026-12-05T22:46:45.940341+00:00",
       "candidateCount": 0
     },
     "Barcaldine:outages": {
       "lga": "Barcaldine",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-05T16:32:04.678198+00:00",
+      "checkedUtc": "2026-12-05T22:46:45.834056+00:00",
       "candidateCount": 0
     }
   }
