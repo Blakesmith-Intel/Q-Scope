@@ -1,4 +1,4 @@
-import {floodImpactPresentation,sharedFloodStore} from "./qscope-flood-current-v1.js?v=20261205-flood-v2";
+import {floodImpactPresentation,sharedFloodStore} from "./qscope-flood-current-v1.js?v=20261205-flood-v3";
 // Read-only consolidation of road, power and water snapshots. No relay or map changes.
 import {waterImpactPresentation,sharedWaterStore} from "./qscope-water-current-v1.js?v=20261205-water-v3";
 import {publishedLgaKey,sharedPublishedProviderLga} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
@@ -143,7 +143,8 @@ export function buildImpactReport({road,ownership,power,powerMap,water,flood,now
    // council row means no warning reported in the available official data.
    if(floodImpact.events.length){
      floodImpact.summary=floodImpact.summary.replace(/ · partial$/,"");
-   }else if(floodImpact.checkedAt&&!flood?.refreshFailed&&
+     if(floodImpact.delayed||floodImpact.events.some(e=>e.retained||Date.parse(e.expiry)<=now))floodImpact.summary+=" · last reported";
+   }else if(floodImpact.checkedAt&&!floodImpact.delayed&&!flood?.refreshFailed&&
      Object.keys(flood?.errors??{}).length===0&&flood.rows[name].length===0){
      floodImpact.summary="Nil reported";floodImpact.rank=0;
    }
@@ -172,6 +173,7 @@ export function coverageNotice(report){
  if(report.unallocatedMapEvents&&report.fallbackProviders.length)issues.push("some outage customer counts cannot be assigned to one council");
  if(report.unknownPower.length)issues.push("some electricity outages could not be assigned to a council");
  if(report.rows.some(r=>r.waterImpact?.quality?.stale))issues.push("water advisories retained from last verified official notices; consult the issuing authority for current status");
+ if(report.rows.some(r=>r.floodImpact?.delayed))issues.push("flood warning refresh delayed; last reported warnings retained until official resolution");
  if(report.rows.some(r=>r.floodImpact?.partial))issues.push("flood warning coverage incomplete or unavailable; Nil reported means no warning in the available data, not an all-clear");
  return issues.length?"Data notice: "+issues.join("; ")+". Figures show confirmed information only.":"";
 }
@@ -257,7 +259,7 @@ export function mountCommunityImpactReport(){
    detail.append(sectionHeading("Flood warning","flood"));
    const floodLine=make("p",r.floodStatus+" · Issued catchment applicability, not inundation extent.");
    const floodLink=make("a"," Official BoM warnings ↗");floodLink.href="https://www.bom.gov.au/qld/warnings.shtml";floodLink.target="_blank";floodLink.rel="noopener noreferrer";floodLine.append(floodLink);detail.append(floodLine);
-   if(r.floodImpact.checkedAt)detail.append(make("p","Checked: "+stamp(r.floodImpact.checkedAt)));
+   if(r.floodImpact.checkedAt)detail.append(make("p","Snapshot checked: "+stamp(r.floodImpact.checkedAt)));
    for(const e of r.floodImpact.events){const line=make("p",e.severity+" · "+e.description+" · "+e.product+" · "+(e.scope==="forecast-site"?"Forecast site":"Warned catchment")+" · Issued: "+stamp(e.issued)+(e.retained?" · Retained / unverified refresh":""));const link=make("a"," Official BoM warnings ↗");link.href="https://www.bom.gov.au/qld/warnings.shtml";link.target="_blank";link.rel="noopener noreferrer";line.append(link);detail.append(line);}
  }
  function filtered(){
