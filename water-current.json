@@ -1,12 +1,12 @@
 {
   "schema": "qscope-water-current-v1",
   "operational": true,
-  "checkedUtc": "2026-12-07T02:07:47.737580+00:00",
+  "checkedUtc": "2026-12-07T11:42:41.806251+00:00",
   "sources": {
     "tablelands": {
       "lga": "Tablelands",
       "scope": "quality",
-      "checkedUtc": "2026-12-07T02:07:43.446962+00:00",
+      "checkedUtc": "2026-12-07T11:42:38.295350+00:00",
       "status": "ok",
       "events": [
         {
@@ -21,7 +21,7 @@
     "sunwater": {
       "lga": "Burdekin",
       "scope": "quality",
-      "checkedUtc": "2026-12-07T02:07:44.463733+00:00",
+      "checkedUtc": "2026-12-07T11:42:36.491148+00:00",
       "status": "ok",
       "events": [
         {
@@ -38,55 +38,55 @@
     "Tablelands:imsBulletin": {
       "lga": "Tablelands",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-07T02:07:45.556089+00:00",
+      "checkedUtc": "2026-12-07T11:42:39.502673+00:00",
       "candidateCount": 0
     },
     "Tablelands:dashOutages": {
       "lga": "Tablelands",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-07T02:07:45.633101+00:00",
+      "checkedUtc": "2026-12-07T11:42:39.459616+00:00",
       "candidateCount": 0
     },
     "Redland:dashOutages": {
       "lga": "Redland",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-07T02:07:45.420825+00:00",
+      "checkedUtc": "2026-12-07T11:42:39.282171+00:00",
       "candidateCount": 0
     },
     "Burdekin:imsBulletin": {
       "lga": "Burdekin",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-07T02:07:45.782909+00:00",
+      "checkedUtc": "2026-12-07T11:42:41.805805+00:00",
       "candidateCount": 0
     },
     "Burdekin:dashOutages": {
       "lga": "Burdekin",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-07T02:07:46.309066+00:00",
+      "checkedUtc": "2026-12-07T11:42:41.805913+00:00",
       "candidateCount": 0
     },
     "Richmond:imsBulletin": {
       "lga": "Richmond",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-07T02:07:47.654021+00:00",
+      "checkedUtc": "2026-12-07T11:42:40.382557+00:00",
       "candidateCount": 0
     },
     "Richmond:dashOutages": {
       "lga": "Richmond",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-07T02:07:47.737033+00:00",
+      "checkedUtc": "2026-12-07T11:42:40.475282+00:00",
       "candidateCount": 0
     },
     "Barcaldine:bulletin": {
       "lga": "Barcaldine",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-07T02:07:47.604152+00:00",
+      "checkedUtc": "2026-12-07T11:42:41.610190+00:00",
       "candidateCount": 0
     },
     "Barcaldine:outages": {
       "lga": "Barcaldine",
       "status": "supplementary_checked",
-      "checkedUtc": "2026-12-07T02:07:47.252767+00:00",
+      "checkedUtc": "2026-12-07T11:42:41.722337+00:00",
       "candidateCount": 0
     }
   }
