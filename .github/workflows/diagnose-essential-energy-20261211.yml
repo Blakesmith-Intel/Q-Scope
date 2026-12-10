@@ -60,3 +60,14 @@ jobs:
           const relevant=scripts.filter(s=>new URL(s).hostname.endsWith('essentialenergy.com.au')&& !/jquery|bootstrap|analytics|cookie|modernizr|polyfill/i.test(s)).slice(0,18);
           await Promise.all(relevant.map(async s=>{const t=await read(s);console.log('script candidates',s,JSON.stringify(refs(t)));}));
           JS
+      - name: Check documented public incident API and council source
+        run: |
+          node --input-type=module <<'JS'
+          const urls=['https://powercut.io/api/now.json','https://dashboard.grc.qld.gov.au/','https://goulburnmulwaree.disasterdashboards.com/dashboard/power-outages'];
+          await Promise.all(urls.map(async url=>{try{
+            const r=await fetch(url,{signal:AbortSignal.timeout(16000)});const t=await r.text();console.log(JSON.stringify({url,status:r.status,final:r.url,bytes:t.length,type:r.headers.get('content-type')}));
+            if(!r.ok)return;
+            if(url.includes('/api/')){const j=JSON.parse(t);console.log('api keys',Object.keys(j));const s=JSON.stringify(j.sources??{});console.log('essential source',s.match(/.{0,250}essential.{0,500}/gi)?.slice(0,12));console.log('top metadata',JSON.stringify(Object.fromEntries(Object.entries(j).filter(([k,v])=>!Array.isArray(v)&&typeof v!=='object'))));for(const [k,v] of Object.entries(j)){if(Array.isArray(v)){const matches=v.filter(x=>/essential/i.test(JSON.stringify(x)));console.log('array',k,'length',v.length,'essential',matches.length,JSON.stringify(matches.slice(0,5)).slice(0,9000));}}}
+            else{console.log('public page outage and iframe references',JSON.stringify([...t.matchAll(/.{0,70}(?:<iframe\b[^>]*|essential energy|power.outage|poweroutage).{0,130}/gi)].map(m=>m[0]).slice(0,25)));}
+          }catch(e){console.log(url,e.message)}}));
+          JS
