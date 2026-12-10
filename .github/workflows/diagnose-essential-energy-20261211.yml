@@ -1,0 +1,49 @@
+name: Essential Energy isolated source diagnostic
+on:
+  push:
+    branches: [diagnostic/essential-energy-20261211]
+    paths: [.github/workflows/diagnose-essential-energy-20261211.yml]
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Compare official and relayed KML against existing filters
+        run: |
+          node --input-type=module <<'JS'
+          import {parseEssentialEnergyKml} from './frontend/src/context-layers/essential-energy-kml-v1.js';
+          import {QUEENSLAND_MAINLAND_QUERY_URL,filterFeaturesToQueensland,representativePointForFeature} from './frontend/src/context-layers/queensland-mainland-filter-v1.js';
+          import {filterCurrentPowerOutages,DEFAULT_ESSENTIAL_ENERGY_RELAY_URL} from './frontend/src/context-layers/power-outages-v1.js';
+          import {createHash} from 'node:crypto';
+          async function read(label,url) {
+            try {
+              const r=await fetch(url,{signal:AbortSignal.timeout(18000),headers:{Accept:'*/*'}});
+              const body=await r.text();
+              console.log(JSON.stringify({label,status:r.status,url:r.url,type:r.headers.get('content-type'),date:r.headers.get('date'),age:r.headers.get('age'),bytes:body.length,sha256:createHash('sha256').update(body).digest('hex'),prefix:body.slice(0,200)}));
+              return r.ok?body:null;
+            } catch(e){console.log(label,e.message,e.cause?.message);return null}
+          }
+          const [official,relay,boundaryText]=await Promise.all([read('official','https://www.essentialenergy.com.au/Assets/kmz/current.kml'),read('relay',DEFAULT_ESSENTIAL_ENERGY_RELAY_URL),read('boundary',QUEENSLAND_MAINLAND_QUERY_URL)]);
+          let boundary;try{boundary=JSON.parse(boundaryText)}catch{}
+          for(const [label,body] of [['official',official],['relay',relay]]){
+            if(!body)continue;
+            const parsed=parseEssentialEnergyKml(body);
+            const styles=[...new Set([...body.matchAll(/<styleUrl\b[^>]*>([^<]*)<\/styleUrl>/gi)].map(x=>x[1]))];
+            console.log(JSON.stringify({label,placemarks:(body.match(/<Placemark\b/gi)||[]).length,styles,parsed:parsed.features.length}));
+            let qld=null;
+            try{qld=filterFeaturesToQueensland(parsed,boundary);console.log(JSON.stringify({label,qld:qld.features.length,current:filterCurrentPowerOutages(qld).features.length}));}catch(e){console.log(label,'boundary error',e.message)}
+            const qids=new Set(qld?.features.map(f=>f.id)||[]);
+            for(const f of parsed.features){
+              const p=representativePointForFeature(f);
+              if(qids.has(f.id)||(p&&p[1]>=-29.5&&p[1]<=-25)){
+                console.log(JSON.stringify({label,id:f.id,point:p,inQueensland:qids.has(f.id),current:filterCurrentPowerOutages({features:[f]}).features.length>0,properties:f.properties,geometry:f.geometry.type}));
+              }
+            }
+          }
+          JS
