@@ -160,7 +160,7 @@ export function buildImpactReport({road,ownership,power,powerMap,water,flood,now
 const fmt=n=>n==null?"—":n.toLocaleString("en-AU");
 export const metric=n=>n==null?"Unavailable":fmt(n);
 export function coverageNotice(report){
- const issues=["electricity figures cover Energex and Ergon only; Essential Energy is not monitored"];
+ const issues=["electricity figures cover Energex and Ergon only"];
  if(report.roadState!=="current")issues.push("road figures may be incomplete or out of date");
  if(report.unknownRoads)issues.push(report.unknownRoads+" road closure"+(report.unknownRoads===1?" is":"s are")+" not yet assigned to a council");
  if(report.rows.some(r=>r.powerStatus!=="current")){

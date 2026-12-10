@@ -830,7 +830,7 @@ export async function loadPowerOutages({
       failed.length > 0,
 
     transport:
-      "Unplanned Energex/Ergon ArcGIS GeoJSON only; Essential Energy not monitored"
+      "Unplanned Energex/Ergon ArcGIS GeoJSON"
   };
 }
 
@@ -1256,7 +1256,7 @@ export function createPowerOutageLayer({
               : "ok",
 
           message:
-            `${summaries.length} unplanned outage${summaries.length === 1 ? "" : "s"} | ${customers.toLocaleString("en-AU")} customers | ${providerText} (Essential Energy not monitored)${unlocatedCount ? " | "+unlocatedCount+" without a mapped position" : ""}${partialText} | checked ${checkedAtAest(lastLoadedAt)}`,
+            `${summaries.length} unplanned outage${summaries.length === 1 ? "" : "s"} | ${customers.toLocaleString("en-AU")} customers | ${providerText}${unlocatedCount ? " | "+unlocatedCount+" without a mapped position" : ""}${partialText} | checked ${checkedAtAest(lastLoadedAt)}`,
 
           count:
             summaries.length,

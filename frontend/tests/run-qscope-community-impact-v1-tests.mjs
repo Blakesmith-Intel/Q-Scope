@@ -88,7 +88,7 @@ assert.equal(get(screenshot,"Gold Coast").powerStatus,"retained");
 assert.equal(get(screenshot,"Goondiwindi").powerProviders.some(p=>p.name==="Essential Energy"),false);
 assert.equal(get(screenshot,"Goondiwindi").customers,0);
 assert.equal(metric(22,"retained"),"22");assert.equal(metric(0,"partial"),"0");assert.equal(metric(null),"Unavailable");
-assert.match(coverageNotice(screenshot),/Essential Energy is not monitored/);
+assert.match(coverageNotice(screenshot),/electricity figures cover Energex and Ergon only/);
 console.log("PASS LGA-specific provider coverage, McKinlay screenshot regression, split areas, clean metrics and truthful missing coverage");
 
 const item=(id,provider,count,geometry="Polygon")=>({id,summary:{provider,type:"UNPLANNED",customersAffected:count},feature:{geometry:{type:geometry},properties:{CUSTOMERS_AFFECTED:count}}});
@@ -99,7 +99,7 @@ const fallback=buildImpactReport({now,powerMap:layer});
 assert.equal(get(fallback,"McKinlay").customers,22);assert.equal(get(fallback,"McKinlay").events,1);
 assert.equal(get(fallback,"Gold Coast").customers,15);assert.equal(get(fallback,"Brisbane").customers,0);
 assert.equal(get(fallback,"South Burnett").customers,null);assert.equal(get(fallback,"North Burnett").customers,null);
-assert.equal(get(fallback,"South Burnett").events,1);assert.equal(get(fallback,"Goondiwindi").customers,null);
+assert.equal(get(fallback,"South Burnett").events,1);assert.equal(get(fallback,"Goondiwindi").customers,0);
 assert.equal(get(fallback,"Goondiwindi").powerProviders.some(p=>p.name==="Essential Energy"),false);
 assert.match(coverageNotice(fallback),/existing provider outage records/);
 const preferred=buildImpactReport({now,power:{snapshot,message:"Current"},powerMap:layer});

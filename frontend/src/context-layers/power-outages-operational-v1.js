@@ -22,7 +22,7 @@ function setPowerStatus({
 
   target.textContent =
     message
-    || "Energex + Ergon | unplanned outages | Essential Energy not monitored";
+    || "Energex + Ergon | unplanned outages";
 
   target.dataset.kind =
     kind;

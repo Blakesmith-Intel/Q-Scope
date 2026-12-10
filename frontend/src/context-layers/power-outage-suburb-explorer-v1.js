@@ -224,7 +224,7 @@ export function createPowerOutageSuburbExplorer({
       create("td","",report.partial?"Partial total":"Both monitored feeds"));
     tbody.append(footer);table.append(tbody);results.append(table);
     results.append(create("p","outage-suburb-note",
-      "Coverage: Energex and Ergon only; Essential Energy is not monitored. Counts are unique unplanned incidents per provider. Latest active outage record is the greatest source EXTRACTED timestamp among qualifying incidents, NOT an independently verified feed update time. Different Energex and Ergon record times do not imply a Q-Scope refresh delay. Checked time is when Q-Scope retrieved provider feeds. Shared councils are not double-counted."));
+      "Coverage: Energex and Ergon only. Counts are unique unplanned incidents per provider. Latest active outage record is the greatest source EXTRACTED timestamp among qualifying incidents, NOT an independently verified feed update time. Different Energex and Ergon record times do not imply a Q-Scope refresh delay. Checked time is when Q-Scope retrieved provider feeds. Shared councils are not double-counted."));
     if(report.total.withoutGeometry)results.append(create("p","outage-suburb-note",
       number(report.total.withoutGeometry)+" provider outage records have no source-mapped geometry; included in statewide counts but not plotted or assigned to a council."));
     if(report.partial)results.append(create("p","outage-suburb-note",
@@ -293,7 +293,7 @@ export function createPowerOutageSuburbExplorer({
           "independently verified and mirrored at gowlettluke.github.io/qldpoweroutages. "+
           ((published.verifiedProviders.size<2||[...published.verifiedProviders.values()].some(p=>p.partial))?
             "Provider coverage PARTIAL; the displayed count excludes unavailable provider data. ":"")+
-          "Essential Energy is not monitored."));
+          "Coverage: Energex and Ergon."));
       }else{
         parentInner.append(create("p","outage-suburb-note",
           "Exact customer total unavailable. Provider council data have not passed the current source validation. "+
