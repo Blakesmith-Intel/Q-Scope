@@ -80,9 +80,9 @@ function tick(){
 function clearPower(){set("powerTotal","—");set("powerEvents","");bars("powerRows",[]);}
 task("power",DEFAULT_POWER_OUTAGE_REFRESH_MS,["powerStatus"],async()=>{
  const report=summarisePower(await loadPowerOutages());
- set("powerTotal",fmt(report.total.customers));set("powerEvents",fmt(report.total.outages)+" distinct unplanned incidents"+(report.partial?" · partial coverage":""));
+ set("powerTotal",fmt(report.total.customers));set("powerEvents",fmt(report.total.outages)+" distinct unplanned incidents · Energex / Ergon only"+(report.partial?" · partial coverage":""));
  bars("powerRows",report.rows.map(r=>({name:r.provider+(r.state==="ok"?"":" · "+r.state),count:r.state==="unavailable"?null:r.customers})));
- health("powerStatus",report.partial?"warning":"ok",report.partial?"Partial provider coverage · verified subtotal only":"Provider-published incidents",now());
+ health("powerStatus",report.partial?"warning":"ok",report.partial?"Partial provider coverage · verified subtotal only":"Energex / Ergon only · Essential Energy not monitored",now());
 },()=>unavailable(["powerStatus"],clearPower,"Provider data unavailable"));
 
 let roadOwnership=null,ownershipAt=0;

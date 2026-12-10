@@ -37,7 +37,7 @@ Select **Dashboard** in the map toolbar, or open [the direct wallboard URL](http
 
 | Panel | Meaning | Normal wallboard refresh |
 |---|---|---|
-| Power outages | Unique unplanned incidents and customers affected; provider breakdown (Energex, Ergon, Queensland part of Essential Energy). Partial coverage is a subtotal, not zero. | 15 min |
+| Power outages | Unique unplanned incidents and customers affected; provider breakdown (Energex and Ergon only; Essential Energy is not monitored). Partial coverage is a subtotal, not zero. | 15 min |
 | Severe weather and thunderstorms | Active counts of the four official bulletin products, not storm/polygon counts; original headlines and verified polygon status. | 60 s edition check; full check 15 min clear / 5 min active / bounded 2 min recovery |
 | Cyclone summary | Current Queensland warning listing; **No current warnings** only on a verified clear listing. Optional original track details only when active and available. | Shared 60 s warning check; optional active track check 5 min |
 | Wind summary | Highest published gust today since midnight AEST, station and time of that peak (AEST, when published), qualifying current stations and destructive/damaging/gale categories. | 10 min |
@@ -301,3 +301,6 @@ Pending production validation: Dashboard becomes a prominent top-of-sidebar shor
 
 
 **5 December — issued flood warning persistence (candidate):** Last reported flood warnings and their selectable polygons remain displayed until official final/cancellation or resolution. A delayed refresh is informational, not warning expiry; old nil rows say Nil at last check and are not an all-clear. Official bulletin expiry is shown as metadata, with retained status when passed. Time-limited Flood Watches retain official expiry. Existing 15-minute check cadence, all other layers and reports unchanged. Production verification pending.
+
+
+**11 December 2026 — Electricity coverage:** Essential Energy has been retired from operational power outage polling, totals, map, reports and wallboard. Energex and Ergon coverage only; a zero is not an all-distributor all-clear.

@@ -17,13 +17,12 @@ export function impactKey(name){
 // Never discard a reconciled provider allocation if coverage changes.
 const energexAreas=new Set(["Brisbane","Gold Coast","Gympie","Ipswich","Lockyer Valley","Logan","Moreton Bay","Noosa","Redland","Scenic Rim","Somerset","Sunshine Coast","Fraser Coast"].map(impactKey));
 const sharedAreas=new Set(["Gympie","Fraser Coast"].map(impactKey));
-const providerLinks={Energex:"https://www.energex.com.au/outages/outage-finder",Ergon:"https://www.ergon.com.au/network/outages/outage-finder","Essential Energy":"https://www.essentialenergy.com.au/outages"};
+const providerLinks={Energex:"https://www.energex.com.au/outages/outage-finder",Ergon:"https://www.ergon.com.au/network/outages/outage-finder"};
 export function applicablePowerProviders(name,allocated=[]){
  const key=impactKey(name),result=new Set();
  if(energexAreas.has(key))result.add("Energex");
  if(key!=="WEIPA"&&(!energexAreas.has(key)||sharedAreas.has(key)))result.add("Ergon");
- if(key==="GOONDIWINDI")result.add("Essential Energy");
- for(const provider of allocated)result.add(provider);
+ for(const provider of allocated)if(Object.hasOwn(providerLinks,provider))result.add(provider);
  return [...result];
 }
 const getRoadAge=30*60000;
@@ -92,7 +91,7 @@ export function buildImpactReport({road,ownership,power,powerMap,water,flood,now
  const p=power?.snapshot;
  const pFresh=(stamp,max)=>Number.isFinite(Date.parse(stamp))&&Date.parse(stamp)<=now+5*60000&&now-Date.parse(stamp)<=max;
  const pValid=!!p&&pFresh(p.snapshotUtc,35*60000)&&p.verifiedProviders?.size>0&&[...p.verifiedProviders.values()].every(v=>pFresh(v.sourceUpdatedUtc,45*60000));
- const providers=pValid?[...p.verifiedProviders.values()]:[];
+ const providers=pValid?[...p.verifiedProviders.values()].filter(v=>Object.hasOwn(providerLinks,v.name)):[];
  const pState=!pValid?"unavailable":providers.length!==2?"partial":/unavailable|checking/i.test(power?.message??"")||providers.some(v=>v.retained)?"retained":"current";
  const pBy=new Map(),powerUnknown=[];
  if(pValid)for(const [raw,group] of p.byLga){
@@ -161,7 +160,7 @@ export function buildImpactReport({road,ownership,power,powerMap,water,flood,now
 const fmt=n=>n==null?"—":n.toLocaleString("en-AU");
 export const metric=n=>n==null?"Unavailable":fmt(n);
 export function coverageNotice(report){
- const issues=[];
+ const issues=["electricity figures cover Energex and Ergon only; Essential Energy is not monitored"];
  if(report.roadState!=="current")issues.push("road figures may be incomplete or out of date");
  if(report.unknownRoads)issues.push(report.unknownRoads+" road closure"+(report.unknownRoads===1?" is":"s are")+" not yet assigned to a council");
  if(report.rows.some(r=>r.powerStatus!=="current")){
