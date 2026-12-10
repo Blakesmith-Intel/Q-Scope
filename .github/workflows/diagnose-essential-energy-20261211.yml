@@ -47,3 +47,16 @@ jobs:
             }
           }
           JS
+      - name: Discover provider-published outage data references
+        run: |
+          node --input-type=module <<'JS'
+          const url='https://www.essentialenergy.com.au/outages-and-faults/power-outages';
+          const read=async url=>{try{const r=await fetch(url,{signal:AbortSignal.timeout(15000)});const t=await r.text();console.log('response',r.status,r.url,t.length);return r.ok?t:''}catch(e){console.log('failed',url,e.message);return ''}};
+          const html=await read(url);
+          const scripts=[...new Set([...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)/gi)].map(m=>new URL(m[1],url).href))];
+          console.log('script references',JSON.stringify(scripts));
+          const refs=(s)=>[...new Set([...s.matchAll(/.{0,100}(?:current\.kml|\.kmz|outage(?:s|tracker)?(?:api|service|data|map)|(?:api|services)\/[^"'\s<>]{0,100}|(?:url|endpoint|feed)[^;\n]{0,70}outage|outage[^;\n]{0,70}(?:url|endpoint|feed)).{0,100}/gi)].map(m=>m[0]))].slice(0,40);
+          console.log('page references',JSON.stringify(refs(html)));
+          const relevant=scripts.filter(s=>new URL(s).hostname.endsWith('essentialenergy.com.au')&& !/jquery|bootstrap|analytics|cookie|modernizr|polyfill/i.test(s)).slice(0,18);
+          await Promise.all(relevant.map(async s=>{const t=await read(s);console.log('script candidates',s,JSON.stringify(refs(t)));}));
+          JS
