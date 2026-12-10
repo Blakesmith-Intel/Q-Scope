@@ -1,0 +1,29 @@
+name: Essential Energy headless collector validation
+on:
+  push:
+    branches: [fix/essential-energy-browser-collector-20261211]
+    paths:
+      - 'scripts/collect-essential-energy-browser.py'
+      - '.github/workflows/validate-essential-energy-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.56.0
+      - run: python scripts/collect-essential-energy-browser.py --self-test
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/collect-essential-energy-browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essential-energy-browser-snapshot
+          path: essential-energy-browser-snapshot.json
+          if-no-files-found: warn
