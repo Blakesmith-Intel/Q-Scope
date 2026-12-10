@@ -719,14 +719,6 @@ export async function loadPowerOutages({
           ergonPointUrl,
         kind:
           "geojson"
-      },
-      {
-        provider:
-          "Essential Energy",
-        url:
-          essentialUrl,
-        kind:
-          "kml"
       }
     ];
 
@@ -838,13 +830,13 @@ export async function loadPowerOutages({
       failed.length > 0,
 
     transport:
-      "Queensland-only unplanned Energex/Ergon ArcGIS GeoJSON + Essential Energy KML clipped by Queensland Government mainland boundary"
+      "Unplanned Energex/Ergon ArcGIS GeoJSON"
   };
 }
 
 
 export const QUEENSLAND_POWER_PROVIDERS = Object.freeze([
-  "Energex", "Ergon", "Essential Energy"
+  "Energex", "Ergon"
 ]);
 
 // The statewide figure is the sum of distinct SOURCE INCIDENT IDs, never

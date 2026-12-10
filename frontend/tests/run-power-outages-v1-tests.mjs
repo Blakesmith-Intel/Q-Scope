@@ -655,8 +655,7 @@ assert.deepEqual(
   merged.providers,
   [
     "Energex",
-    "Ergon",
-    "Essential Energy"
+    "Ergon"
   ]
 );
 
@@ -669,7 +668,7 @@ assert.equal(
   merged.payload
     .features
     .length,
-  3
+  2
 );
 
 assert.deepEqual(
@@ -682,8 +681,7 @@ assert.deepEqual(
     .sort(),
   [
     "energex:SAME-ID",
-    "ergon:SAME-ID",
-    "essential:INCD-ESS-QLD"
+    "ergon:SAME-ID"
   ]
 );
 
@@ -700,26 +698,8 @@ assert.deepEqual(
     .sort(),
   [
     "Energex",
-    "Ergon",
-    "Essential Energy"
+    "Ergon"
   ]
-);
-
-const essentialFeature =
-  merged.payload
-    .features
-    .find(
-      feature =>
-        feature.id
-        === "essential:INCD-ESS-QLD"
-    );
-
-assert.equal(
-  essentialFeature
-    ?.properties
-    ?.START,
-  "2026-10-08T04:30:00+11:00",
-  "Essential Energy source timestamps retain the provider clock before display conversion to Queensland time."
 );
 
 const partial =
@@ -774,8 +754,7 @@ const partial =
 assert.deepEqual(
   partial.providers,
   [
-    "Energex",
-    "Essential Energy"
+    "Energex"
   ]
 );
 
@@ -800,103 +779,21 @@ assert.equal(
   partial.payload
     .features
     .length,
-  2
-);
-
-const boundaryFailure =
-  await loadPowerOutages({
-    nowMs:
-      now,
-
-    fetchImpl:
-      async url => {
-        const target =
-          String(url);
-
-        if (
-          target.includes(
-            "VwErgonOutages"
-          )
-        ) {
-          return okResponse(
-            ergonPayload
-          );
-        }
-
-        if (
-          target.includes(
-            "essential-energy-outages"
-          )
-        ) {
-          return textResponse(
-            essentialKml
-          );
-        }
-
-        if (
-          target.includes(
-            "Locality/FeatureServer/5/query"
-          )
-        ) {
-          return {
-            ok:
-              false,
-            status:
-              503
-          };
-        }
-
-        return okResponse(
-          energexPayload
-        );
-      }
-  });
-
-assert.deepEqual(
-  boundaryFailure.providers,
-  [
-    "Energex",
-    "Ergon"
-  ],
-  "Boundary failure must fail Essential Energy closed without affecting Queensland distributors."
-);
-
-assert.equal(
-  boundaryFailure.partial,
-  true
-);
-
-assert.equal(
-  boundaryFailure.failedProviders
-    .length,
   1
 );
 
-assert.equal(
-  boundaryFailure.failedProviders[0]
-    .provider,
-  "Essential Energy"
-);
-
-assert.match(
-  boundaryFailure.failedProviders[0]
-    .message,
-  /Queensland boundary HTTP 503/
-);
-
-assert.equal(
-  boundaryFailure.payload
-    .features
-    .some(
-      feature =>
-        String(
-          feature.id
-        ).startsWith(
-          "essential:"
-        )
-    ),
-  false
-);
+// Retired feed and its boundary dependency must never be requested.
+const excludedRequests=[];
+const excluded=await loadPowerOutages({nowMs:now,fetchImpl:async url=>{
+ const target=String(url);excludedRequests.push(target);
+ if(target.includes("VwErgonOutages"))return okResponse(ergonPayload);
+ if(target.includes("VwEnergexOutages"))return okResponse(energexPayload);
+ throw Error("Unexpected retired source request");
+}});
+assert.deepEqual(excluded.providers,["Energex","Ergon"]);
+assert.equal(excluded.partial,false);
+assert.ok(excludedRequests.every(url=>/Vw(?:Energex|Ergon)Outages/.test(url)));
+assert.equal(excluded.reportFeatures.some(f=>String(f.id).startsWith("essential:")),false);
 
 await assert.rejects(
   () =>
@@ -912,7 +809,7 @@ await assert.rejects(
             503
         })
     }),
-  /Energex.*outage feed HTTP 503.*Ergon.*outage feed HTTP 503.*Essential Energy outage feed HTTP 503/
+  /Energex.*outage feed HTTP 503.*Ergon.*outage feed HTTP 503/
 );
 
 // Reconciliation: count distinct emergency INCIDENTS, not polygon parts,
@@ -925,10 +822,10 @@ for(const finishedStatus of ["RESTORED","Resolved","Closed","Inactive","Withdraw
 const summaryByProvider=powerOutageProviderCounts(merged.reportFeatures,{
   availableProviders:merged.providers,failedProviders:merged.failedProviders
 });
-assert.equal(summaryByProvider.total.outages,3);
-assert.equal(summaryByProvider.total.customers,60);
-assert.deepEqual(summaryByProvider.rows.map(row=>row.outages),[1,1,1]);
-assert.deepEqual(summaryByProvider.rows.map(row=>row.customers),[10,20,30]);
+assert.equal(summaryByProvider.total.outages,2);
+assert.equal(summaryByProvider.total.customers,30);
+assert.deepEqual(summaryByProvider.rows.map(row=>row.outages),[1,1]);
+assert.deepEqual(summaryByProvider.rows.map(row=>row.customers),[10,20]);
 assert.ok(summaryByProvider.rows.every(row=>row.sourceNewestAtMs!==null),
   "Each source-reported customer count must retain the official EXTRACTED time");
 assert.ok(summaryByProvider.rows.every(row=>row.sourceOldestAtMs<=row.sourceNewestAtMs),
@@ -936,7 +833,7 @@ assert.ok(summaryByProvider.rows.every(row=>row.sourceOldestAtMs<=row.sourceNewe
 assert.equal(powerOutageProviderCounts([
   ...merged.reportFeatures,...merged.reportFeatures,
   {...merged.reportFeatures[0],id:"energex:SAME-ID",geometry:null}
-]).total.outages,3,"Source area, point and shared council must not inflate totals");
+]).total.outages,2,"Source area, point and shared council must not inflate totals");
 
 // Geometry is required for the MAP, but NOT to count a genuine provider
 // incident in the statewide report, provider report or pending-location list.
@@ -956,28 +853,28 @@ const unlocatedSource=await loadPowerOutages({
       features:[...energexPayload.features,unmapped]});
   }
 });
-assert.equal(unlocatedSource.payload.features.length,3,
+assert.equal(unlocatedSource.payload.features.length,2,
   "No synthetic map geometry for a source outage without coordinates");
-assert.equal(unlocatedSource.reportFeatures.length,4,
+assert.equal(unlocatedSource.reportFeatures.length,3,
   "Statewide records include source-confirmed but unplottable QLD outages");
 const unlocatedReport=powerOutageProviderCounts(unlocatedSource.reportFeatures,{
   availableProviders:unlocatedSource.providers,
   failedProviders:unlocatedSource.failedProviders
 });
-assert.equal(unlocatedReport.total.outages,4);
-assert.equal(unlocatedReport.total.customers,97);
+assert.equal(unlocatedReport.total.outages,3);
+assert.equal(unlocatedReport.total.customers,67);
 assert.equal(unlocatedReport.total.withoutGeometry,1);
-assert.deepEqual(unlocatedReport.rows.map(r=>r.outages),[2,1,1]);
+assert.deepEqual(unlocatedReport.rows.map(r=>r.outages),[2,1]);
 
 const partialReport=powerOutageProviderCounts(partial.reportFeatures,{
   availableProviders:partial.providers,failedProviders:partial.failedProviders
 });
 assert.deepEqual(partialReport.rows.map(row=>row.state),
-  ["ok","unavailable","ok"]);
-assert.equal(partialReport.total.outages,2);
+  ["ok","unavailable"]);
+assert.equal(partialReport.total.outages,1);
 assert.equal(partialReport.partial,true,
   "An unavailable provider makes the statewide figure a PARTIAL subtotal");
 
 console.log(
-  "Power outage checks passed: no planned/unknown events from Energex, Ergon or Essential Energy, Queensland-only Essential Energy keeps Goondiwindi, provider-qualified IDs, partial feeds and 15-minute refresh."
+  "Power outage checks passed: Energex and Ergon only, Essential Energy excluded, provider-qualified IDs, partial feeds and 15-minute refresh."
 );

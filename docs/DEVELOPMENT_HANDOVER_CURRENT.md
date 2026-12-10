@@ -587,3 +587,6 @@ All three b967c1c verification workflows passed, 23 Python tests plus JS report 
 
 
 **5 December — issued flood warning persistence (candidate):** Remove snapshot-age rejection in the browser and positive warning expiry in collector, map, polygon selection and community impact report. Existing 15-minute publication/refresh remains; delayed checks label last reported warnings and never imply all-clear. Explicit matching official final/cancellation or updated area severity resolves warnings; older editions cannot resurrect them. CAP expiry metadata retained, passed timestamp flagged as awaiting official resolution; time-limited Flood Watches still expire. No Worker or gauge changes. Regression and production verification pending.
+
+
+**11 December 2026 — Essential Energy retired:** Operator-directed removal following failed independent retrieval. PR #367 closed unmerged; no browser service or recurring collection enabled. Active loader and monitored provider list are Energex/Ergon only; community impact filters retired allocations; coverage explicitly disclosed. Existing KML parser retained for historical fixtures, not polled. No refresh interval or other hazard sources changed.

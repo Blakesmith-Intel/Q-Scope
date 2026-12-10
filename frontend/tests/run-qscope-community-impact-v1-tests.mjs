@@ -75,7 +75,7 @@ console.log("PASS: 78 LGA areas, duplicate closure handling, stale/partial/unava
 assert.deepEqual(applicablePowerProviders("McKinlay"),["Ergon"]);
 assert.deepEqual(applicablePowerProviders("Gold Coast"),["Energex"]);
 assert.deepEqual(applicablePowerProviders("Gympie"),["Energex","Ergon"]);
-assert.deepEqual(applicablePowerProviders("Goondiwindi"),["Ergon","Essential Energy"]);
+assert.deepEqual(applicablePowerProviders("Goondiwindi"),["Ergon"]);
 assert.deepEqual(applicablePowerProviders("Weipa"),[]);
 assert.deepEqual(applicablePowerProviders("McKinlay",["Energex"]),["Ergon","Energex"],"Never hide a verified allocation");
 const mixed={...snapshot,verifiedProviders:new Map([["Energex",{...v("Energex"),retained:true}],["Ergon",v("Ergon")]]),
@@ -85,10 +85,10 @@ const m=get(screenshot,"McKinlay");
 assert.equal(m.customers,22);assert.equal(m.events,1);assert.equal(m.powerStatus,"current");
 assert.deepEqual(m.powerProviders.map(p=>p.name),["Ergon"]);
 assert.equal(get(screenshot,"Gold Coast").powerStatus,"retained");
-assert.equal(get(screenshot,"Goondiwindi").powerProviders.find(p=>p.name==="Essential Energy").count,null);
-assert.equal(get(screenshot,"Goondiwindi").customers,null);
+assert.equal(get(screenshot,"Goondiwindi").powerProviders.some(p=>p.name==="Essential Energy"),false);
+assert.equal(get(screenshot,"Goondiwindi").customers,0);
 assert.equal(metric(22,"retained"),"22");assert.equal(metric(0,"partial"),"0");assert.equal(metric(null),"Unavailable");
-assert.match(coverageNotice(screenshot),/Data notice:/);
+assert.match(coverageNotice(screenshot),/electricity figures cover Energex and Ergon only/);
 console.log("PASS LGA-specific provider coverage, McKinlay screenshot regression, split areas, clean metrics and truthful missing coverage");
 
 const item=(id,provider,count,geometry="Polygon")=>({id,summary:{provider,type:"UNPLANNED",customersAffected:count},feature:{geometry:{type:geometry},properties:{CUSTOMERS_AFFECTED:count}}});
@@ -99,13 +99,13 @@ const fallback=buildImpactReport({now,powerMap:layer});
 assert.equal(get(fallback,"McKinlay").customers,22);assert.equal(get(fallback,"McKinlay").events,1);
 assert.equal(get(fallback,"Gold Coast").customers,15);assert.equal(get(fallback,"Brisbane").customers,0);
 assert.equal(get(fallback,"South Burnett").customers,null);assert.equal(get(fallback,"North Burnett").customers,null);
-assert.equal(get(fallback,"South Burnett").events,1);assert.equal(get(fallback,"Goondiwindi").customers,7);
-assert.equal(get(fallback,"Goondiwindi").powerProviders.find(p=>p.name==="Essential Energy").basis,"mapped");
+assert.equal(get(fallback,"South Burnett").events,1);assert.equal(get(fallback,"Goondiwindi").customers,0);
+assert.equal(get(fallback,"Goondiwindi").powerProviders.some(p=>p.name==="Essential Energy"),false);
 assert.match(coverageNotice(fallback),/existing provider outage records/);
 const preferred=buildImpactReport({now,power:{snapshot,message:"Current"},powerMap:layer});
 assert.equal(get(preferred,"Gold Coast").customers,120,"Published provider total overrides mapped event, never added");
 assert.equal(get(preferred,"McKinlay").customers,0,"Published provider's complete council snapshot takes priority");
-assert.equal(get(preferred,"Goondiwindi").customers,7,"Essential Energy still uses mapped source");
+assert.equal(get(preferred,"Goondiwindi").customers,0,"Retired provider is not counted");
 const partial=buildImpactReport({now,powerMap:{...layer,status:{...layer.status,failedProviders:[{provider:"Energex point"}]}}});
 assert.equal(get(partial,"Gold Coast").customers,15);
 assert.equal(get(partial,"Brisbane").customers,null,"Failed layer cannot establish a zero");
@@ -116,7 +116,7 @@ assert.equal(get(point,"Gold Coast").customers,null);assert.equal(get(point,"Gol
 const missingCount=buildImpactReport({now,powerMap:{...layer,groups:[{name:"Gold Coast",items:[item("energex:x","Energex",null)]}]}});
 assert.equal(get(missingCount,"Gold Coast").customers,null);
 assert.equal(get(buildImpactReport({now,powerMap:{...layer,status:{...layer.status,loadedAt:now-61*60000}}}),"McKinlay").customers,null);
-console.log("PASS map-only fallback, exact-source precedence, no double allocation, Essential Energy, incomplete feed, point-only and expired records");
+console.log("PASS map-only fallback, exact-source precedence, no double allocation, retired provider excluded, incomplete feed, point-only and expired records");
 
 const partialPublished={...snapshot,verifiedProviders:new Map([["Ergon",{...v("Ergon"),partial:true,unmatchedEventIds:["NEW65"],unallocatedCustomers:65}]]),byLga:new Map([
  ["CARPENTARIA",{name:"Carpentaria",customers:11,events:new Set(["Ergon:OLD"]),providers:new Map([["Ergon",11]])}],

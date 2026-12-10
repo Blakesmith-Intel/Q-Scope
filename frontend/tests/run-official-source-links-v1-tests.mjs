@@ -21,10 +21,10 @@ for(const bad of [
 ])assert.equal(officialUrl(bad),"","Only explicitly trusted HTTPS official domains");
 for(const [provider,uri] of [
  ["Energex","https://www.energex.com.au/outages/outage-finder/outage-finder-map"],
- ["Ergon","https://www.ergon.com.au/network/outages/outage-finder/outage-finder-map"],
- ["Essential Energy","https://www.essentialenergy.com.au/outages-and-faults/power-outages"]
+ ["Ergon","https://www.ergon.com.au/network/outages/outage-finder/outage-finder-map"]
 ])assert.equal(powerOfficialUrl(provider),uri);
 assert.equal(powerOfficialUrl("Unknown provider"),"");
+assert.equal(powerOfficialUrl("Essential Energy"),"");
 assert.equal(roadOfficialUrl("https://evil.example"),OFFICIAL_SOURCE_LINKS.road);
 assert.equal(roadOfficialUrl("https://qldtraffic.qld.gov.au/?id=123"),
  "https://qldtraffic.qld.gov.au/?id=123");
@@ -49,4 +49,4 @@ try {
  assert.equal(container.children.length,2);
  assert.equal(addOfficialSourceRow(container,"Source","",OFFICIAL_SOURCE_LINKS.bom),false);
 }finally{globalThis.document=saved;}
-console.log("Official source link checks passed: BoM direct station plots, official road and three outage suppliers, strict HTTPS allowlist and safe new-tab DOM rendering.");
+console.log("Official source link checks passed: BoM direct station plots, official road and two outage suppliers, strict HTTPS allowlist and safe new-tab DOM rendering.");

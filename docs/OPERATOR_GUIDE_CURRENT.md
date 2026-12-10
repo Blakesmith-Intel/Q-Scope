@@ -37,7 +37,7 @@ Select **Dashboard** in the map toolbar, or open [the direct wallboard URL](http
 
 | Panel | Meaning | Normal wallboard refresh |
 |---|---|---|
-| Power outages | Unique unplanned incidents and customers affected; provider breakdown (Energex, Ergon, Queensland part of Essential Energy). Partial coverage is a subtotal, not zero. | 15 min |
+| Power outages | Unique unplanned incidents and customers affected; provider breakdown (Energex and Ergon only). Partial coverage is a subtotal, not zero. | 15 min |
 | Severe weather and thunderstorms | Active counts of the four official bulletin products, not storm/polygon counts; original headlines and verified polygon status. | 60 s edition check; full check 15 min clear / 5 min active / bounded 2 min recovery |
 | Cyclone summary | Current Queensland warning listing; **No current warnings** only on a verified clear listing. Optional original track details only when active and available. | Shared 60 s warning check; optional active track check 5 min |
 | Wind summary | Highest published gust today since midnight AEST, station and time of that peak (AEST, when published), qualifying current stations and destructive/damaging/gale categories. | 10 min |
@@ -250,7 +250,7 @@ The **Cyclones** controls within **Severe Weather** do **not** independently gua
 
 ## Understanding status and missing data
 
-- **Times:** Radar, Doppler and other hazard feeds update independently. Information panels follow the **source agency's published time style**: BoM gauges use 24-hour AEST station-table times, Energex/Ergon follow their am/pm outage-finder times, Essential Energy retains applicable NSW AEST/AEDT, and QLDTraffic uses its road-report convention. Stale readings show their **actual observation timestamp**; a successful page refresh does not imply the observations are current.
+- **Times:** Radar, Doppler and other hazard feeds update independently. Information panels follow the **source agency's published time style**: BoM gauges use 24-hour AEST station-table times, Energex/Ergon follow their am/pm outage-finder times, and QLDTraffic uses its road-report convention. Stale readings show their **actual observation timestamp**; a successful page refresh does not imply the observations are current.
 - **Stale / unavailable / Unrated:** These describe a **data-quality or reference-coverage limit**. They are not declarations that there is no weather or hazard.
 - **Map markers:** Tap/click once to open information. On mobile, avoid dragging while trying to select a gauge. If multiple layers overlap, temporarily turn another layer off.
 - **Browser history:** Longer radar loops depend on actual frames retained in that browser; a fresh visit need not have a complete extended loop immediately.
@@ -301,3 +301,6 @@ Pending production validation: Dashboard becomes a prominent top-of-sidebar shor
 
 
 **5 December — issued flood warning persistence (candidate):** Last reported flood warnings and their selectable polygons remain displayed until official final/cancellation or resolution. A delayed refresh is informational, not warning expiry; old nil rows say Nil at last check and are not an all-clear. Official bulletin expiry is shown as metadata, with retained status when passed. Time-limited Flood Watches retain official expiry. Existing 15-minute check cadence, all other layers and reports unchanged. Production verification pending.
+
+
+**11 December 2026 — Electricity coverage:** Reporting covers Energex and Ergon; a zero means no current reported outages within the monitored providers.

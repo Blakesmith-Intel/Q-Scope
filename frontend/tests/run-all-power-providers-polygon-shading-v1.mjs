@@ -70,20 +70,19 @@ const viewer={dataSources:{add(){}},scene:{requestRender(){}}};
 const layer=createPowerOutageLayer({viewer,CesiumRef,fetchImpl,visible:true,
  onStatus:()=>{},onUpdate:()=>{}});
 const features=await layer.refresh();
-assert.equal(features.length,3,
- "Energex, Ergon and Essential Energy must all retain polygon geometry");
+assert.equal(features.length,2,
+ "Both monitored providers must retain polygon geometry");
 const fills=layer.dataSource.entities.values.filter(e=>e.id?.startsWith("stormtracker-outage-fill-"));
-assert.equal(fills.length,3,"Every provider's polygon needs an actual filled entity");
+assert.equal(fills.length,2,"Every provider's polygon needs an actual filled entity");
 const prov=new Set(fills.map(e=>e.stormTrackerPowerOutageProvider));
-assert.deepEqual([...prov].sort(),["Energex","Ergon","Essential Energy"]);
+assert.deepEqual([...prov].sort(),["Energex","Ergon"]);
 for(const f of fills){
  assert.equal(f.polygon.show,true);
  assert.equal(f.polygon.fill,true);
  assert.equal(f.polygon.material.alpha,0.38);
  assert(f.polygon.hierarchy.positions.length>=8);
 }
-const essential=fills.find(x=>x.stormTrackerPowerOutageProvider==="Essential Energy");
-assert(essential.polygon.hierarchy.positions[0]===150.3);
+assert(!fills.some(x=>x.stormTrackerPowerOutageProvider==="Essential Energy"));
 const legacy=layer.dataSource.entities.values.filter(e=>e.id?.startsWith("cesium-internal-"));
 assert(legacy.every(x=>x.polygon.show===false),
  "Incorrectly matched Cesium polygons must never obscure the source-authentic fills");
@@ -91,5 +90,5 @@ layer.setVisible(false);
 assert.equal(layer.dataSource.show,false);
 layer.setVisible(true);
 assert.equal(layer.dataSource.show,true);
-console.log("ALL_THREE_POWER_PROVIDERS_SHADED_POLYGONS_PASS",
+console.log("BOTH_MONITORED_POWER_PROVIDERS_SHADED_POLYGONS_PASS",
  {fills:fills.length,providers:[...prov].sort(),holesSupported:true});
