@@ -20,7 +20,7 @@ jobs:
           fetch-depth: 0
       - name: Verify accepted deployment, review evidence and docs-only closure
         env:
-          GH_TOKEN: ${{ secrets.STORMTRACKER_RELEASE_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -28,6 +28,7 @@ jobs:
           tag=qscope-2026-12-13
           branch=restore/qscope-2026-12-13
           for id in 49011345703 49011127456 49011127375 49011127407 49011127478; do
+            echo "Checking workflow run $id"
             run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")"
             test "$(jq -r .conclusion <<< "$run")" = success
             if [ "$id" = 49011345703 ]; then expected="$sha"; else expected=f9b01709153c4b5ae7d2afa9a7fa93d2fd745c6a; fi
@@ -41,7 +42,9 @@ jobs:
             test -s "docs/$doc"
           done
           test "$(head -c 5 docs/STORMTRACKER_LAYERS_INFORMATION.pdf)" = '%PDF-'
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq '.object.sha')" = "$sha"
+          echo "Checking exact restore branch"
+          test "$(git rev-parse "refs/remotes/origin/$branch")" = "$sha"
+          echo "Creating annotated tag if absent"
           existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha' 2>/dev/null || true)"
           if [ -z "$existing" ]; then
             object="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$tag" -f object="$sha" -f type=commit -f message="Q-SCOPE 13 December 2026 operator-approved exact production restore source; Pages 49011345703; PR 379 review 49011127456; operator accepted automatic lightning refresh." --jq '.sha')"
@@ -49,5 +52,5 @@ jobs:
           fi
           tag_object="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object" --jq '.object.sha')" = "$sha"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq '.object.sha')" = "$sha"
+          test "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$sha"
           echo "SEALED $tag and $branch => $sha"
