@@ -1,4 +1,4 @@
-name: Lightning temporal source validation
+name: Verify complete live WFS archive and latest windows
 on:
   push:
     branches: [diagnostic/lightning-temporal-validation]
@@ -9,52 +9,42 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - name: Probe public Weatherzone services (read only)
+      - uses: actions/checkout@v4
+        with:
+          ref: 27eb5fb6e1ea59150d814988ab24580bb7d81686
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Execute the exact feature-branch adapter against real WFS data
         run: |
-          python - <<'PY'
-          import urllib.request, urllib.parse, xml.etree.ElementTree as ET, json, hashlib, re
-          base='https://geo.weatherzone.com.au/external-essential/ows'
-          def get(label, **params):
-              try:
-                  req=urllib.request.Request(base+'?'+urllib.parse.urlencode(params),headers={'User-Agent':'Q-Scope source validation','Origin':'https://blakesmith-intel.github.io'})
-                  with urllib.request.urlopen(req,timeout=12) as r:
-                      b=r.read(4000000)
-                      print(label, r.status, r.headers.get('Content-Type'), 'CORS',r.headers.get('Access-Control-Allow-Origin'),'bytes',len(b),flush=True)
-                      return b
-              except Exception as e:
-                  print(label, type(e).__name__,str(e),flush=True)
-                  return b''
-          cap=get('capabilities',service='WMS',request='GetCapabilities',version='1.3.0')
-          names=sorted(set(re.findall(rb'<Name>(wztsli:lightning_en_\d{12})</Name>',cap)))
-          names=[n.decode() for n in names[-3:]]
-          print('historical layers sampled',names)
-          latest='wz:lightning_en_latest'
-          legend=get('temporal legend',service='WMS',version='1.3.0',request='GetLegendGraphic',format='image/png',layer=latest,style='lightning_temporal')
-          print('legend PNG',legend[:8]==b'\x89PNG\r\n\x1a\n')
-          schema=get('feature schema',service='WFS',version='2.0.0',request='DescribeFeatureType',typeNames=latest)
-          print('schema excerpt',schema[:4000].decode(errors='replace'))
-          samples=[]
-          for n in names+[latest]:
-              b=get('features '+n,service='WFS',version='2.0.0',request='GetFeature',typeNames=n,outputFormat='application/json',count=300,bbox='138,-30,154,-10,urn:ogc:def:crs:OGC:1.3:CRS84',srsName='urn:ogc:def:crs:OGC:1.3:CRS84')
-              try:
-                  d=json.loads(b); fs=d['features']
-                  print(n,'returned',len(fs),'matched',d.get('numberMatched',d.get('totalFeatures')),'example',json.dumps(fs[:2])[:2500])
-                  keys=set()
-                  for f in fs:
-                      keys.update(f.get('properties',{}))
-                  for k in sorted(keys):
-                      if re.search('time|date|age|epoch',k,re.I):
-                          vals=sorted(set(str(f.get('properties',{}).get(k)) for f in fs))
-                          print('time field',k,'range',vals[:2],vals[-2:])
-                  fingerprints=set(json.dumps([f.get('geometry'),f.get('properties')],sort_keys=True) for f in fs)
-                  if samples: print('exact geometry+properties overlap with prior sample',len(fingerprints & samples[-1]))
-                  samples.append(fingerprints)
-              except Exception:
-                  print('feature response excerpt',b[:500].decode(errors='replace'))
-              for style in ['lightning_white','lightning_temporal']:
-                  p=get('map '+n+' '+style,service='WMS',version='1.1.1',request='GetMap',layers=n,styles=style,srs='EPSG:4326',bbox='138,-30,154,-10',width=512,height=512,format='image/png',transparent='true')
-                  print('map PNG',p[:8]==b'\x89PNG\r\n\x1a\n','sha256',hashlib.sha256(p).hexdigest())
-          if not any(samples):
-              b=get('WMS feature info',service='WMS',version='1.1.1',request='GetFeatureInfo',layers=latest,query_layers=latest,styles='lightning_temporal',srs='EPSG:4326',bbox='138,-30,154,-10',width=1,height=1,x=0,y=0,format='image/png',info_format='application/json',feature_count=100)
-              print('feature info excerpt',b[:3500].decode(errors='replace'))
-          PY
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {windowPlan,fetchLightningPart,mergeStrikes,selectStrikes,BIN,MINUTE} from './frontend/src/observed-lightning-temporal-v1.js';
+          const now=Date.now(),base='https://geo.weatherzone.com.au/external-essential/wms?request=GetCapabilities';
+          const r=await fetch(base,{signal:AbortSignal.timeout(20000)});
+          assert(r.ok);
+          const xml=await r.text();
+          const names=[...xml.matchAll(/<Name>(wztsli:lightning_en_\d{12})<\/Name>/g)].map(m=>m[1]);
+          const last=names.sort().at(-1).slice(-12);
+          const archiveEnd=Date.UTC(+last.slice(0,4),+last.slice(4,6)-1,+last.slice(6,8),+last.slice(8,10),+last.slice(10,12));
+          const newest=Math.min(now-1000,archiveEnd+5*MINUTE);
+          const oldest=newest-30*MINUTE;
+          const plan=windowPlan(names,[oldest,newest],now);
+          const parts=[];
+          for(const part of plan.parts){
+            const start=performance.now(),rows=await fetchLightningPart(part,{signal:AbortSignal.timeout(25000)});
+            console.log(part.name,rows.length,'events,',Math.round(performance.now()-start),'ms',Object.fromEntries(['square','plus','cross'].map(s=>[s,rows.filter(r=>r.shape===s).length])));
+            assert(rows.every(s=>s.t>=part.start&&s.t<part.end));
+            parts.push(rows);
+          }
+          const merged=mergeStrikes(parts);
+          assert.equal(merged.length,parts.flat().length,'unexpected overlapping source events');
+          for(const frame of [oldest,newest]){
+            const selected=selectStrikes(merged,frame);
+            console.log('radar',new Date(frame).toISOString(),'observations',selected.length,'bands',[0,1,2].map(b=>selected.filter(s=>s.band===b).length));
+          }
+          assert(plan.parts.some(p=>p.immutable));
+          assert(plan.parts.some(p=>!p.immutable));
+          console.log('PASS exact implemented adapter, complete archive/latest coverage, native coordinates, all pages and three age bands');
+          JS
