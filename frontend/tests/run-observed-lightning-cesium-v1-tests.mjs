@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {LIGHTNING_SOURCE_APPROVED,lightningMapParameters,tintLightningPixels,mountObservedLightning} from "../src/observed-lightning-cesium-v1.js";
+import {lightningMapParameters,tintLightningPixels,mountObservedLightning} from "../src/observed-lightning-cesium-v1.js";
 
-assert.equal(LIGHTNING_SOURCE_APPROVED,false,"research build must not use unapproved live source");
 assert.throws(()=>lightningMapParameters({name:"wz:lightning_en_latest"}));
 const p=lightningMapParameters({name:"wztsli:lightning_en_202612121320"});
 assert.equal(p.crs,"CRS:84");
@@ -14,30 +13,36 @@ assert.deepEqual([...tintLightningPixels(pixels)],[4,5,6,0,255,66,237,128,255,66
 const input=()=>({checked:true,disabled:false,value:"100",events:{},addEventListener(k,fn){this.events[k]=fn;}});
 const enabled=input(),opacity=input(),out={},status={};
 let requests=0,adds=0;
-const saved=globalThis.fetch;
-globalThis.fetch=async()=>{requests++;throw Error("unapproved provider request");};
+const saved=globalThis.fetch,savedDocument=globalThis.document;
+globalThis.document={hidden:false,addEventListener(){},removeEventListener(){}};
+globalThis.fetch=async()=>{requests++;return {ok:false,status:403};};
 try{
   const layer=mountObservedLightning({
     viewer:{imageryLayers:{add(){adds++;throw Error("Unexpected layer");}}},
     scene:{requestRender(){}},Cesium:{},
-    getFrame:()=>{throw Error("Disabled layer must not read radar frame");},
-    getFrames:()=>{throw Error("Disabled layer must not read radar frames");},
+    getFrame:()=>null,getFrames:()=>[],
     enabledInput:enabled,opacityInput:opacity,opacityOutput:out,statusElement:status
   });
   assert.equal(enabled.checked,false);
-  assert.equal(enabled.disabled,true);
+  assert.equal(enabled.disabled,false);
   assert.equal(opacity.disabled,true);
-  assert.match(status.textContent,/authorisation pending/);
-  // Even forced DOM events do not enable unapproved access.
+  assert.match(status.textContent,/Lightning off/);
+  assert.equal(requests,0,"default off must not request source");
   enabled.checked=true;enabled.events.change();
-  layer.beforeRadarReveal({observedUtc:"2026-12-12T13:20:00Z"});
+  assert.equal(opacity.disabled,false);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests,1,"ordinary toggle requests catalogue");
+  assert.match(status.textContent,/unavailable/);
   layer.onRadarFrame({observedUtc:"2026-12-12T13:20:00Z"});
+  assert.equal(requests,1,"source refusal must not trigger per-frame requests");
+  enabled.checked=false;enabled.events.change();
+  assert.equal(opacity.disabled,true);
+  assert.match(status.textContent,/Lightning off/);
   layer.raise();layer.clear();layer.dispose();
-  await Promise.resolve();
-  assert.equal(requests,0);assert.equal(adds,0);
-}finally{globalThis.fetch=saved;}
+  assert.equal(adds,0,"no imagery from refused source");
+}finally{globalThis.fetch=saved;globalThis.document=savedDocument;}
 const runtime=readFileSync(new URL("../src/live3d-operational-v9.js",import.meta.url),"utf8");
 assert.match(runtime,/onBeforeReveal\?\.\(\);observedLightning\?\.beforeRadarReveal\(frame\)/);
 assert.match(runtime,/raiseToTop\(surfaceLayer\);\s+observedLightning\?\.onRadarFrame\(frame\)/);
 assert.match(runtime,/observedLightning\?\.clear\(\);\s+radarImageryHandover\.reset\(\)/);
-console.log("PASS gated native Cesium lightning controls, zero unauthorised network calls, exact alpha/position preservation and radar handover hooks");
+console.log("PASS default-off native Cesium lightning controls, normal toggle and refusal handling, exact alpha/position preservation and radar handover hooks");
