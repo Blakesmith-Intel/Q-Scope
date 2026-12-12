@@ -20,6 +20,7 @@ export function lightningMapParameters(edition){
 export function colourClassifiedLightningPixels(rgba){
   for(let i=0;i<rgba.length;i+=4){
     if(!rgba[i+3])continue;
+    if(Math.abs(rgba[i]-rgba[i+1])>2||Math.abs(rgba[i]-rgba[i+2])>2)throw Error("Unexpected lightning style colour");
     const white=rgba[i]/255;
     rgba[i]=255;
     rgba[i+1]=Math.round(66+189*white);
@@ -83,7 +84,10 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   const enabled=()=>enabledInput.checked&&!disposed;
   const legend=document.getElementById?.("observedLightningLegend");
   const legendTime=document.getElementById?.("observedLightningLegendTime");
-  const text=value=>{statusElement.textContent=value;if(legendTime)legendTime.textContent=value;};
+  const text=value=>{
+    if(statusElement.textContent!==value)statusElement.textContent=value;
+    if(legendTime&&legendTime.textContent!==value)legendTime.textContent=value;
+  };
   const alpha=()=>Math.max(0,Math.min(1,Number(opacityInput.value)/100));
   const genuine=frame=>Boolean(frame?.observedUtc&&!frame.sourceMetadata?.temporalInference);
   const match=frame=>genuine(frame)?matchLightningEdition(editions,frame.observedUtc):null;
