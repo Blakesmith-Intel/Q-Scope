@@ -1,5 +1,4 @@
-// Q-Scope lightning source/time adapter. Research only, not operational.
-// No provider requests occur unless an explicitly authorised loader is supplied.
+// Q-Scope lightning source/time adapter. The layer is off by default.
 // The source publishes named snapshots, not individual event timestamps.
 export const LIGHTNING_MAX_LAG_MS=10*60*1000;
 export const LIGHTNING_STYLE=Object.freeze({fill:"#ff42ed",outline:"#ffffff",shadow:"#21152b"});
@@ -41,7 +40,7 @@ export function createLightningPlayback({load,show,hide,onStatus=()=>{},maxCache
   if(typeof load!=="function"||typeof show!=="function"||typeof hide!=="function")
     throw new TypeError("Lightning requires a loader and independent presenter");
   let enabled=false, generation=0, catalogue=[], current=null, radarUtc=null;
-  const cache=new Map(), pending=new Map();
+  const cache=new Map(), pending=new Map(), failed=new Map();
   const limit=Math.max(1,Math.min(12,Math.trunc(maxCached)||8));
   function status(state,match=null){
     onStatus({state,radarUtc,editionUtc:match?.editionUtc??null,
@@ -53,12 +52,14 @@ export function createLightningPlayback({load,show,hide,onStatus=()=>{},maxCache
   function request(edition){
     if(cache.has(edition.name))return Promise.resolve(cache.get(edition.name));
     if(pending.has(edition.name))return pending.get(edition.name);
+    if((failed.get(edition.name)||0)>Date.now())return Promise.reject(Error('Lightning retry cooldown'));
     const job=Promise.resolve().then(()=>load(edition)).then(image=>{
       if(!image)throw Error("Lightning image unavailable");
+      failed.delete(edition.name);
       cache.set(edition.name,image);
       while(cache.size>limit)cache.delete(cache.keys().next().value);
       return image;
-    }).finally(()=>pending.delete(edition.name));
+    }).catch(error=>{failed.set(edition.name,Date.now()+60000);while(failed.size>24)failed.delete(failed.keys().next().value);throw error;}).finally(()=>pending.delete(edition.name));
     pending.set(edition.name,job);
     return job;
   }
