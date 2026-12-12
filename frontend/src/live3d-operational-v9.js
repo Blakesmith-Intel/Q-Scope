@@ -106,6 +106,7 @@ import {
   canMotionInterpolateRadar,createRadarMotionTransition,radarMotionStepsForSpeed
 } from "./radar-motion-interpolation-v1.js?v=9.16.7-motion";
 import { createRadarImageryHandover } from "./radar-imagery-handover-v1.js?v=20261212-primary-texture-ready-v1";
+import { mountObservedLightning } from "./observed-lightning-cesium-v1.js?v=20261212-lightning-v1";
 import {MAX_DISPLAY_RADAR_SITES,chooseSupplementalRadarSites,
   fitSelectedRadarSites,createSupplementalRadarDisplay
 } from "./multi-radar-display-v9.js?v=render-provider-cache-20261016-v1";
@@ -368,6 +369,14 @@ const radarImageryHandover = createRadarImageryHandover({
   maxRetainedLayers:window.matchMedia?.("(max-width:700px)").matches?2:5,
   verifyNativeTexture:true
 });
+const observedLightning=mountObservedLightning({viewer,scene,Cesium,
+  getFrame:()=>isNativeDopplerPlayback()?null:latestFrame,
+  getFrames:()=>hybridFrames,
+  enabledInput:$("observedLightningEnabled"),opacityInput:$("observedLightningOpacity"),
+  opacityOutput:$("observedLightningOpacityValue"),statusElement:$("observedLightningStatus"),
+  retireLayer:deferredImageryRetirement?.retire
+});
+window.addEventListener("pagehide",()=>observedLightning?.dispose(),{once:true});
 let additionalRadarSiteIds=[];
 let previousPrimaryRadarId=null;
 let supplementalVolumeDisplay=null;
@@ -1793,7 +1802,7 @@ async function renderSurface(frame,renderToken=null,{timeoutMs=2200,onBeforeReve
       // display-only temporal/motion intermediates are never retained as
       // measured scans or silently promoted to the GPU source cache.
       cacheEligible: !frame?.sourceMetadata?.temporalInference,
-      beforeReveal:onBeforeReveal,
+      beforeReveal:()=>{onBeforeReveal?.();observedLightning?.beforeRadarReveal(frame);},
       isCurrent: () => renderToken == null ||
         renderToken === hybridSceneRenderToken
     }
@@ -1802,6 +1811,7 @@ async function renderSurface(frame,renderToken=null,{timeoutMs=2200,onBeforeReve
   surfaceLayer = radarImageryHandover.currentLayer;
   // Rain reflectivity always stays above independent Doppler context.
   viewer.imageryLayers.raiseToTop(surfaceLayer);
+  observedLightning?.onRadarFrame(frame);
   scene.requestRender();
   return true;
 }
@@ -4363,6 +4373,7 @@ async function loadDopplerSequence(automatic=false) {
   // All reflectivity-only objects are removed, including the selected +90m
   // threat cone and standalone Cesium primitives (not controlled by Labels).
   clearReflectivityForDoppler();
+  observedLightning?.clear();
   radarImageryHandover.setOpacity(0);
   const minutes=Math.round((Date.parse(windPlaybackFrames.at(-1).observedUtc)-
     Date.parse(windPlaybackFrames[0].observedUtc))/60000);
@@ -5543,6 +5554,7 @@ $("radarSite").addEventListener("change", () => runSourceLoad(async () => {
   lastSourceDiscoveryRegion = null;
   lastSourceDiscoveryAt = 0;
   lastSourceDiscoveryTimes = [];
+  observedLightning?.clear();
   radarImageryHandover.reset();
   surfaceLayer = null;
   clearVolumeGeometryCache();
