@@ -88,6 +88,9 @@ def tablelands(html):
     # Deliberately limited to the existing verified two-property advisory.
     # Do not infer the status of Ravenshoe township or other supply schemes.
     notice = r"\bboil(?:ed)?[- ]water notices?(?:\s*\(BWN\))?"
+    subject = r"^\s*(?:the\s+(?:(?:recent|current|ongoing)\s+)?|a\s+)?"+notice
+    # Remove the official heading, leaving the first advisory sentence intact.
+    text = text.split("Boil Water Notices", 1)[1].lstrip(" .:–-")
     scope = r"(?:the\s+)?(?:two|2)\s+properties\s+(?:connected to|served by|on)\s+the Ravenshoe water supply scheme\b"
     affected = r"\s+(?:for|affecting)\s+"
     active = (r"(?:(?:also\s+)?remain(?:s)?\s+(?:in place|in effect|active)|"
@@ -101,16 +104,16 @@ def tablelands(html):
     # conditional/future lift, partial lift or unrelated locality is not proof.
     end = r"(?:\s+(?:today|effective immediately|with immediate effect))?\s*$"
     active_patterns = (
-        notice + r"\s+" + active + affected + scope,
-        notice + affected + scope + r"\s+" + active,
-        r"\bresidents\s+(?:at|of|in)\s+" + scope + r"\s+must\s+(?:continue to\s+)?boil\b",
+        subject + r"\s+" + active + affected + scope,
+        subject + affected + scope + r"\s+" + active,
+        r"^\s*residents\s+(?:at|of|in)\s+" + scope + r"\s+must\s+(?:continue to\s+)?boil\b",
     )
     lifted_patterns = (
-        notice + affected + scope + r"\s+(?:" + ended + r")" + end,
-        notice + r"\s+(?:" + ended + r")" + affected + scope + end,
-        r"\b(?:council|we)\s+(?:(?:has|have)\s+)?" + withdrawal + r"\s+(?:the\s+)?" + notice + affected + scope + end,
-        r"\bresidents\s+(?:at|of|in)\s+" + scope + r"\s+(?:are no longer required to|no longer need to)\s+boil(?:\s+(?:tap\s+)?water)?(?:\s+for (?:drinking|consumption))?" + end,
-        r"\b(?:tap\s+)?water\s+(?:supplied to|at)\s+" + scope + r"\s+is\s+(?:now\s+)?safe to (?:drink|consume) without boiling" + end,
+        subject + affected + scope + r"\s+(?:" + ended + r")" + end,
+        subject + r"\s+(?:" + ended + r")" + affected + scope + end,
+        r"^\s*(?:council|we)\s+(?:(?:has|have)\s+)?" + withdrawal + r"\s+(?:the\s+)?" + notice + affected + scope + end,
+        r"^\s*residents\s+(?:at|of|in)\s+" + scope + r"\s+(?:are no longer required to|no longer need to)\s+boil(?:\s+(?:tap\s+)?water)?(?:\s+for (?:drinking|consumption))?" + end,
+        r"^\s*(?:tap\s+)?water\s+(?:supplied to|at)\s+" + scope + r"\s+is\s+(?:now\s+)?safe to (?:drink|consume) without boiling" + end,
     )
     historical_or_conditional = re.compile(
         r"\b(?:if|unless|when|once|previously|formerly|historical|archived|"
