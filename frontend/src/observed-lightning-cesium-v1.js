@@ -93,7 +93,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   const genuine=frame=>Boolean(frame?.observedUtc&&!frame.sourceMetadata?.temporalInference);
   const match=frame=>genuine(frame)?matchLightningEdition(editions,frame.observedUtc):null;
   function conceal(){
-    if(active){active.layer.alpha=stagedAlpha;active=null;scene.requestRender();}
+    if(active){active=null;scene.requestRender();}
   }
   function remove(entry){
     if(!entry)return;
@@ -117,7 +117,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
       remove(victim);
     }
     const provider=createLightningProvider(edition,Cesium);
-    const layer=new Cesium.ImageryLayer(provider,{alpha:stagedAlpha,show:true,
+    const layer=new Cesium.ImageryLayer(provider,{alpha:()=>active?.layer===layer?alpha():stagedAlpha,show:true,
       magnificationFilter:Cesium.TextureMagnificationFilter.NEAREST,
       minificationFilter:Cesium.TextureMinificationFilter.LINEAR});
     const entry={name:edition.name,layer,ready:false,readyFrames:0,unsubscribe:null};
@@ -139,7 +139,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
     const entry=retained.get(desired.name);
     if(!entry||!entry.ready)return;
     if(active!==entry){
-      conceal();active=entry;entry.layer.alpha=alpha();
+      conceal();active=entry;
       touch(entry);scene.requestRender();
     }
     const stamp=new Date(desired.editionMs);
@@ -235,7 +235,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   enabledInput.addEventListener("change",change);
   opacityInput.addEventListener("input",()=>{
     if(opacityOutput)opacityOutput.textContent=opacityInput.value+"%";
-    if(active){active.layer.alpha=alpha();scene.requestRender();}
+    if(active)scene.requestRender();
   });
   const onVisibility=()=>{if(!document.hidden&&enabled())void refresh();};
   document.addEventListener("visibilitychange",onVisibility);
