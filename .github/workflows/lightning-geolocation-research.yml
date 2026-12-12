@@ -1,0 +1,45 @@
+name: Lightning geographic source research
+on:
+  push:
+    branches: [research/lightning-geolocation-20261213]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python -m pip install pillow
+          python - <<'PY'
+          import urllib.request as u, urllib.parse as p, xml.etree.ElementTree as X, json, io
+          from PIL import Image
+          base='https://geo.weatherzone.com.au/external-essential/'
+          def get(path,params):
+              try:
+                  with u.urlopen(u.Request(base+path+'?'+p.urlencode(params),headers={'Origin':'https://blakesmith-intel.github.io'}),timeout=20) as r:
+                      return r.read(5000000),dict(r.headers)
+              except Exception as e:
+                  print(path,params,str(e));return b'',{}
+          raw,h=get('wms',{'service':'WMS','request':'GetCapabilities'})
+          root=X.fromstring(raw)
+          names=sorted(n.text for n in root.iter() if n.tag.split('}')[-1]=='Name' and (n.text or '').startswith('wztsli:lightning_en_'))
+          print('EDITIONS',names[-8:])
+          name=names[-1]
+          for n in root.iter():
+              if n.tag.split('}')[-1]=='Layer' and any(c.tag.split('}')[-1]=='Name' and c.text==name for c in n):
+                  print('LAYER METADATA',X.tostring(n,encoding='unicode')[:12000])
+          for path in ['wfs','ows']:
+              raw,h=get(path,{'service':'WFS','request':'GetCapabilities','version':'2.0.0'})
+              print('WFS CAPABILITIES',path,len(raw),name.encode() in raw,raw[:400])
+              raw,h=get(path,{'service':'WFS','version':'2.0.0','request':'GetFeature','typeNames':name,'count':5,'outputFormat':'application/json','srsName':'EPSG:4326'})
+              print('FEATURE RESPONSE',path,h.get('Content-Type'),raw[:5000])
+          params=dict(service='WMS',version='1.1.1',request='GetMap',layers=name,styles='lightning_white',srs='EPSG:4326',format='image/png',transparent='true')
+          for bbox in [(138,-29.2,154,-9),(150,-29,154,-25),(151,-28,153,-26)]:
+              raw,h=get('wms',dict(params,bbox=','.join(map(str,bbox)),width=1024,height=1024))
+              if not raw:continue
+              try:
+                  im=Image.open(io.BytesIO(raw)).convert('RGBA')
+                  print('WMS EXTENT',bbox,'alpha bounds',im.getchannel('A').getbbox(),'visible pixels',sum(a>128 for a in im.getchannel('A').getdata()))
+              except Exception as e:print('WMS ERROR',str(e),raw[:500])
+          PY
