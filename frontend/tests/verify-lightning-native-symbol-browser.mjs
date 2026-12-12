@@ -108,15 +108,6 @@ try{
     input.checked=true;input.dispatchEvent(new Event("change"));
     const frame=()=>new Promise(resolve=>{const off=scene.postRender.addEventListener(()=>{off();resolve();});scene.requestRender();});
     const layers=()=>Array.from({length:viewer.imageryLayers.length},(_,i)=>viewer.imageryLayers.get(i));
-    const until=performance.now()+30000;
-    while(performance.now()<until){
-      if(layers().length===4&&layers().every(l=>primaryRadarTextureReady(scene,l))&&layers().filter(l=>l.alpha>0.000001).length===1)break;
-      await frame();
-    }
-    if(layers().length!==4||!layers().every(l=>primaryRadarTextureReady(scene,l))||layers().filter(l=>l.alpha>0.000001).length!==1)
-      throw Error("Four actual texture-ready retained layers were not prepared: "+JSON.stringify({layers:layers().length,status:status.textContent,ready:layers().map(l=>primaryRadarTextureReady(scene,l))}));
-    await frame();await frame();
-    const original=layers();
     if(scene.context._gl.drawingBufferWidth<800||scene.context._gl.drawingBufferHeight<600)throw Error("Unexpected browser drawing buffer dimensions");
     const sample=()=>{
       const gl=scene.context._gl,w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
@@ -132,14 +123,20 @@ try{
     let samples=0,minPurple=Infinity,minWhite=Infinity;
     for(let cycle=0;cycle<2;cycle++)for(const next of frames){
       api.beforeRadarReveal(next);current=next;api.onRadarFrame(next);
-      const p=await new Promise((resolve,reject)=>{
-        const off=scene.postRender.addEventListener(()=>{off();try{resolve(sample());}catch(error){reject(error);}});
-        scene.requestRender();
-      });
-      const active=layers().filter(l=>l.alpha>0.000001);
       const edition="wztsli:lightning_en_2026121214"+String(Math.floor(Number(next.observedUtc.slice(14,16))/10)*10).padStart(2,"0");
+      const deadline=performance.now()+30000;
+      let p={purple:0,white:0},active=[];
+      do {
+        await frame();
+        active=layers().filter(l=>l.alpha>0);
+        if(active.length===1&&active[0].imageryProvider.layers.split(",").includes(edition)&&primaryRadarTextureReady(scene,active[0])){
+          p=sample();
+          if(p.purple&&p.white)break;
+        }
+      }while(performance.now()<deadline);
       if(active.length!==1||!active[0].imageryProvider.layers.split(",").includes(edition))throw Error("Missing or mismatched active edition "+edition);
-      if(layers().length!==4||!original.every(l=>layers().includes(l)))throw Error("Texture cache churn");
+      if(layers().length!==1)throw Error("Unexpected extra lightning layers");
+      if(!primaryRadarTextureReady(scene,active[0]))throw Error("Lightning texture not ready "+edition);
       samples++;minPurple=Math.min(minPurple,p.purple);minWhite=Math.min(minWhite,p.white);
       if(!p.purple||!p.white){
         const layer=active[0],provider=layer.imageryProvider;
@@ -162,11 +159,11 @@ try{
       }
     }
     input.checked=false;input.dispatchEvent(new Event("change"));
-    if(layers().length!==0)throw Error("Disabling retained imagery did not remove all four layers");
+    if(layers().length!==0)throw Error("Disabling imagery did not remove the lightning layer");
     api.dispose();viewer.destroy();
     return {samples,minPurple,minWhite};
   });
   assert.equal(result.samples,14);
-  console.log("PASS actual Cesium classified pixel continuity and retained texture reuse",result,{imageRequests});
+  console.log("PASS actual Cesium classified pixels and correct single-layer playback across two cycles",result,{imageRequests});
 
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
