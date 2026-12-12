@@ -74,7 +74,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
       next.set(strike.key,{billboard,band:strike.band});
     }
     for(const [key,{billboard}] of visible)if(!next.has(key))billboard.show=false;
-    visible=next;
+    visible=next;if(collection)collection.show=true;
     text("Weatherzone · "+selected.length+" observations · preceding 30 min"+(sourceError?" · refresh unavailable":""));
     scene.requestRender();
   }
@@ -93,7 +93,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
     job=(async()=>{
       try{
         const now=Date.now();
-        if(!catalogue||now-catalogueAt>=CATALOGUE_TTL){catalogue=await loadCatalogue(controller.signal);catalogueAt=now;}
+        if(!catalogue||now-catalogueAt>=CATALOGUE_TTL){const loaded=await loadCatalogue(controller.signal);if(token!==epoch||!enabled())return;catalogue=loaded;catalogueAt=now;}
         const plan=windowPlan(catalogue,wanted,now);
         if(!plan)return;
         const batches=[];
@@ -132,7 +132,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
   }
   function beforeRadarReveal(f){
     if(!enabled())return;
-    if(genuineTime(f)!==genuineTime(frame))hide();
+    if(genuineTime(f)!==genuineTime(frame)&&collection){collection.show=false;scene.requestRender();}
   }
   function change(){
     ++epoch;clearInterval(timer);timer=null;abort?.abort();abort=null;job=null;
