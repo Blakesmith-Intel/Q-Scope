@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {lightningMapParameters,createLightningProvider,LIGHTNING_TILE_SIZE,mountObservedLightning} from "../src/observed-lightning-cesium-v1.js";
+import {lightningMapParameters,createLightningProvider,LIGHTNING_TILE_SIZE,mountObservedLightning,lightningBrightness} from "../src/observed-lightning-cesium-v1.js";
 
+assert.equal(lightningBrightness('street'),0.28);
+assert.equal(lightningBrightness('qld-imagery'),1);
 assert.throws(()=>lightningMapParameters({name:"wz:lightning_en_latest"}));
 const p=lightningMapParameters({name:"wztsli:lightning_en_202612121320"});
 assert.equal(p.srs,"EPSG:4326");
@@ -51,10 +53,13 @@ try{
   enabled.checked=false;enabled.events.change();
   assert.equal(opacity.disabled,true);
   assert.match(status.textContent,/Lightning off/);
+  layer.setBasemap('qld-imagery');layer.setBasemap('street');
+  assert.equal(requests,1,'changing basemap while lightning is off does not request tiles');
   layer.raise();layer.clear();layer.dispose();
   assert.equal(adds,0,"no imagery from refused source");
 }finally{globalThis.fetch=saved;globalThis.document=savedDocument;}
 const runtime=readFileSync(new URL("../src/live3d-operational-v9.js",import.meta.url),"utf8");
+assert.match(runtime,/observedLightning\?\.setBasemap\(basemapId\)/);
 assert.match(runtime,/onBeforeReveal\?\.\(\);observedLightning\?\.beforeRadarReveal\(frame\)/);
 assert.match(runtime,/raiseToTop\(surfaceLayer\);\s+observedLightning\?\.onRadarFrame\(frame\)/);
 assert.match(runtime,/observedLightning\?\.clear\(\);\s+radarImageryHandover\.reset\(\)/);
