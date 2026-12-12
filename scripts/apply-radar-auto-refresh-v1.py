@@ -491,7 +491,7 @@ for relative, marker in (
     page = site / relative
     html = page.read_text(encoding="utf-8")
     assert html.count(marker) == 1, f"Cannot refresh production browser cache: {marker}"
-    html = html.replace(marker, marker + "v10.2.43-incremental-radar-v10.2.41-radar-camera-continuity-", 1)
+    html = html.replace(marker, marker + "20261212-primary-texture-ready-v1-v10.2.43-incremental-radar-v10.2.41-radar-camera-continuity-", 1)
     page.write_text(html, encoding="utf-8")
 
 # Preserve the existing V10.2.38 marker, and append a new independent
