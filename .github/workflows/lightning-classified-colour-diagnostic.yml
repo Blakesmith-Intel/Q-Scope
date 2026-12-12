@@ -1,0 +1,54 @@
+name: One-off lightning classified colour diagnostic
+on:
+  push:
+    branches: [fix/lightning-texture-legend-20261213]
+    paths: [.github/workflows/lightning-classified-colour-diagnostic.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Verify public WMS classification filters and combined native styles
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          import urllib.request as u,xml.etree.ElementTree as X,io,json
+          from urllib.parse import urlencode
+          from collections import Counter
+          from PIL import Image
+          endpoint="https://geo.weatherzone.com.au/external-essential/wms"
+          def get(p):
+              with u.urlopen(u.Request(endpoint+"?"+urlencode(p),headers={"Origin":"https://blakesmith-intel.github.io"}),timeout=20) as r:
+                  assert r.status==200
+                  return r.read(2000001)
+          root=X.fromstring(get({"service":"WMS","request":"GetCapabilities"}))
+          names=sorted(n.text for n in root.iter() if n.tag.split("}")[-1]=="Name" and (n.text or "").startswith("wztsli:lightning_en_"))
+          assert names
+          layer="wztsli:lightning_en_202612121340"
+          if layer not in names:layer=names[-1]
+          print("EDITION",layer)
+          base={"service":"WMS","version":"1.1.1","request":"GetMap","srs":"EPSG:4326","bbox":"150,-29,153.5,-26.5","width":1024,"height":768,"format":"image/png","transparent":"true"}
+          def sample(layers,styles,filters):
+              im=Image.open(io.BytesIO(get(dict(base,layers=layers,styles=styles,CQL_FILTER=filters)))).convert("RGBA")
+              assert im.size==(1024,768)
+              return im
+          cloud=sample(layer,"lightning_white","type = 'C.'")
+          ground=sample(layer,"lightning_black","type = 'GS'")
+          combined=sample(layer+","+layer,"lightning_white,lightning_black","type = 'C.';type = 'GS'")
+          def hist(im):
+              return Counter(p[:3] for p in im.getdata() if p[3]>=128)
+          print("CLOUD",hist(cloud).most_common(12))
+          print("GROUND",hist(ground).most_common(12))
+          print("COMBINED",hist(combined).most_common(12))
+          expected=Image.alpha_composite(cloud,ground)
+          # Compare separately classified source masks with the one-response image.
+          n=sum(a!=b for a,b in zip(expected.getdata(),combined.getdata()) if a[3] or b[3])
+          total=sum(bool(a[3] or b[3]) for a,b in zip(expected.getdata(),combined.getdata()))
+          print("COMPOSITE_COMPARISON",n,total)
+          assert hist(cloud)[(255,255,255)]>0 and hist(ground)[(0,0,0)]>0,"sample needs both observed types"
+          assert set(hist(cloud))=={(255,255,255)} and set(hist(ground))=={(0,0,0)}
+          assert hist(combined)[(255,255,255)]>0 and hist(combined)[(0,0,0)]>0
+          assert n/max(1,total)<0.02,"combined native style does not match separate source masks"
+          PY

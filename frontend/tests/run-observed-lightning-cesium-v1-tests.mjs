@@ -1,28 +1,32 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {lightningMapParameters,createLightningProvider,LIGHTNING_TILE_SIZE,mountObservedLightning} from "../src/observed-lightning-cesium-v1.js";
+import {lightningMapParameters,createLightningProvider,LIGHTNING_TILE_SIZE,colourClassifiedLightningPixels,LIGHTNING_FILTER,mountObservedLightning} from "../src/observed-lightning-cesium-v1.js";
 
 assert.throws(()=>lightningMapParameters({name:"wz:lightning_en_latest"}));
 const p=lightningMapParameters({name:"wztsli:lightning_en_202612121320"});
 assert.equal(p.srs,"EPSG:4326");
 assert.equal(p.version,"1.1.1");
-assert.equal(p.styles,"lightning_white");
+assert.equal(p.styles,"lightning_white,lightning_black");
+assert.equal(p.cql_filter,LIGHTNING_FILTER);
+const pixels=new Uint8ClampedArray([0,0,0,255,255,255,255,255,0,0,0,0,128,128,128,128]);
+assert.deepEqual([...colourClassifiedLightningPixels(pixels)],[255,66,237,255,255,255,255,255,0,0,0,0,255,161,246,128]);
 assert.equal(p.transparent,"true");
 assert.equal("bbox" in p,false,"Cesium must compute each tile's native extent");
 class GeographicTilingScheme{}
-class WebMapServiceImageryProvider{constructor(options){Object.assign(this,options);}}
-const provider=createLightningProvider({name:p.layers},{GeographicTilingScheme,WebMapServiceImageryProvider,Rectangle:{fromDegrees:(...bounds)=>bounds}});
+class WebMapServiceImageryProvider{constructor(options){Object.assign(this,options);}requestImage(){return undefined;}}
+const provider=createLightningProvider({name:"wztsli:lightning_en_202612121320"},{GeographicTilingScheme,WebMapServiceImageryProvider,Rectangle:{fromDegrees:(...bounds)=>bounds}});
 assert.equal(provider.tileWidth,256);
 assert.equal(provider.tileHeight,LIGHTNING_TILE_SIZE);
 assert.equal(provider.enablePickFeatures,false);
 assert.equal(provider.layers,p.layers);
-assert.equal(provider.parameters.styles,"lightning_white");
+assert.equal(provider.parameters.styles,"lightning_white,lightning_black");
+assert.equal(provider.requestImage(0,0,0),undefined);
 assert.deepEqual(provider.rectangle,[138,-29.2,154,-9]);
 assert(provider.tilingScheme instanceof GeographicTilingScheme);
 assert.equal("bbox" in provider.parameters,false);
 const html=readFileSync(new URL("../live3d-operational-v9.html",import.meta.url),"utf8");
 assert.equal((html.match(/id="observedLightningLegend"/g)||[]).length,1);
-for(const title of ["Cloud-to-cloud","Negative cloud-to-ground","Positive cloud-to-ground"])assert(html.includes(title));
+for(const title of ["Cloud-to-cloud (white)","Negative cloud-to-ground (purple)","Positive cloud-to-ground (purple)","observedLightningLegendTime"])assert(html.includes(title));
 const input=()=>({checked:true,disabled:false,value:"100",events:{},addEventListener(k,fn){this.events[k]=fn;}});
 const enabled=input(),opacity=input(),out={},status={};
 let requests=0,adds=0;
