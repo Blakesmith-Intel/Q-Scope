@@ -1,0 +1,53 @@
+name: Seal Q-SCOPE 13 December 2026 accepted production
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/seal-qscope-20261213.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: qscope-20261213-seal
+  cancel-in-progress: false
+jobs:
+  seal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify accepted deployment, review evidence and docs-only closure
+        env:
+          GH_TOKEN: ${{ secrets.STORMTRACKER_RELEASE_TOKEN || github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha=c68e7f016993ee7bb47cfd7148d16ce2b7e00665
+          tag=qscope-2026-12-13
+          branch=restore/qscope-2026-12-13
+          for id in 49011345703 49011127456 49011127375 49011127407 49011127478; do
+            run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")"
+            test "$(jq -r .conclusion <<< "$run")" = success
+            if [ "$id" = 49011345703 ]; then expected="$sha"; else expected=f9b01709153c4b5ae7d2afa9a7fa93d2fd745c6a; fi
+            test "$(jq -r .head_sha <<< "$run")" = "$expected"
+          done
+          git merge-base --is-ancestor "$sha" HEAD
+          git diff --name-only "$sha" HEAD | while IFS= read -r path; do
+            case "$path" in README.md|docs/*|.github/workflows/seal-qscope-20261213.yml) ;; *) echo "Unexpected runtime change: $path"; exit 1;; esac
+          done
+          for doc in CURRENT_ACCEPTED_BASELINE.md BASELINE_RESTORE.md OPERATOR_GUIDE_CURRENT.md DEVELOPMENT_HANDOVER_CURRENT.md OPERATOR_QUICK_REFERENCE_CURRENT.md RELEASE_NOTES_QSCOPE_20261213.md ACTIVE_WISHLIST.md; do
+            test -s "docs/$doc"
+          done
+          test "$(head -c 5 docs/STORMTRACKER_LAYERS_INFORMATION.pdf)" = '%PDF-'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq '.object.sha')" = "$sha"
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha' 2>/dev/null || true)"
+          if [ -z "$existing" ]; then
+            object="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$tag" -f object="$sha" -f type=commit -f message="Q-SCOPE 13 December 2026 operator-approved exact production restore source; Pages 49011345703; PR 379 review 49011127456; operator accepted automatic lightning refresh." --jq '.sha')"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$object" >/dev/null
+          fi
+          tag_object="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object" --jq '.object.sha')" = "$sha"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq '.object.sha')" = "$sha"
+          echo "SEALED $tag and $branch => $sha"
