@@ -56,12 +56,12 @@
         <label for="volumeOpacity">3-D volume opacity <output id="volumeOpacityValue" for="volumeOpacity">100%</output></label>
         <input id="volumeOpacity" type="range" min="0" max="100" step="5" value="100" aria-label="3-D volume opacity: 0 transparent, 100 opaque; does not change radar intensity">
       </div>
-      <!-- Observed lightning is independently controlled; disabled pending source approval. -->
+      <!-- Observed lightning is independently controlled; off by default. -->
       <section class="opacity-controls" id="observedLightningControls" aria-label="Observed lightning">
-        <label><input id="observedLightningEnabled" type="checkbox" disabled> <span style="color:#ff42ed;font-weight:bold">✚</span> Observed lightning</label>
+        <label><input id="observedLightningEnabled" type="checkbox"> <span style="color:#ff42ed;font-weight:bold">✚</span> Observed lightning</label>
         <label for="observedLightningOpacity">Lightning opacity <output id="observedLightningOpacityValue" for="observedLightningOpacity">100%</output></label>
         <input id="observedLightningOpacity" type="range" min="0" max="100" step="5" value="100" disabled>
-        <small id="observedLightningStatus" role="status" aria-live="off">Lightning source authorisation pending</small>
+        <small id="observedLightningStatus" role="status" aria-live="off">Lightning off · Weatherzone</small>
       </section>
       <div id="dualSourceTimes" class="dual-source-times" role="status" aria-live="off"><span id="windClockGroup" hidden>Doppler <strong id="dopplerPlaybackTime">Loading</strong></span><span id="sourceTimeGap" class="source-time-gap" title="Independent source time comparison" hidden></span></div>
     </details>
