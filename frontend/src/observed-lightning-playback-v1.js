@@ -83,6 +83,14 @@ export function createLightningPlayback({load,show,hide,onStatus=()=>{},maxCache
   }
   return {
     setCatalogue(names){catalogue=lightningEditions(names);++generation;conceal();},
+    match(utc,{genuine=true}={}){return enabled&&genuine?matchLightningEdition(catalogue,utc):null;},
+    // Preload a bounded set of source editions without altering presentation.
+    async preload(utcValues){
+      if(!enabled)return;
+      const unique=new Map();
+      for(const utc of utcValues||[]){const e=matchLightningEdition(catalogue,utc);if(e)unique.set(e.name,e);}
+      for(const e of [...unique.values()].slice(0,4)){if(!enabled)break;try{await request(e);}catch{/* no false observation */}}
+    },
     setEnabled(value){enabled=Boolean(value);++generation;conceal();status(enabled?"waiting":"off");},
     select,
     clear(){++generation;conceal();status(enabled?"waiting":"off");},
