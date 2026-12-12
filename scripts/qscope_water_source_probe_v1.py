@@ -82,18 +82,59 @@ def redland(html):
 
 def tablelands(html):
     text, _ = parse_page(html)
-    # Only accept the explicit notice statement; no search for generic boil
-    # water instructions or inference of an all-clear from an absent notice.
     if "Boil Water Notices" not in text:
         raise ValueError("Missing official advisory heading")
-    match = re.search(r"boil(?:ed)? water notice(?:s)?(?:\s*\(BWN\))?\s+(?:also\s+)?remain(?:s)? in place for\s+two properties connected to the Ravenshoe water supply scheme", text, re.I)
-    lifted=re.search(r"\b(?:The )?boil water notice(?:s)?(?:\s*\(BWN\))? for (?:the )?two properties connected to the Ravenshoe water supply scheme (?:has|have) been lifted[.!]",text,re.I)
-    if lifted and not match:
+
+    # Deliberately limited to the existing verified two-property advisory.
+    # Do not infer the status of Ravenshoe township or other supply schemes.
+    notice = r"\bboil(?:ed)?[- ]water notices?(?:\s*\(BWN\))?"
+    subject = r"^\s*(?:the\s+(?:(?:recent|current|ongoing)\s+)?|a\s+)?"+notice
+    # Remove the official heading, leaving the first advisory sentence intact.
+    text = text.split("Boil Water Notices", 1)[1].lstrip(" .:–-")
+    scope = r"(?:the\s+)?(?:two|2)\s+properties\s+(?:connected to|served by|on)\s+the Ravenshoe water supply scheme\b"
+    affected = r"\s+(?:for|affecting)\s+"
+    active = (r"(?:(?:also\s+)?remain(?:s)?\s+(?:in place|in effect|active)|"
+              r"(?:is|are)\s+(?:still\s+|currently\s+)?(?:in place|in effect|active)|"
+              r"(?:has|have)\s+(?:just\s+|now\s+)?been\s+(?:issued|reissued)|"
+              r"(?:still\s+)?appl(?:y|ies))\b")
+    withdrawal = r"(?:lifted|cancelled|canceled|rescinded|withdrawn|revoked)"
+    ended = (r"(?:(?:has|have)\s+(?:now\s+)?been\s+|(?:is|are|was|were)\s+(?:now\s+)?)"
+             + withdrawal + r"\b|no longer appl(?:y|ies)\b")
+    # Require a complete, present withdrawal statement. In particular, a
+    # conditional/future lift, partial lift or unrelated locality is not proof.
+    end = r"(?:\s+(?:today|effective immediately|with immediate effect))?\s*$"
+    active_patterns = (
+        subject + r"\s+" + active + affected + scope,
+        subject + affected + scope + r"\s+" + active,
+        r"^\s*residents\s+(?:at|of|in)\s+" + scope + r"\s+must\s+(?:continue to\s+)?boil\b",
+    )
+    lifted_patterns = (
+        subject + affected + scope + r"\s+(?:" + ended + r")" + end,
+        subject + r"\s+(?:" + ended + r")" + affected + scope + end,
+        r"^\s*(?:council|we)\s+(?:(?:has|have)\s+)?" + withdrawal + r"\s+(?:the\s+)?" + notice + affected + scope + end,
+        r"^\s*residents\s+(?:at|of|in)\s+" + scope + r"\s+(?:are no longer required to|no longer need to)\s+boil(?:\s+(?:tap\s+)?water)?(?:\s+for (?:drinking|consumption))?" + end,
+        r"^\s*(?:tap\s+)?water\s+(?:supplied to|at)\s+" + scope + r"\s+is\s+(?:now\s+)?safe to (?:drink|consume) without boiling" + end,
+    )
+    historical_or_conditional = re.compile(
+        r"\b(?:if|unless|when|once|previously|formerly|historical|archived|"
+        r"previous notice|previous boil|last year's|last year|proposed|expected|"
+        r"scheduled|planned|tomorrow|next week|next month|subject to|pending|"
+        r"not yet|in error|incorrectly|hypothetical|example)\b", re.I)
+    # Keep evidence local to a sentence, never pair unrelated page-wide words.
+    # A repeated statement is one event. Conflicting undated statements are
+    # unverified; page order is not reliable evidence of issue chronology.
+    states = set()
+    for sentence in re.split(r"[.!?]+(?:\s+|$)|[;\n]+", text):
+        if not re.search(scope, sentence, re.I) or historical_or_conditional.search(sentence):
+            continue
+        if any(re.search(pattern, sentence, re.I) for pattern in active_patterns):
+            states.add("active")
+        if any(re.search(pattern, sentence, re.I) for pattern in lifted_patterns):
+            states.add("lifted")
+    if states == {"lifted"}:
         return {"lga":"Tablelands","scope":"quality","status":"ok","events":[],"explicitlyLifted":True}
-    if lifted or not match or not re.search(r"until further notice", text, re.I):
+    if states != {"active"}:
         raise ValueError("Advisory wording changed or contradictory; review before reporting")
-    # The repeated notices on this page describe the same scope; do not
-    # imply the entire town is under advisory or add duplicate properties.
     return {"lga":"Tablelands","scope":"quality","status":"ok","events":[{"id":"tablelands-ravenshoe-bwn","kind":"boil_water","location":"Specified properties, Ravenshoe water supply scheme","description":"Council reports ongoing property-specific boil-water notices; see official advice for applicability.","url":TABLELANDS}]}
 
 def unity_probe(html):
