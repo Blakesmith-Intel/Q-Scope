@@ -9,7 +9,7 @@ const root=process.cwd(),types={".js":"text/javascript",".json":"application/jso
 const server=createServer(async(req,res)=>{
   try{
     const path=new URL(req.url,"http://localhost").pathname;
-    if(path==="/"){res.setHeader("Content-Type","text/html");res.end('<!doctype html><style>html,body,#map,.cesium-viewer,.cesium-viewer-cesiumWidgetContainer,.cesium-widget,.cesium-widget canvas{width:100%;height:100%;margin:0;display:block}</style><div id="map"></div><script>window.CESIUM_BASE_URL="/node_modules/cesium/Build/Cesium/"</script><script src="/node_modules/cesium/Build/Cesium/Cesium.js"></script>');return;}
+    if(path==="/"){res.setHeader("Content-Type","text/html");res.end('<!doctype html><style>html,body,#map{width:100%;height:100%;margin:0}</style><div id="map"></div><script>window.CESIUM_BASE_URL="/node_modules/cesium/Build/Cesium/"</script><script src="/node_modules/cesium/Build/Cesium/Cesium.js"></script>');return;}
     const file=resolve(root,"."+path);if(!file.startsWith(root+"/"))throw Error("path");
     res.setHeader("Content-Type",types[extname(file)]||"application/octet-stream");res.end(await readFile(file));
   }catch{res.statusCode=404;res.end();}
@@ -47,7 +47,9 @@ try{
   await page.waitForFunction(()=>window.testViewer?.scene.globe.tilesLoaded,{},{timeout:30000});
   // Await at least one higher-detail request (the first tilesLoaded check can
   // precede Cesium's next render after camera movement).
-  for(let i=0;i<50&&!calls[1].length;i++)await new Promise(r=>setTimeout(r,100));
+  const bboxSpan=p=>{const b=p.bbox.split(",").map(Number);return Math.abs(b[2]-b[0]);};
+  const wideTarget=Math.min(...calls[0].map(bboxSpan))/2;
+  for(let i=0;i<300&&!calls[1].some(p=>bboxSpan(p)<wideTarget);i++)await new Promise(r=>setTimeout(r,100));
   assert(calls[1].length>0,"no close-view WMS requests");
   const span=p=>{const b=p.bbox.split(",").map(Number);return Math.abs(b[2]-b[0]);};
   for(const p of calls.flat()){
@@ -93,6 +95,7 @@ try{
     const {primaryRadarTextureReady}=await import("/frontend/src/radar-imagery-handover-v1.js");
     const viewer=new Cesium.Viewer("map",{baseLayer:false,terrainProvider:new Cesium.EllipsoidTerrainProvider(),animation:false,timeline:false,geocoder:false,homeButton:false,sceneModePicker:false,baseLayerPicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,skyBox:false,skyAtmosphere:false,contextOptions:{webgl:{preserveDrawingBuffer:true}}});
     const scene=viewer.scene;
+    for(const el of document.querySelectorAll(".cesium-viewer,.cesium-viewer-cesiumWidgetContainer,.cesium-widget,.cesium-widget canvas")){el.style.width="100%";el.style.height="100%";el.style.display="block";}
     viewer.resize();
     scene.globe.baseColor=Cesium.Color.DARKGREEN;scene.globe.enableLighting=false;scene.fog.enabled=false;
     viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(152,-27.5,800000)});
