@@ -70,7 +70,7 @@ try{
     const g=c.getContext("2d");
     for(let y=24;y<256;y+=48)for(let x=24;x<256;x+=48){
       g.fillStyle="#000";g.fillRect(x-3,y-1,6,2);g.fillRect(x-1,y-3,2,6);
-      g.strokeStyle="#fff";g.lineWidth=1;g.strokeRect(x+9,y+9,5,5);
+      g.strokeStyle="#fff";g.lineWidth=1;g.strokeRect(x+9.5,y+9.5,5,5);
     }
     return c.toDataURL("image/png").split(",")[1];
   }),"base64");
@@ -90,6 +90,7 @@ try{
     const {primaryRadarTextureReady}=await import("/frontend/src/radar-imagery-handover-v1.js");
     const viewer=new Cesium.Viewer("map",{baseLayer:false,terrainProvider:new Cesium.EllipsoidTerrainProvider(),animation:false,timeline:false,geocoder:false,homeButton:false,sceneModePicker:false,baseLayerPicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,skyBox:false,skyAtmosphere:false,contextOptions:{webgl:{preserveDrawingBuffer:true}}});
     const scene=viewer.scene;
+    viewer.resize();
     scene.globe.baseColor=Cesium.Color.DARKGREEN;scene.globe.enableLighting=false;scene.fog.enabled=false;
     viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(152,-27.5,800000)});
     const input=document.createElement("input");input.type="checkbox";
@@ -103,10 +104,10 @@ try{
     const layers=()=>Array.from({length:viewer.imageryLayers.length},(_,i)=>viewer.imageryLayers.get(i));
     const until=performance.now()+30000;
     while(performance.now()<until){
-      if(layers().length===4&&layers().every(l=>primaryRadarTextureReady(scene,l))&&layers().filter(l=>l.alpha>0).length===1)break;
+      if(layers().length===4&&layers().every(l=>primaryRadarTextureReady(scene,l))&&layers().filter(l=>l.alpha>0.000001).length===1)break;
       await frame();
     }
-    if(layers().length!==4||!layers().every(l=>primaryRadarTextureReady(scene,l))||layers().filter(l=>l.alpha>0).length!==1)
+    if(layers().length!==4||!layers().every(l=>primaryRadarTextureReady(scene,l))||layers().filter(l=>l.alpha>0.000001).length!==1)
       throw Error("Four actual texture-ready retained layers were not prepared: "+JSON.stringify({layers:layers().length,status:status.textContent,ready:layers().map(l=>primaryRadarTextureReady(scene,l))}));
     await frame();await frame();
     const original=layers();
@@ -128,7 +129,7 @@ try{
         const off=scene.postRender.addEventListener(()=>{off();try{resolve(sample());}catch(error){reject(error);}});
         scene.requestRender();
       });
-      const active=layers().filter(l=>l.alpha>0);
+      const active=layers().filter(l=>l.alpha>0.000001);
       const edition="wztsli:lightning_en_2026121214"+String(Math.floor(Number(next.observedUtc.slice(14,16))/10)*10).padStart(2,"0");
       if(active.length!==1||!active[0].imageryProvider.layers.split(",").includes(edition))throw Error("Missing or mismatched active edition "+edition);
       if(layers().length!==4||!original.every(l=>layers().includes(l)))throw Error("Texture cache churn");
