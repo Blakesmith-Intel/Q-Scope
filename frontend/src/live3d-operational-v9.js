@@ -105,7 +105,7 @@ import { buildSharedProductTimeline, buildRadarPrimaryProductTimeline } from "./
 import {
   canMotionInterpolateRadar,createRadarMotionTransition,radarMotionStepsForSpeed
 } from "./radar-motion-interpolation-v1.js?v=9.16.7-motion";
-import { createRadarImageryHandover } from "./radar-imagery-handover-v1.js?v=20261103-decoded-two-boundary-v1";
+import { createRadarImageryHandover } from "./radar-imagery-handover-v1.js?v=20261212-primary-texture-ready-v1";
 import {MAX_DISPLAY_RADAR_SITES,chooseSupplementalRadarSites,
   fitSelectedRadarSites,createSupplementalRadarDisplay
 } from "./multi-radar-display-v9.js?v=render-provider-cache-20261016-v1";
@@ -365,7 +365,8 @@ const radarImageryHandover = createRadarImageryHandover({
   // texture teardown and re-upload on EVERY six-frame playback cycle.
   // Mobile retains its established three-layer memory ceiling. Longer loops
   // remain bounded; the genuine source PNGs and UTCs are never modified.
-  maxRetainedLayers:window.matchMedia?.("(max-width:700px)").matches?2:5
+  maxRetainedLayers:window.matchMedia?.("(max-width:700px)").matches?2:5,
+  verifyNativeTexture:true
 });
 let additionalRadarSiteIds=[];
 let previousPrimaryRadarId=null;

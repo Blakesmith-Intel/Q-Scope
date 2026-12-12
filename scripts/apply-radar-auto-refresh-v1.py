@@ -430,12 +430,13 @@ inject_once(
   // texture teardown and re-upload on EVERY six-frame playback cycle.
   // Mobile retains its established three-layer memory ceiling. Longer loops
   // remain bounded; the genuine source PNGs and UTCs are never modified.
-  maxRetainedLayers:window.matchMedia?.("(max-width:700px)").matches?2:5
+  maxRetainedLayers:window.matchMedia?.("(max-width:700px)").matches?2:5,
+  verifyNativeTexture:true
 });'''
 )
 replace_once(
     "radar-imagery-handover-v1.js?v=9.18.5-deferred-retire",
-    "radar-imagery-handover-v1.js?v=20261103-decoded-two-boundary-v1"
+    "radar-imagery-handover-v1.js?v=20261212-primary-texture-ready-v1"
 )
 # Render safety: the accepted helper remains the same except that obsolete
 # high-resolution radar GPU layers are no longer destroyed synchronously
@@ -490,7 +491,7 @@ for relative, marker in (
     page = site / relative
     html = page.read_text(encoding="utf-8")
     assert html.count(marker) == 1, f"Cannot refresh production browser cache: {marker}"
-    html = html.replace(marker, marker + "v10.2.43-incremental-radar-v10.2.41-radar-camera-continuity-", 1)
+    html = html.replace(marker, marker + "20261212-primary-texture-ready-v1-v10.2.43-incremental-radar-v10.2.41-radar-camera-continuity-", 1)
     page.write_text(html, encoding="utf-8")
 
 # Preserve the existing V10.2.38 marker, and append a new independent
@@ -526,6 +527,9 @@ assert "cacheFrameBudget=automatic?9" in data
 assert "bounded-site-indexeddb" in data
 assert "noninterruptingBackfill && latestFrame?.observedUtc===oldTime" in data
 assert "maxRetainedLayers" in (site / "src/radar-imagery-handover-v1.js").read_text()
+assert "verifyNativeTexture:true" in data
+assert "20261212-primary-texture-ready-v1" in data
+assert "primaryRadarTextureReady" in (site / "src/radar-imagery-handover-v1.js").read_text()
 assert (site / "src/radar-lifecycle-diagnostics-v1.js").exists()
 with (site / "BUILD.txt").open("a", encoding="utf-8") as build:
     build.write("V10.2.43 CANDIDATE — INCREMENTAL RADAR APPEND / GYMPIE GLADSTONE DIAGNOSTICS (review only)\\n")

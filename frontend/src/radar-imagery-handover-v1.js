@@ -3,13 +3,46 @@
 // Keep the previous measured/inferred image visible until the incoming image
 // has been added to the globe AND its queued imagery tiles have rendered.
 // Never expose the bare basemap between successive radar observations.
+// Cesium 1.145 globe-render tile adapter. A decoded PNG (CPU) and
+// globe.tilesLoaded (all providers) are not proof of this layer's texture.
+// SingleTile primary radar uses an ordinary, non-antimeridian rectangle.
+// Unknown renderer internals fail closed; the visible scan is retained.
+export function primaryRadarTextureReady(scene, layer) {
+  const tiles=scene.globe?._surface?._tilesToRender;
+  const rectangle=layer?.imageryProvider?.rectangle;
+  const valid=r=>r && [r.west,r.south,r.east,r.north].every(Number.isFinite) &&
+    r.west<=r.east && r.south<=r.north;
+  if(!Array.isArray(tiles) || !tiles.length || !valid(rectangle))return false;
+  for(const tile of tiles) {
+    const r=tile.rectangle;
+    if(!valid(r))return false;
+    if(r.east<=rectangle.west || r.west>=rectangle.east ||
+       r.north<=rectangle.south || r.south>=rectangle.north)continue;
+    const imagery=tile.data?.imagery;
+    if(!Array.isArray(imagery))return false;
+    const matches=imagery.filter(item=>
+      item.readyImagery?.imageryLayer===layer ||
+      item.loadingImagery?.imageryLayer===layer);
+    if(!matches.length)return false;
+    for(const item of matches) {
+      const ready=item.readyImagery;
+      if(ready?.imageryLayer!==layer || item.loadingImagery)return false;
+      const texture=item.useWebMercatorT ? ready.textureWebMercator : ready.texture;
+      if(!texture || texture.isDestroyed?.())return false;
+    }
+  }
+  // An off-screen radar rectangle requires no on-screen texture.
+  return true;
+}
+
 export function createRadarImageryHandover({
   imageryLayers, scene, setTimeoutImpl = setTimeout,
   clearTimeoutImpl = clearTimeout,
   retireLayer = null,
   // Reuse only a bounded number of PREVIOUSLY RENDERED original-source
   // primary radar layers. Other consumers retain legacy disposal unchanged.
-  maxRetainedLayers = 0
+  maxRetainedLayers = 0,
+  verifyNativeTexture = false
 }) {
   if (!imageryLayers || !scene?.postRender) {
     throw new TypeError("Radar imagery handover needs Cesium imagery and render events");
@@ -31,8 +64,8 @@ export function createRadarImageryHandover({
       safeRemove(layer);
       return;
     }
-    // The image stays GPU-ready but invisible, retaining the exact native
-    // source pixels until that genuine frame is selected again.
+    // Keep the layer object, but hidden imagery can lose globe tile/texture
+    // associations. Verify readiness again each time it is reactivated.
     layer.alpha=0;
     layer.show=false;
     retained.delete(layer.imageryProvider);
@@ -168,18 +201,14 @@ export function createRadarImageryHandover({
           return;
         }
         frames++;
-        // Cesium's documented signal covers queued terrain and imagery
-        // for this view. Two consecutive rendered frames avoid a single
-        // stale true immediately after the layer was inserted.
-        // The native BoM SingleTile image was decoded before staging.
-        // After TWO completed Cesium render boundaries, reveal the matching
-        // original-source image and 3-D together. A third unnecessary scene
-        // render previously stalled on unrelated GPU/map work in Chromium.
-        // Non-predecoded imagery still requires Cesium's tilesLoaded signal.
-        const imageReady = scene.globe?.tilesLoaded === true ||
-          (decodedSingleTile && frames >= 2);
+        // Primary native radar must demonstrate a ready texture on every
+        // rendered globe tile intersecting its image, even for cached layers.
+        // Other imagery consumers retain their established handover policy.
+        const strict=verifyNativeTexture && decodedSingleTile;
+        const imageReady = strict ? primaryRadarTextureReady(scene,layer) :
+          (scene.globe?.tilesLoaded === true || (decodedSingleTile && frames >= 2));
         consecutiveReady = imageReady ? consecutiveReady + 1 : 0;
-        if (frames >= 2 && consecutiveReady >= (decodedSingleTile ? 1 : 2)) {
+        if (frames >= 2 && consecutiveReady >= (strict || !decodedSingleTile ? 2 : 1)) {
           finish(true);
         } else {
           scene.requestRender();

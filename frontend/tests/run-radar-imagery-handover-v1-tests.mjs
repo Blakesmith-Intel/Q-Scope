@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createRadarImageryHandover } from "../src/radar-imagery-handover-v1.js";
+import { createRadarImageryHandover, primaryRadarTextureReady } from "../src/radar-imagery-handover-v1.js";
 
-function fixture({maxRetainedLayers=0}={}) {
+function fixture({maxRetainedLayers=0,verifyNativeTexture=false}={}) {
   const listeners=new Set(), layers=[], queue=[], removed=[];
   let nextId=0;
   const scene={globe:{tilesLoaded:false},requests:0,
@@ -19,7 +19,7 @@ function fixture({maxRetainedLayers=0}={}) {
   const api=createRadarImageryHandover({imageryLayers,scene,
     setTimeoutImpl:fn=>{queue.push(fn);return ++nextId},
     clearTimeoutImpl:()=>{},
-    maxRetainedLayers});
+    maxRetainedLayers,verifyNativeTexture});
   const fire=()=>[...listeners].forEach(fn=>fn());
   return {scene,layers,removed,api,fire,queue,listeners};
 }
@@ -217,4 +217,91 @@ assert.match(warmHistory,/attempted>=MAX_BACKGROUND_HISTORY_ATTEMPTS/,
   "failed source requests also count towards the finite background budget");
 assert.doesNotMatch(warmHistory,/radarFrameCache\.set\(/,
   "background archival must not fill the decoded live playback RAM cache");
+
+// Primary production gate: actual rendered globe tile imagery, not a CPU
+// decode, global terrain completion or a fixed number of render boundaries.
+const strict=fixture({maxRetainedLayers:5,verifyNativeTexture:true});
+const rect={west:0,south:0,east:1,north:1};
+const layerFor=i=>({imageryProvider:{rectangle:rect,source:i},alpha:1,show:true});
+const globeTile=(west=0,east=1)=>({rectangle:{west,east,south:0,north:1},data:{imagery:[]}});
+const left=globeTile(0,.5),right=globeTile(.5,1),outside=globeTile(2,3);
+strict.scene.globe._surface={_tilesToRender:[left,right,outside]};
+const oldStrict=layerFor(0);
+assert.equal(await strict.api.replace(oldStrict,{decodedSingleTile:true,cacheEligible:true,alpha:.65}),true);
+const incoming=layerFor(1);
+const pendingImagery=layer=>({loadingImagery:{imageryLayer:layer}});
+const renderedImagery=layer=>({readyImagery:{imageryLayer:layer,texture:{isDestroyed:()=>false}}});
+let committed=0;
+const strictSwap=strict.api.replace(incoming,{decodedSingleTile:true,cacheEligible:true,alpha:.65,beforeReveal:()=>committed++});
+left.data.imagery=[pendingImagery(incoming)];
+right.data.imagery=[renderedImagery(oldStrict)];
+strict.scene.globe.tilesLoaded=true;
+for(let i=0;i<5;i++)strict.fire();
+assert.equal(strict.api.currentLayer,oldStrict,"global loaded plus five render boundaries cannot reveal missing radar texture");
+assert.equal(oldStrict.alpha,.65);
+assert.equal(committed,0);
+left.data.imagery=[renderedImagery(incoming)];
+strict.fire();strict.fire();
+assert.equal(strict.api.currentLayer,oldStrict,"partial globe coverage cannot retire the old observation");
+right.data.imagery=[{readyImagery:{imageryLayer:incoming,texture:{isDestroyed:()=>true}}}];
+strict.fire();strict.fire();
+assert.equal(strict.api.currentLayer,oldStrict,"destroyed texture cannot be reused");
+right.data.imagery=[{readyImagery:{imageryLayer:incoming,texture:{},textureWebMercator:{}},useWebMercatorT:true,loadingImagery:{imageryLayer:incoming}}];
+strict.fire();strict.fire();
+assert.equal(strict.api.currentLayer,oldStrict,"loading association is not ready");
+right.data.imagery=[renderedImagery(incoming)];
+strict.scene.globe.tilesLoaded=false;
+strict.fire();
+assert.equal(strict.api.currentLayer,oldStrict,"one readiness boundary is insufficient");
+strict.fire();
+assert.equal(await strictSwap,true);
+assert.equal(committed,1);
+assert.equal(incoming.alpha,.65);
+assert.equal(oldStrict.show,false);
+assert.equal(strict.api.currentLayer,incoming);
+
+// Hidden cached layers can lose their terrain associations. Revalidate them
+// before switching, including a full seven-scan cycle and wraparound.
+const cacheSwap=strict.api.replace({imageryProvider:oldStrict.imageryProvider},{decodedSingleTile:true,cacheEligible:true,alpha:.65});
+strict.fire();strict.fire();
+assert.equal(strict.api.currentLayer,incoming,"cached layer must demonstrate fresh texture readiness");
+left.data.imagery=[renderedImagery(oldStrict)];
+right.data.imagery=[renderedImagery(oldStrict)];
+strict.fire();strict.fire();
+assert.equal(await cacheSwap,true);
+assert.equal(strict.api.currentLayer,oldStrict,"reuse cached layer only after readiness");
+const sequence=[oldStrict,incoming,...Array.from({length:5},(_,i)=>layerFor(i+2))];
+for(let cycle=0;cycle<2;cycle++){
+  for(let i=1;i<=7;i++){
+    const provider=sequence[i%7].imageryProvider;
+    const candidate={imageryProvider:provider,show:true,alpha:1};
+    const prior=strict.api.currentLayer;
+    const swap=strict.api.replace(candidate,{decodedSingleTile:true,cacheEligible:true,alpha:.65});
+    const staged=strict.layers.find(l=>l.imageryProvider===provider);
+    left.data.imagery=[pendingImagery(staged)];
+    right.data.imagery=[pendingImagery(staged)];
+    strict.fire();strict.fire();
+    assert.equal(strict.api.currentLayer,prior,"no bare-map transition");
+    assert.equal(prior.alpha,.65);
+    left.data.imagery=[renderedImagery(staged)];
+    right.data.imagery=[renderedImagery(staged)];
+    strict.fire();strict.fire();
+    assert.equal(await swap,true);
+    assert.equal(strict.api.currentLayer.imageryProvider,provider);
+    assert(strict.layers.length<=6,"retain existing desktop memory bound even with seven scans");
+  }
+}
+const bad=layerFor(8),prior=strict.api.currentLayer;
+const badSwap=strict.api.replace(bad,{decodedSingleTile:true,cacheEligible:true});
+delete strict.scene.globe._surface;
+strict.fire();strict.fire();
+assert.equal(primaryRadarTextureReady(strict.scene,bad),false,"unknown renderer must fail closed");
+strict.queue.at(-1)();
+assert.equal(await badSwap,false);
+assert.equal(strict.api.currentLayer,prior);
+assert.equal(prior.alpha,.65);
+strict.api.reset();
+assert.equal(strict.layers.length,0);
+assert.ok(runtime.includes("verifyNativeTexture:true"),"strict texture gate must be enabled for primary production radar");
+
 console.log("PASS native-resolution primary 2-D/3-D handover, six-frame desktop GPU reuse, three-layer mobile bound, finite disk-only history catch-up and unchanged source quality.");
