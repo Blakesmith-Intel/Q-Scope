@@ -9,7 +9,7 @@ const root=process.cwd(),types={".js":"text/javascript",".json":"application/jso
 const server=createServer(async(req,res)=>{
   try{
     const path=new URL(req.url,"http://localhost").pathname;
-    if(path==="/"){res.setHeader("Content-Type","text/html");res.end('<!doctype html><style>html,body,#map{width:100%;height:100%;margin:0}</style><div id="map"></div><script>window.CESIUM_BASE_URL="/node_modules/cesium/Build/Cesium/"</script><script src="/node_modules/cesium/Build/Cesium/Cesium.js"></script>');return;}
+    if(path==="/"){res.setHeader("Content-Type","text/html");res.end('<!doctype html><style>html,body,#map,.cesium-viewer,.cesium-viewer-cesiumWidgetContainer,.cesium-widget,.cesium-widget canvas{width:100%;height:100%;margin:0;display:block}</style><div id="map"></div><script>window.CESIUM_BASE_URL="/node_modules/cesium/Build/Cesium/"</script><script src="/node_modules/cesium/Build/Cesium/Cesium.js"></script>');return;}
     const file=resolve(root,"."+path);if(!file.startsWith(root+"/"))throw Error("path");
     res.setHeader("Content-Type",types[extname(file)]||"application/octet-stream");res.end(await readFile(file));
   }catch{res.statusCode=404;res.end();}
@@ -61,6 +61,9 @@ try{
   assert(close<wide/2,"zoom must request tighter native tile bounds");
   console.log("PASS actual Cesium WebGL WMS zoom-dependent request extents",{wide,close,wideRequests:calls[0].length,closeRequests:calls[1].length});
   await page.evaluate(()=>window.testViewer.destroy());
+  // Use a fresh document and WebGL context for the production playback test.
+  await page.reload();
+  await page.waitForFunction(()=>window.Cesium?.Viewer);
   // Exercise the actual production mount, not a mock provider object.
   const names=[0,10,20,30].map(m=>"wztsli:lightning_en_2026121214"+String(m).padStart(2,"0"));
   const xml='<WMS_Capabilities xmlns="http://www.opengis.net/wms"><Capability>'+names.map(n=>'<Layer><Name>'+n+'</Name></Layer>').join("")+'</Capability></WMS_Capabilities>';
@@ -111,6 +114,7 @@ try{
       throw Error("Four actual texture-ready retained layers were not prepared: "+JSON.stringify({layers:layers().length,status:status.textContent,ready:layers().map(l=>primaryRadarTextureReady(scene,l))}));
     await frame();await frame();
     const original=layers();
+    if(scene.context._gl.drawingBufferWidth<800||scene.context._gl.drawingBufferHeight<600)throw Error("Unexpected browser drawing buffer dimensions");
     const sample=()=>{
       const gl=scene.context._gl,w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
       // Read the presented default framebuffer synchronously during postRender.
