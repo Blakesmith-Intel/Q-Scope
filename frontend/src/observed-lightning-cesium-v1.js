@@ -82,9 +82,9 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
       viewer.imageryLayers.raiseToTop(incoming);layer=incoming;scene.requestRender();
     },
     onStatus:s=>{
-      if(s.state==="shown")text("Weatherzone edition "+s.editionUtc.replace("T"," ").slice(0,16)+" UTC · "+s.lagMinutes+" min behind radar · observational only");
-      else if(s.state==="off")text("Lightning off · Weatherzone · observational awareness only");
-      else text("Lightning "+s.state+" · not an all-clear");
+      if(s.state==="shown")text("Weatherzone edition "+s.editionUtc.replace("T"," ").slice(0,16)+" UTC · "+s.lagMinutes+" min behind radar");
+      else if(s.state==="off")text("Lightning off · Weatherzone");
+      else text("Lightning "+s.state+"");
     }
   });
   function genuine(frame){
@@ -102,12 +102,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   }
   async function refresh(){
     if(!enabled()||document.hidden)return;
-    if(loadingCatalogue){
-      const previous=loadingCatalogue;
-      await previous;
-      if(enabled()&&!lastCatalogue&&!loadingCatalogue)return refresh();
-      return;
-    }
+    if(loadingCatalogue)return loadingCatalogue;
     const token=epoch;
     loadingCatalogue=(async()=>{
       try{
@@ -119,7 +114,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
         onRadarFrame(getFrame());
         void api.preload((getFrames()||[]).filter(genuine).map(f=>f.observedUtc));
       }catch{
-        if(enabled()&&token===epoch){api.setCatalogue([]);text("Lightning source unavailable · not an all-clear");}
+        if(enabled()&&token===epoch){api.setCatalogue([]);text("Lightning source unavailable");}
       }
     })().finally(()=>{loadingCatalogue=null;});
     return loadingCatalogue;
