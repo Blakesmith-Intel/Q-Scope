@@ -62,7 +62,7 @@ export async function fetchLightningPart(part,{fetchImpl=fetch,signal}={}){
     const q=new URLSearchParams({service:"WFS",version:"2.0.0",request:"GetFeature",
       typeNames:part.name,outputFormat:"application/json",srsName:CRS,CQL_FILTER:filter,
       sortBy:"timestamp A",count:String(PAGE_SIZE),startIndex:String(offset)});
-    const response=await fetchImpl(ENDPOINT+"?"+q,{mode:"cors",credentials:"omit",signal});
+    const response=await fetchImpl(ENDPOINT+"?"+q,{mode:"cors",credentials:"omit",cache:"no-store",signal});
     if(!response.ok)throw Error("Lightning HTTP "+response.status);
     const json=await response.json(),n=Number(json.numberMatched??json.totalFeatures);
     if(!Number.isSafeInteger(n)||n<0||n>MAX_EVENTS||!Array.isArray(json.features)||
