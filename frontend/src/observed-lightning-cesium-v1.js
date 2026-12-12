@@ -45,13 +45,14 @@ async function catalogue(){
 export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   enabledInput,opacityInput,opacityOutput,statusElement,retireLayer}){
   if(!enabledInput||!opacityInput||!statusElement)return null;
-  let layer=null,timer=null,loadingCatalogue=null,lastCatalogue=0,epoch=0,disposed=false,visibleFrame=null;
+  let layer=null,timer=null,loadingCatalogue=null,lastCatalogue=0,epoch=0,disposed=false,visibleFrame=null,removeTileError=null;
   const enabled=()=>enabledInput.checked&&!disposed;
   const text=value=>{statusElement.textContent=value;};
   const alpha=()=>Math.max(0,Math.min(1,Number(opacityInput.value)/100));
   function hide(){
     if(!layer)return;
     const old=layer;layer=null;old.alpha=0;old.show=false;
+    removeTileError?.();removeTileError=null;
     if(!retireLayer?.(old))viewer.imageryLayers.remove(old,true);
     scene.requestRender();
   }
@@ -64,7 +65,13 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
         magnificationFilter:Cesium.TextureMagnificationFilter.NEAREST,
         minificationFilter:Cesium.TextureMinificationFilter.LINEAR});
       viewer.imageryLayers.add(incoming);
-      viewer.imageryLayers.raiseToTop(incoming);layer=incoming;scene.requestRender();
+      viewer.imageryLayers.raiseToTop(incoming);layer=incoming;
+      removeTileError=provider.errorEvent?.addEventListener(error=>{
+        if(layer!==incoming)return;
+        error.retry=false;
+        text("Lightning imagery unavailable · Weatherzone");
+      });
+      scene.requestRender();
     },
     onStatus:s=>{
       if(s.state==="shown")text("Weatherzone edition "+s.editionUtc.replace("T"," ").slice(0,16)+" UTC · "+s.lagMinutes+" min behind radar");
