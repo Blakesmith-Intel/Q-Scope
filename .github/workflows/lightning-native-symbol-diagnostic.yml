@@ -52,4 +52,13 @@ jobs:
                               if mask[k]:mask[k]=0;stack.append(k)
                   sizes.append((x1-x0+1,y1-y0+1))
               print("COMPONENT_DIMENSIONS",Counter(sizes).most_common(15),"max",max(sizes,default=None,key=lambda p:p[0]*p[1]))
+          # Native tiled client contract: WMS 1.1.1 geographic tile.
+          raw=get({"service":"WMS","version":"1.1.1","request":"GetMap","layers":target,"styles":"lightning_white","srs":"EPSG:4326","bbox":"150,-29,153.5,-26.5","width":256,"height":256,"format":"image/png","transparent":"true"})
+          tile=Image.open(io.BytesIO(raw)).convert("RGBA")
+          assert tile.size==(256,256)
+          print("NATIVE_TILE",tile.size,"nontransparent",sum(tile.getchannel("A").histogram()[1:]))
+          try:
+              legend=get({"service":"WMS","version":"1.1.1","request":"GetLegendGraphic","layer":target,"style":"lightning_white","format":"application/json"})
+              print("LEGEND_JSON",legend.decode()[:12000])
+          except Exception as err:print("LEGEND_UNVERIFIED",str(err))
           PY
