@@ -44,13 +44,18 @@ jobs:
           test "$(head -c 5 docs/STORMTRACKER_LAYERS_INFORMATION.pdf)" = '%PDF-'
           echo "Checking exact restore branch"
           test "$(git rev-parse "refs/remotes/origin/$branch")" = "$sha"
-          echo "Creating annotated tag if absent"
-          existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha' 2>/dev/null || true)"
-          if [ -z "$existing" ]; then
-            object="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$tag" -f object="$sha" -f type=commit -f message="Q-SCOPE 13 December 2026 operator-approved exact production restore source; Pages 49011345703; PR 379 review 49011127456; operator accepted automatic lightning refresh." --jq '.sha')"
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$object" >/dev/null
+          echo "Checking remote tag before annotated creation"
+          remote="$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")"
+          if [ -z "$remote" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" "$sha" -m "Q-SCOPE 13 December 2026 operator-approved exact production restore source; Pages 49011345703; PR 379 review 49011127456; operator accepted automatic lightning refresh."
+            git push origin "refs/tags/$tag:refs/tags/$tag"
+          else
+            test "$(git cat-file -t "refs/tags/$tag")" = tag
+            test "$(git rev-parse "refs/tags/$tag^{}")" = "$sha"
           fi
-          tag_object="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object" --jq '.object.sha')" = "$sha"
+          remote="$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")"
+          test "$(awk -v ref="refs/tags/$tag^{}" '$2 == ref {print $1}' <<< "$remote")" = "$sha"
           test "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$sha"
           echo "SEALED $tag and $branch => $sha"
