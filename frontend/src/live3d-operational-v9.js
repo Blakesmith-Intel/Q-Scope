@@ -106,7 +106,7 @@ import {
   canMotionInterpolateRadar,createRadarMotionTransition,radarMotionStepsForSpeed
 } from "./radar-motion-interpolation-v1.js?v=9.16.7-motion";
 import { createRadarImageryHandover } from "./radar-imagery-handover-v1.js?v=20261212-primary-texture-ready-v1";
-import { mountObservedLightning } from "./observed-lightning-cesium-v1.js?v=20261212-lightning-native-symbols-v2";
+import { mountObservedLightning } from "./observed-lightning-cesium-v1.js?v=20261213-street-contrast-v1";
 import {MAX_DISPLAY_RADAR_SITES,chooseSupplementalRadarSites,
   fitSelectedRadarSites,createSupplementalRadarDisplay
 } from "./multi-radar-display-v9.js?v=render-provider-cache-20261016-v1";
@@ -552,6 +552,7 @@ if(window.location.pathname.includes("/preview/incremental-3d/") ||
 let queenslandTownLabels = null;
 let queenslandStateBorder = null;
 function syncBasemapReferenceLayer(basemapId) {
+  observedLightning?.setBasemap(basemapId);
   if (!queenslandStateBorder) {
     queenslandStateBorder = createQueenslandStateBorderLayer({
       viewer,
