@@ -45,6 +45,9 @@ try{
     const getCollection=()=>{for(let i=0;i<viewer.scene.primitives.length;i++){const p=viewer.scene.primitives.get(i);if(p instanceof Cesium.BillboardCollection)return p;}};
     window.test={viewer,ctrl,frames,getCollection};
     // Capture the actual 60-second refresh callback so regression does not need a real-time sleep.
+    // Fix source age independently of the wall-clock ten-minute boundary.
+    const realNow=Date.now.bind(Date),clockOffset=t+11*60000-realNow();
+    Date.now=()=>realNow()+clockOffset;
     const nativeInterval=window.setInterval;
     window.setInterval=(fn,ms,...args)=>{
       if(ms===60000)test.refreshTick=fn;
