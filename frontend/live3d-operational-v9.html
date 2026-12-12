@@ -58,7 +58,7 @@
       </div>
       <!-- Observed lightning is independently controlled; off by default. -->
       <section class="opacity-controls" id="observedLightningControls" aria-label="Observed lightning">
-        <label><input id="observedLightningEnabled" type="checkbox"> <span style="color:#ff42ed;font-weight:bold">✚</span> Observed lightning</label>
+        <label><input id="observedLightningEnabled" type="checkbox"> <span style="color:#fff;font-weight:bold">✚</span> Observed lightning</label>
         <label for="observedLightningOpacity">Lightning opacity <output id="observedLightningOpacityValue" for="observedLightningOpacity">100%</output></label>
         <input id="observedLightningOpacity" type="range" min="0" max="100" step="5" value="100" disabled>
         <small id="observedLightningStatus" role="status" aria-live="off">Lightning off · Weatherzone</small>
@@ -185,14 +185,11 @@
       <strong class="velocity-title">BoM Doppler radial velocity · km/h</strong>
       <div id="dopplerVelocityLegend"><span class="note">BoM Doppler legend appears when a valid wind source is available.</span></div>
       <!-- Native lightning symbol legend -->
-      <div id="observedLightningLegend" hidden style="padding:5px 0;line-height:1.4">
-        <strong>Observed lightning · Weatherzone</strong>
-        <div style="display:flex;align-items:center;gap:6px"><span aria-hidden="true" style="display:inline-block;width:18px;color:#fff;text-shadow:0 0 2px #000;font-size:16px;font-weight:bold;text-align:center">□</span> Cloud-to-cloud (white)</div>
-        <div style="display:flex;align-items:center;gap:6px"><span aria-hidden="true" style="display:inline-block;width:18px;color:#ff42ed;font-size:16px;font-weight:bold;text-align:center">+</span> Negative cloud-to-ground (purple)</div>
-        <div style="display:flex;align-items:center;gap:6px"><span aria-hidden="true" style="display:inline-block;width:18px;color:#ff42ed;font-size:16px;font-weight:bold;text-align:center">×</span> Positive cloud-to-ground (purple)</div>
-        <div style="font-size:10px;margin-top:3px">Ground strikes are purple regardless of polarity. White squares indicate lightning between clouds.</div>
-        <div style="font-size:10px">10-minute source editions matched to radar playback.</div>
-        <div id="observedLightningLegendTime" style="font-size:10px;font-variant-numeric:tabular-nums;margin-top:3px">Lightning off · Weatherzone</div>
+      <div id="observedLightningLegend" hidden style="padding:4px 0;line-height:1.5">
+        <strong>Observed lightning</strong>
+        <div><span aria-hidden="true" style="display:inline-block;width:17px;color:#fff;text-shadow:0 0 2px #000;font-weight:bold;text-align:center">+</span> Negative cloud-to-ground</div>
+        <div><span aria-hidden="true" style="display:inline-block;width:17px;color:#fff;text-shadow:0 0 2px #000;font-weight:bold;text-align:center">×</span> Positive cloud-to-ground</div>
+        <div><span aria-hidden="true" style="display:inline-block;width:17px;color:#fff;text-shadow:0 0 2px #000;font-weight:bold;text-align:center">□</span> Cloud-to-cloud</div>
       </div>
       <div class="support-scale"><span><i class="support-dot support-high"></i>High support</span><span><i class="support-dot support-medium"></i>Medium</span><span><i class="support-dot support-low"></i>Low</span></div>
       <div class="note">3-D is inferred. Doppler is radial velocity, not storm motion.</div>
