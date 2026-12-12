@@ -1,6 +1,6 @@
-import {paletteFor,windowPlan,mergeStrikes,fetchLightningPart,selectStrikes,MAX_EVENTS} from "./observed-lightning-temporal-v1.js?v=20261213-temporal-v1";
+import {paletteFor,windowPlan,mergeStrikes,fetchLightningPart,selectStrikes,MAX_EVENTS} from "./observed-lightning-temporal-v1.js?v=20261213-temporal-v2";
 const ENDPOINT="https://geo.weatherzone.com.au/external-essential/wms";
-const REFRESH=60000,CATALOGUE_TTL=60000,MARKER_SIZE=7;
+const REFRESH=60000,CATALOGUE_TTL=60000,ARCHIVE_SETTLE=20*60000,MARKER_SIZE=7;
 export const LIGHTNING_MARKER_SIZE=MARKER_SIZE;
 const genuineTime=f=>f?.observedUtc&&!f.sourceMetadata?.temporalInference?Date.parse(f.observedUtc):NaN;
 function makeSymbol(shape){
@@ -14,7 +14,7 @@ function makeSymbol(shape){
 }
 async function loadCatalogue(signal){
   const q=new URLSearchParams({service:"WMS",request:"GetCapabilities"});
-  const r=await fetch(ENDPOINT+"?"+q,{mode:"cors",credentials:"omit",signal});
+  const r=await fetch(ENDPOINT+"?"+q,{mode:"cors",credentials:"omit",cache:"no-store",signal});
   if(!r.ok)throw Error("Lightning catalogue HTTP "+r.status);
   const xml=new DOMParser().parseFromString(await r.text(),"application/xml");
   if(xml.documentElement.localName!=="WMS_Capabilities")throw Error("Invalid lightning catalogue");
@@ -100,11 +100,14 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
         if(!plan)return;
         const batches=[];
         for(const part of plan.parts){
-          let rows=part.immutable?archive.get(part.name):null;
+          // A recently published edition may still receive delayed observations.
+          // Revalidate it until settled; only older complete bins enter the bounded archive.
+          const settled=part.immutable&&part.end<=now-ARCHIVE_SETTLE;
+          let rows=settled?archive.get(part.name):null;
           if(!rows){
             rows=await fetchLightningPart(part,{signal:controller.signal});
             if(token!==epoch||!enabled())return;
-            if(part.immutable){archive.set(part.name,rows);while(archive.size>9)archive.delete(archive.keys().next().value);}
+            if(settled){archive.set(part.name,rows);while(archive.size>9)archive.delete(archive.keys().next().value);}
           }
           batches.push(rows);
         }
@@ -115,9 +118,11 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
         // Discard observations outside the new cached playback window only
         // after a complete replacement snapshot has been assembled.
         for(const [key,b] of pool)if(!keys.has(key)){collection?.remove(b);pool.delete(key);visible.delete(key);}
-        snapshot={start:plan.start,end:plan.end,rows};sourceError=false;render();
+        snapshot={start:plan.start,end:plan.end,rows};sourceError=false;
+        statusElement.title="Last successful lightning retrieval: "+new Date().toISOString();
+        render();
       }catch(e){
-        if(token===epoch&&enabled()){sourceError=true;render();}
+        if(token===epoch&&enabled()){sourceError=true;catalogueAt=0;render();}
       }finally{
         clearTimeout(timeout);
         if(abort===controller){abort=null;job=null;}

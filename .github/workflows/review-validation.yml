@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   browser-regression:
-    runs-on: ${{ (github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'fix/radar-texture-handover-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))) && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ ((github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'fix/lightning-live-refresh-20261213') || github.head_ref == 'fix/radar-texture-handover-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))) && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -123,7 +123,7 @@ jobs:
           ! grep -Fq 'isWindHookQaPreview' _site/src/live3d-operational-v9.js
 
       - name: Audit final root navigation and map package (no deployment)
-        if: github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'feature/flood-warning-lga-v1' || github.head_ref == 'feature/flood-polygon-details-20261205' || github.head_ref == 'fix/water-notice-retention-20261205' || github.head_ref == 'fix/flood-warning-persistence-20261205' || github.head_ref == 'fix/tablelands-water-notice-lifecycle' || github.head_ref == 'fix/radar-texture-handover-20261212' || github.head_ref == 'research/lightning-wms-feasibility-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))
+        if: (github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'fix/lightning-live-refresh-20261213') || github.head_ref == 'feature/flood-warning-lga-v1' || github.head_ref == 'feature/flood-polygon-details-20261205' || github.head_ref == 'fix/water-notice-retention-20261205' || github.head_ref == 'fix/flood-warning-persistence-20261205' || github.head_ref == 'fix/tablelands-water-notice-lifecycle' || github.head_ref == 'fix/radar-texture-handover-20261212' || github.head_ref == 'research/lightning-wms-feasibility-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -161,7 +161,7 @@ jobs:
           ! grep -Fq 'SingleTileImageryProvider' _site/src/observed-lightning-cesium-v1.js
 
       - name: Verify temporal lightning with actual Cesium and final sealed package
-        if: github.head_ref == 'feature/lightning-temporal-persistence'
+        if: (github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'fix/lightning-live-refresh-20261213')
         timeout-minutes: 8
         run: |
           npm install --no-save --package-lock=false cesium@1.145.0 playwright@1.56.1
@@ -169,7 +169,7 @@ jobs:
           node frontend/tests/run-observed-lightning-temporal-v1-tests.mjs
           node frontend/tests/verify-lightning-temporal-browser.mjs
           node --check _site/src/observed-lightning-vector-v1.js
-          grep -Fq 'observed-lightning-vector-v1.js?v=20261213-temporal-v1' _site/src/live3d-operational-v9.js
+          grep -Fq 'observed-lightning-vector-v1.js?v=20261213-temporal-v2' _site/src/live3d-operational-v9.js
           grep -Fq 'observedLightning?.setBasemap(basemapId)' _site/src/live3d-operational-v9.js
           grep -Fq 'data-lightning-age="2"' _site/live3d-operational-v9.html
           cmp frontend/src/observed-lightning-vector-v1.js _site/src/observed-lightning-vector-v1.js

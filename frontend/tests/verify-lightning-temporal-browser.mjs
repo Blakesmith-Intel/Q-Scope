@@ -44,7 +44,22 @@ try{
     const ctrl=mountObservedLightning({viewer,scene:viewer.scene,Cesium,getFrame:()=>frames[0],getFrames:()=>frames,enabledInput:$("enabled"),opacityInput:$("opacity"),statusElement:$("status")});
     const getCollection=()=>{for(let i=0;i<viewer.scene.primitives.length;i++){const p=viewer.scene.primitives.get(i);if(p instanceof Cesium.BillboardCollection)return p;}};
     window.test={viewer,ctrl,frames,getCollection};
+    // Capture the actual 60-second refresh callback so regression does not need a real-time sleep.
+    // Fix source age independently of the wall-clock ten-minute boundary.
+    const realNow=Date.now.bind(Date),clockOffset=t+11*60000-realNow();
+    Date.now=()=>realNow()+clockOffset;
+    const nativeInterval=window.setInterval;
+    window.setInterval=(fn,ms,...args)=>{
+      if(ms===60000)test.refreshTick=fn;
+      return nativeInterval(fn,ms,...args);
+    };
+    const nativeFetch=window.fetch.bind(window);test.cacheModes=[];
+    window.fetch=(url,opts)=>{
+      if(String(url).startsWith("https://geo.weatherzone.com.au/"))test.cacheModes.push(opts?.cache);
+      return nativeFetch(url,opts);
+    };
     $("enabled").checked=true;$("enabled").dispatchEvent(new Event("change"));
+    window.setInterval=nativeInterval;
   },{t});
   await page.waitForFunction(()=>document.getElementById("status").textContent.includes("3 observations"),{},{timeout:30000});
   const read=()=>page.evaluate(()=>{
@@ -84,6 +99,26 @@ try{
   assert(satellitePixels&&satellitePixels.every(v=>v>=2&&v<=9),"Satellite marker must actually render at compact size: "+satellitePixels);
   await page.evaluate(()=>{test.ctrl.beforeRadarReveal(test.frames[0]);test.ctrl.onRadarFrame(test.frames[0]);});
   assert.equal((await read()).size,4);assert(await page.evaluate(()=>test.getCollection()===test.original));assert.equal(requests.length,before);
+  // Same page, same radar window: late source observations must appear on the
+  // periodic refresh, including one in the newest dated edition.
+  events.push({id:"late-archive",geometry:{type:"Point",coordinates:[152.25,-27.5]},properties:{timestamp:stamp(t-3*minute),type:"C.",amplitude:2}});
+  events.push({id:"late-live",geometry:{type:"Point",coordinates:[152.35,-27.5]},properties:{timestamp:stamp(t+8*minute),type:"GS",amplitude:-2}});
+  const priorCatalogue=requests.filter(q=>new URLSearchParams(q).get("request")==="GetCapabilities").length;
+  await page.evaluate(()=>{
+    const originalNow=Date.now.bind(Date);
+    Date.now=()=>originalNow()+61000;
+    test.ctrl.beforeRadarReveal(test.frames[1]);test.ctrl.onRadarFrame(test.frames[1]);
+    test.refreshTick();
+  });
+  await page.waitForFunction(()=>document.getElementById("status").textContent.includes("4 observations"),{},{timeout:30000});
+  assert.equal(requests.filter(q=>new URLSearchParams(q).get("request")==="GetCapabilities").length,priorCatalogue+1);
+  assert((await read()).shown.some(b=>Math.abs(b.position-152.25)<1e-6));
+  const afterRefresh=requests.length;
+  await page.evaluate(()=>{test.ctrl.beforeRadarReveal(test.frames[2]);test.ctrl.onRadarFrame(test.frames[2]);});
+  await page.waitForFunction(()=>document.getElementById("status").textContent.includes("5 observations"));
+  assert((await read()).shown.some(b=>Math.abs(b.position-152.35)<1e-6));
+  assert.equal(requests.length,afterRefresh);
+  assert(await page.evaluate(()=>test.cacheModes.length>0&&test.cacheModes.every(x=>x==="no-store")));
   assert.deepEqual(errors,[]);
   await page.evaluate(()=>{test.ctrl.dispose();test.viewer.destroy();});
   console.log("PASS actual Cesium fixed-size billboard collection, correct source coordinates, expiry, palette switching and no playback network requests");
