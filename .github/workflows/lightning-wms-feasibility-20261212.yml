@@ -1,0 +1,59 @@
+name: One-off public lightning WMS feasibility
+on:
+  push:
+    branches: [research/lightning-wms-feasibility-20261212]
+    paths: [.github/workflows/lightning-wms-feasibility-20261212.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-metadata:
+    if: github.ref == 'refs/heads/research/lightning-wms-feasibility-20261212'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check supplied public WMS metadata and origin compatibility
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request as u, urllib.error as e
+          import xml.etree.ElementTree as X
+          import json
+          from urllib.parse import urlencode
+          endpoint = "https://geo.weatherzone.com.au/external-essential/wms"
+          origin = "https://blakesmith-intel.github.io"
+          def local(tag): return tag.split("}")[-1]
+          def children(node, name): return [c for c in node if local(c.tag)==name]
+          def value(node,name):
+              c=children(node,name)
+              return (c[0].text or "").strip() if c else ""
+          try:
+              url=endpoint+"?"+urlencode({"service":"WMS","request":"GetCapabilities"})
+              req=u.Request(url,headers={"Origin":origin,"Accept":"application/xml,text/xml,*/*"})
+              with u.urlopen(req,timeout=20) as r:
+                  raw=r.read(2_000_001)
+                  print("METADATA HTTP",r.status,"bytes",len(raw),"type",r.headers.get("Content-Type"),"CORS",r.headers.get("Access-Control-Allow-Origin"),"cache",r.headers.get("Cache-Control"))
+              if len(raw)>2_000_000: raise ValueError("metadata exceeds bounded audit size")
+              root=X.fromstring(raw)
+              print("ROOT",local(root.tag),"version",root.attrib.get("version"))
+              if local(root.tag) not in ("WMS_Capabilities","WMT_MS_Capabilities"): raise ValueError("not WMS capabilities")
+              service=next((n for n in root if local(n.tag)=="Service"),None)
+              if service is not None:
+                  print("SERVICE",json.dumps({k:value(service,k) for k in ("Title","Fees","AccessConstraints")},ensure_ascii=True))
+              layers=[]
+              for node in root.iter():
+                  if local(node.tag)!="Layer": continue
+                  name,title=value(node,"Name"),value(node,"Title")
+                  if "lightning" not in (name+" "+title+" "+value(node,"Abstract")).lower(): continue
+                  layers.append({"name":name,"title":title,"queryable":node.attrib.get("queryable"),"crs":[c.text for c in node if local(c.tag) in ("CRS","SRS")],"bounds":[dict(c.attrib) if c.attrib else {local(k.tag):k.text for k in c} for c in node if local(c.tag) in ("BoundingBox","EX_GeographicBoundingBox","LatLonBoundingBox")],"dimensions":[{"attributes":dict(c.attrib),"value":(c.text or "")[:300]} for c in node if local(c.tag) in ("Dimension","Extent")]})
+              print("LIGHTNING LAYERS",json.dumps(layers,ensure_ascii=True))
+              for node in root.iter():
+                  if local(node.tag) in ("GetMap","GetFeatureInfo","GetLegendGraphic"):
+                      print("OPERATION",local(node.tag),"formats",[c.text for c in children(node,"Format")])
+              print("No imagery retrieved. Reuse permission and authorised Queensland coverage remain independent gates.")
+          except e.HTTPError as exc:
+              print("METADATA HTTP",exc.code,"CORS",exc.headers.get("Access-Control-Allow-Origin"))
+              print("STOP: service refusal or error; no retry, bypass, spoofed partner identity or credential use.")
+          except Exception as exc:
+              print("METADATA UNVERIFIED",type(exc).__name__,str(exc)[:250])
+          PY
