@@ -93,7 +93,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   const genuine=frame=>Boolean(frame?.observedUtc&&!frame.sourceMetadata?.temporalInference);
   const match=frame=>genuine(frame)?matchLightningEdition(editions,frame.observedUtc):null;
   function conceal(){
-    if(active){active=null;scene.requestRender();}
+    if(active){active.layer.alpha=stagedAlpha;active=null;scene.requestRender();}
   }
   function remove(entry){
     if(!entry)return;
@@ -117,7 +117,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
       remove(victim);
     }
     const provider=createLightningProvider(edition,Cesium);
-    const layer=new Cesium.ImageryLayer(provider,{alpha:()=>active?.layer===layer?alpha():stagedAlpha,show:true,
+    const layer=new Cesium.ImageryLayer(provider,{alpha:stagedAlpha,show:true,
       magnificationFilter:Cesium.TextureMagnificationFilter.NEAREST,
       minificationFilter:Cesium.TextureMinificationFilter.LINEAR});
     const entry={name:edition.name,layer,ready:false,readyFrames:0,unsubscribe:null};
@@ -137,9 +137,9 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   function reveal(){
     if(!enabled()||!desired)return;
     const entry=retained.get(desired.name);
-    if(!entry||!entry.ready)return;
+    if(!entry||!entry.ready||!primaryRadarTextureReady(scene,entry.layer))return;
     if(active!==entry){
-      conceal();active=entry;
+      conceal();active=entry;entry.layer.alpha=alpha();
       touch(entry);scene.requestRender();
     }
     const stamp=new Date(desired.editionMs);
@@ -186,17 +186,17 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
     visibleFrame=frame;
     if(!enabled())return;
     const next=match(frame);
-    if(!next||active?.name!==next.name)conceal();
+    if(!next)conceal();
     desired=next;
     if(!desired){text("Lightning unavailable · Weatherzone");return;}
-    try{warm();reveal();if(!active)text("Lightning loading · Weatherzone");}
+    try{warm();reveal();if(!active||active.name!==desired.name)text("Lightning loading · Weatherzone");}
     catch{conceal();text("Lightning unavailable · Weatherzone");}
     if(active)raiseAboveExternalLayers();
   }
   function beforeRadarReveal(frame){
     if(!enabled())return;
     const next=match(frame);
-    if(!next||active?.name!==next.name){desired=null;conceal();}
+    if(!next){desired=null;conceal();}
   }
   async function refresh(){
     if(!enabled()||document.hidden)return;
@@ -235,7 +235,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   enabledInput.addEventListener("change",change);
   opacityInput.addEventListener("input",()=>{
     if(opacityOutput)opacityOutput.textContent=opacityInput.value+"%";
-    if(active)scene.requestRender();
+    if(active){active.layer.alpha=alpha();scene.requestRender();}
   });
   const onVisibility=()=>{if(!document.hidden&&enabled())void refresh();};
   document.addEventListener("visibilitychange",onVisibility);
