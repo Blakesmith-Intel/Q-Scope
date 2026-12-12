@@ -52,7 +52,8 @@ try{
   const span=p=>{const b=p.bbox.split(",").map(Number);return Math.abs(b[2]-b[0]);};
   for(const p of calls.flat()){
     assert.equal(p.width,"256");assert.equal(p.height,"256");
-    assert.equal(p.styles,"lightning_white");assert.equal(p.layers,"wztsli:lightning_en_202612121340");
+    assert.equal(p.styles,"lightning_white,lightning_black");assert.equal(p.layers,"wztsli:lightning_en_202612121340,wztsli:lightning_en_202612121340");
+    assert.equal(p.cql_filter,"type = 'C.';type = 'GS'");
     assert.equal(p.srs,"EPSG:4326");assert.equal(p.transparent,"true");
     assert(Number.isFinite(span(p))&&span(p)>0);
   }
