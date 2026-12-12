@@ -463,8 +463,7 @@ data=data.replace(warm_anchor,warm_anchor+
     '  if (selectedLoopSelection() === "30") return;\n',1)
 assert 'six-published-scans-only-v1' in data
 assert 'No off-window historical downloads' in data
-# Candidate-only lightning wiring. The adapter itself has a compile-time
-# permission gate; it cannot contact the live service until separately approved.
+# Independent, default-off lightning overlay; no Worker or radar source changes.
 replace_once(
     'import { createRadarImageryHandover } from "./radar-imagery-handover-v1.js?v=20261212-primary-texture-ready-v1";',
     'import { createRadarImageryHandover } from "./radar-imagery-handover-v1.js?v=20261212-primary-texture-ready-v1";\nimport { mountObservedLightning } from "./observed-lightning-cesium-v1.js?v=20261212-lightning-v1";'
@@ -491,7 +490,8 @@ controls_end=controls.index('      <div id="dualSourceTimes"',controls_start)
 html_anchor='      <div id="dualSourceTimes"'
 assert html.count(html_anchor)==1, "Lightning controls anchor changed"
 page.write_text(html.replace(html_anchor,controls[controls_start:controls_end]+html_anchor,1),encoding="utf-8")
-assert "LIGHTNING_SOURCE_APPROVED=false" in (site/"src/observed-lightning-cesium-v1.js").read_text()
+assert "enabledInput.checked=false" in (site/"src/observed-lightning-cesium-v1.js").read_text()
+assert "LIGHTNING_SOURCE_APPROVED" not in (site/"src/observed-lightning-cesium-v1.js").read_text()
 
 app.write_text(data, encoding="utf-8")
 copyfile("frontend/src/live-loop-refresh-v1.js", site / "src/live-loop-refresh-v1.js")
