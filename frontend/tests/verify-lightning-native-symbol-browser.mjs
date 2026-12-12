@@ -133,7 +133,25 @@ try{
       if(active.length!==1||!active[0].imageryProvider.layers.split(",").includes(edition))throw Error("Missing or mismatched active edition "+edition);
       if(layers().length!==4||!original.every(l=>layers().includes(l)))throw Error("Texture cache churn");
       samples++;minPurple=Math.min(minPurple,p.purple);minWhite=Math.min(minWhite,p.white);
-      if(!p.purple||!p.white)throw Error("Missing classified symbol pixels "+JSON.stringify(p));
+      if(!p.purple||!p.white){
+        const layer=active[0],provider=layer.imageryProvider;
+        const tile=provider.tilingScheme.positionToTileXY(Cesium.Cartographic.fromDegrees(152,-27.5),6);
+        const image=await provider.requestImage(tile.x,tile.y,6);
+        const rgba=image.getContext("2d").getImageData(0,0,image.width,image.height).data;
+        let sourcePurple=0,sourceWhite=0;
+        for(let i=0;i<rgba.length;i+=4){if(rgba[i+3]>128&&rgba[i]>150&&rgba[i+2]>140&&rgba[i+1]<rgba[i]*.68)sourcePurple++;if(rgba[i+3]>128&&rgba[i]>215&&rgba[i+1]>215&&rgba[i+2]>215)sourceWhite++;}
+        const diagnostic=await new Promise(resolve=>{
+          const off=scene.postRender.addEventListener(()=>{
+            off();
+            const gl=scene.context._gl,w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+            const a=scene.context.readPixels({x:0,y:0,width:w,height:h});
+            const hist={};let maxR=0,maxG=0,maxB=0;
+            for(let i=0;i<a.length;i+=4){const k=[a[i],a[i+1],a[i+2],a[i+3]].join(",");hist[k]=(hist[k]||0)+1;maxR=Math.max(maxR,a[i]);maxG=Math.max(maxG,a[i+1]);maxB=Math.max(maxB,a[i+2]);}
+            resolve({w,h,maxR,maxG,maxB,top:Object.entries(hist).sort((a,b)=>b[1]-a[1]).slice(0,12),hdr:scene.highDynamicRange,alpha:layer.alpha,show:layer.show,ready:primaryRadarTextureReady(scene,layer),later:sample()});
+          });scene.requestRender();
+        });
+        throw Error("Missing classified symbol pixels "+JSON.stringify({p,sourcePurple,sourceWhite,diagnostic}));
+      }
     }
     input.checked=false;input.dispatchEvent(new Event("change"));
     if(layers().length!==0)throw Error("Disabling retained imagery did not remove all four layers");
