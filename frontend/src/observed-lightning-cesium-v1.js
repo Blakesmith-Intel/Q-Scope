@@ -1,59 +1,30 @@
 import {createLightningPlayback,lightningEditions,parseLightningEdition} from "./observed-lightning-playback-v1.js?v=20261212-lightning-v1";
 
+// Operator-enabled, default-off observational awareness overlay. Public WMS
+// access is not a licence or a guarantee of complete lightning detection.
 const ENDPOINT="https://geo.weatherzone.com.au/external-essential/wms";
 const BOUNDS=Object.freeze([138,-29.2,154,-9]);
 const REFRESH_MS=600000,REQUEST_TIMEOUT_MS=15000;
 export const LIGHTNING_TILE_SIZE=256;
-export const LIGHTNING_WMS_STYLE="lightning_white,lightning_black";
-export const LIGHTNING_GROUND_RGB=Object.freeze([255,66,237]);
-export const LIGHTNING_FILTER="type = 'C.';type = 'GS'";
+export const LIGHTNING_WMS_STYLE="lightning_white";
 export function lightningMapParameters(edition){
   if(!parseLightningEdition(edition?.name))throw Error("Unverified lightning edition");
-  return {service:"WMS",version:"1.1.1",request:"GetMap",
-    layers:edition.name+","+edition.name,styles:LIGHTNING_WMS_STYLE,
-    cql_filter:LIGHTNING_FILTER,srs:"EPSG:4326",format:"image/png",transparent:"true"};
-}
-// The source explicitly draws only cloud-cloud in white and ground in black,
-// composited in that order. Grayscale overlap pixels blend these same colours.
-// Preserve every alpha sample and the original native tile footprint.
-export function colourClassifiedLightningPixels(rgba){
-  for(let i=0;i<rgba.length;i+=4){
-    if(!rgba[i+3])continue;
-    if(Math.abs(rgba[i]-rgba[i+1])>2||Math.abs(rgba[i]-rgba[i+2])>2)throw Error("Unexpected lightning style colour");
-    const white=rgba[i]/255;
-    rgba[i]=255;
-    rgba[i+1]=Math.round(66+189*white);
-    rgba[i+2]=Math.round(237+18*white);
-  }
-  return rgba;
+  return {service:"WMS",version:"1.1.1",request:"GetMap",layers:edition.name,
+    styles:LIGHTNING_WMS_STYLE,srs:"EPSG:4326",format:"image/png",transparent:"true"};
 }
 export function createLightningProvider(edition,Cesium){
   const params=lightningMapParameters(edition);
-  const provider=new Cesium.WebMapServiceImageryProvider({
-    url:ENDPOINT,layers:params.layers,parameters:params,
+  // Cesium requests fresh geographically bounded tiles at each map LOD.
+  // The server draws original symbols in tile pixels; no statewide bitmap
+  // enlargement, recolouring, strike extraction or fabricated markers.
+  return new Cesium.WebMapServiceImageryProvider({
+    url:ENDPOINT,layers:edition.name,parameters:params,
     tilingScheme:new Cesium.GeographicTilingScheme(),
     rectangle:Cesium.Rectangle.fromDegrees(...BOUNDS),
     tileWidth:LIGHTNING_TILE_SIZE,tileHeight:LIGHTNING_TILE_SIZE,
     enablePickFeatures:false,minimumLevel:0,maximumLevel:18,
     credit:"Weatherzone"
   });
-  const original=provider.requestImage.bind(provider);
-  provider.requestImage=(x,y,level,request)=>{
-    const pending=original(x,y,level,request);
-    if(!pending)return undefined; // respect Cesium's request scheduler
-    return Promise.resolve(pending).then(image=>{
-      const canvas=document.createElement("canvas");
-      canvas.width=image.width;canvas.height=image.height;
-      const ctx=canvas.getContext("2d",{willReadFrequently:true});
-      if(!ctx||canvas.width!==LIGHTNING_TILE_SIZE||canvas.height!==LIGHTNING_TILE_SIZE)
-        throw Error("Unexpected lightning tile");
-      ctx.drawImage(image,0,0);
-      const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
-      colourClassifiedLightningPixels(pixels.data);ctx.putImageData(pixels,0,0);
-      return canvas;
-    });
-  };
-  return provider;
 }
 async function request(params,fetchImpl=fetch){
   const response=await fetchImpl(ENDPOINT+"?"+new URLSearchParams(params),
@@ -76,7 +47,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   if(!enabledInput||!opacityInput||!statusElement)return null;
   let layer=null,timer=null,loadingCatalogue=null,lastCatalogue=0,epoch=0,disposed=false,visibleFrame=null,removeTileError=null;
   const enabled=()=>enabledInput.checked&&!disposed;
-  const text=value=>{statusElement.textContent=value;const t=document.getElementById?.("observedLightningLegendTime");if(t)t.textContent=value;};
+  const text=value=>{statusElement.textContent=value;};
   const alpha=()=>Math.max(0,Math.min(1,Number(opacityInput.value)/100));
   function hide(){
     if(!layer)return;
