@@ -81,6 +81,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   // Four editions cover an ordinary seven-frame, 30-minute radar loop.
   // Longer loops recycle the least recently used non-displayed edition.
   const limit=4;
+  const stagedAlpha=0.000001;
   const enabled=()=>enabledInput.checked&&!disposed;
   const legend=document.getElementById?.("observedLightningLegend");
   const legendTime=document.getElementById?.("observedLightningLegendTime");
@@ -92,7 +93,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   const genuine=frame=>Boolean(frame?.observedUtc&&!frame.sourceMetadata?.temporalInference);
   const match=frame=>genuine(frame)?matchLightningEdition(editions,frame.observedUtc):null;
   function conceal(){
-    if(active){active.layer.alpha=0;active=null;scene.requestRender();}
+    if(active){active.layer.alpha=stagedAlpha;active=null;scene.requestRender();}
   }
   function remove(entry){
     if(!entry)return;
@@ -116,7 +117,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
       remove(victim);
     }
     const provider=createLightningProvider(edition,Cesium);
-    const layer=new Cesium.ImageryLayer(provider,{alpha:0,show:true,
+    const layer=new Cesium.ImageryLayer(provider,{alpha:stagedAlpha,show:true,
       magnificationFilter:Cesium.TextureMagnificationFilter.NEAREST,
       minificationFilter:Cesium.TextureMinificationFilter.LINEAR});
     const entry={name:edition.name,layer,ready:false,readyFrames:0,unsubscribe:null};
@@ -149,7 +150,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
     if(!enabled())return;
     for(const entry of retained.values()){
       // A provider object or decoded image is not a rendered GPU texture.
-      // Keep zero-alpha staged layers attached; only promote actual ready tiles.
+      // Keep effectively transparent nonzero-alpha staged layers attached; only promote actual ready tiles.
       const ready=primaryRadarTextureReady(scene,entry.layer);
       entry.readyFrames=ready?Math.min(2,entry.readyFrames+1):0;
       entry.ready=entry.readyFrames>=2;
