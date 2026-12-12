@@ -139,7 +139,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
     if(!entry||!entry.ready)return;
     if(active!==entry){
       conceal();active=entry;entry.layer.alpha=alpha();
-      viewer.imageryLayers.raiseToTop(entry.layer);touch(entry);scene.requestRender();
+      touch(entry);scene.requestRender();
     }
     const stamp=new Date(desired.editionMs);
     const aest=new Date(desired.editionMs+36000000).toISOString().slice(11,16);
@@ -156,6 +156,17 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
       if(ready&&!entry.ready)scene.requestRender();
     }
     reveal();
+  }
+  function raiseAboveExternalLayers(){
+    // Moving an imagery layer invalidates its terrain-tile associations in Cesium.
+    // Retained lightning layers are mutually exclusive by alpha; never reorder them
+    // during playback. Only restore ordering when an external layer is above them.
+    const collection=viewer.imageryLayers;
+    const own=new Set([...retained.values()].map(e=>e.layer));
+    const index=collection.indexOf(active.layer);
+    for(let i=index+1;i<collection.length;i++){
+      if(!own.has(collection.get(i))){collection.raiseToTop(active.layer);scene.requestRender();break;}
+    }
   }
   function warm(){
     if(!desired)return;
@@ -179,7 +190,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
     if(!desired){text("Lightning unavailable · Weatherzone");return;}
     try{warm();reveal();if(!active)text("Lightning loading · Weatherzone");}
     catch{conceal();text("Lightning unavailable · Weatherzone");}
-    if(active)viewer.imageryLayers.raiseToTop(active.layer);
+    if(active)raiseAboveExternalLayers();
   }
   function beforeRadarReveal(frame){
     if(!enabled())return;
@@ -229,6 +240,6 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   document.addEventListener("visibilitychange",onVisibility);
   change();
   return {beforeRadarReveal,onRadarFrame,clear:()=>{visibleFrame=null;clearLayers();},
-    raise:()=>{if(enabled()&&active)viewer.imageryLayers.raiseToTop(active.layer);},
+    raise:()=>{if(enabled()&&active)raiseAboveExternalLayers();},
     dispose:()=>{disposed=true;++epoch;clearInterval(timer);detacher?.();clearLayers();document.removeEventListener("visibilitychange",onVisibility);}};
 }
