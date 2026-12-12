@@ -82,5 +82,10 @@ export async function fetchLightningPart(part,{fetchImpl=fetch,signal}={}){
   }
 }
 export function selectStrikes(rows,frame){
-  return rows.flatMap(s=>{const band=ageBand(s.t,frame);return band<0?[]:[{...s,band}];});
+  // rows is sorted by UTC at snapshot assembly. Avoid scanning inactive history
+  // on each playback tick; select only the visible 30-minute range.
+  const after=time=>{let lo=0,hi=rows.length;while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].t<=time)lo=mid+1;else hi=mid;}return lo;};
+  const start=after(frame-WINDOW),end=after(frame),out=[];
+  for(let i=start;i<end;i++){const s=rows[i];out.push({...s,band:ageBand(s.t,frame)});}
+  return out;
 }
