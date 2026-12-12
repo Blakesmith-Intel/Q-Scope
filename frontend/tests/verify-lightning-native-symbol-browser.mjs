@@ -111,8 +111,9 @@ try{
     await frame();await frame();
     const original=layers();
     const sample=()=>{
-      const gl=scene.context._gl,w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,a=new Uint8Array(w*h*4);
-      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,a);
+      const gl=scene.context._gl,w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+      // Read the presented default framebuffer synchronously during postRender.
+      const a=scene.context.readPixels({x:0,y:0,width:w,height:h});
       let purple=0,white=0;
       for(let i=0;i<a.length;i+=4){const r=a[i],g=a[i+1],b=a[i+2];
         if(r>150&&b>140&&g<r*.68&&b>g*1.4)purple++;
@@ -123,12 +124,15 @@ try{
     let samples=0,minPurple=Infinity,minWhite=Infinity;
     for(let cycle=0;cycle<2;cycle++)for(const next of frames){
       api.beforeRadarReveal(next);current=next;api.onRadarFrame(next);
-      await frame();
+      const p=await new Promise((resolve,reject)=>{
+        const off=scene.postRender.addEventListener(()=>{off();try{resolve(sample());}catch(error){reject(error);}});
+        scene.requestRender();
+      });
       const active=layers().filter(l=>l.alpha>0);
       const edition="wztsli:lightning_en_2026121214"+String(Math.floor(Number(next.observedUtc.slice(14,16))/10)*10).padStart(2,"0");
       if(active.length!==1||!active[0].imageryProvider.layers.split(",").includes(edition))throw Error("Missing or mismatched active edition "+edition);
       if(layers().length!==4||!original.every(l=>layers().includes(l)))throw Error("Texture cache churn");
-      const p=sample();samples++;minPurple=Math.min(minPurple,p.purple);minWhite=Math.min(minWhite,p.white);
+      samples++;minPurple=Math.min(minPurple,p.purple);minWhite=Math.min(minWhite,p.white);
       if(!p.purple||!p.white)throw Error("Missing classified symbol pixels "+JSON.stringify(p));
     }
     input.checked=false;input.dispatchEvent(new Event("change"));
