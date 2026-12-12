@@ -61,11 +61,13 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
       if(!billboard){
         billboard=collection.add({
           position:Cesium.Cartesian3.fromDegrees(strike.lon,strike.lat),
-          image:symbols[strike.shape],width:MARKER_SIZE,height:MARKER_SIZE,
+          width:MARKER_SIZE,height:MARKER_SIZE,
           heightReference:Cesium.HeightReference.CLAMP_TO_GROUND,
           horizontalOrigin:Cesium.HorizontalOrigin.CENTER,verticalOrigin:Cesium.VerticalOrigin.CENTER,
           color:colors[strike.band],show:true
         });
+        // Explicit stable image ID: only three atlas entries, not one canvas upload per stroke.
+        billboard.setImage('lightning-'+strike.shape,symbols[strike.shape]);
         pool.set(strike.key,billboard);
       }
       const previous=visible.get(strike.key);
