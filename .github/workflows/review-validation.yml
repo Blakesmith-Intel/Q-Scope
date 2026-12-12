@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   browser-regression:
-    runs-on: ${{ (github.head_ref == 'fix/radar-texture-handover-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))) && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ (github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'fix/radar-texture-handover-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))) && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
