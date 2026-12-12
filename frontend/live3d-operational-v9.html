@@ -192,7 +192,12 @@
           <span aria-hidden="true" style="color:#fff;font-size:16px;font-weight:bold;text-align:center">×</span><span>Positive cloud-to-ground</span>
           <span aria-hidden="true" style="color:#fff;font-size:16px;font-weight:bold;text-align:center">□</span><span>Cloud-to-cloud</span>
         </div>
-        <div class="note" style="margin-top:6px;padding-top:5px;border-top:1px solid rgba(255,255,255,.15)">Weatherzone · 10-minute observation editions matched to radar playback. Symbols darken on Street for contrast.</div>
+        <div style="display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;gap:4px 6px;margin-top:6px">
+          <span data-lightning-age="0" aria-hidden="true" style="text-align:center;font-weight:bold">×</span><span>0–10 min</span>
+          <span data-lightning-age="1" aria-hidden="true" style="text-align:center;font-weight:bold">×</span><span>10–20 min</span>
+          <span data-lightning-age="2" aria-hidden="true" style="text-align:center;font-weight:bold">×</span><span>20–30 min</span>
+        </div>
+        <div class="note" style="margin-top:6px;padding-top:5px;border-top:1px solid rgba(255,255,255,.15)">Weatherzone · age relative to displayed radar · preceding 30 minutes.</div>
       </div>
       <div class="support-scale"><span><i class="support-dot support-high"></i>High support</span><span><i class="support-dot support-medium"></i>Medium</span><span><i class="support-dot support-low"></i>Low</span></div>
       <div class="note">3-D is inferred. Doppler is radial velocity, not storm motion.</div>
@@ -672,6 +677,6 @@
     <p class="note">Nearest scan must be within 8 minutes and inside the shared history. Analysis uses strict samples inside measured ≥40 dBZ storm footprints; the broader display decoder is display-only.</p>
   </div>
 </dialog>
-<script type="module" src="./src/live3d-operational-v9.js?v=v9-next-inferred-mosaic-sidebar-cone-webgl-track-river-20261013-clock-sync-pan-persist-atomic-3d-v3-river-gateway-v1-regional-satellite-v3-inferred-playback-gauge-v4-nsw-regional-dea-v5-mt-isa-cone-v2-anchor-plane-v3-cone-tip-v4-motion-confidence-v5-delta-reuse-20261016-v2-v9.20.0-optimised-3d-prod-v9.20.1-secondary-3d-fix-render-cache-qa-20261016-v1-responsive-memory-fidelity-v1-satellite-blue-gap-qa-v1-historical-koji-yasi-qa-v1-edge-sidebar-terrainfix-v1-representative-cyclones-v1-simple-ui-measure-v2-mobile-lga-roads-legend-v3-counts-spatial-navigation-qfd-v4-sidebar-refresh-track-no-radar-clock-v1-single-interface-single-interface-terrain-headless-qa-multisite-native-wind-v1-doppler-handover-qa-v1-brewarrina-georef-qa-v1-doppler-sync-qa-v1-sidebar-fold-v1-cyclone-issued-qa-v1-guardian-focus-v1-jasper-alfred-archive-v1-lightning-street-contrast-v1"></script>
+<script type="module" src="./src/live3d-operational-v9.js?v=v9-next-inferred-mosaic-sidebar-cone-webgl-track-river-20261013-clock-sync-pan-persist-atomic-3d-v3-river-gateway-v1-regional-satellite-v3-inferred-playback-gauge-v4-nsw-regional-dea-v5-mt-isa-cone-v2-anchor-plane-v3-cone-tip-v4-motion-confidence-v5-delta-reuse-20261016-v2-v9.20.0-optimised-3d-prod-v9.20.1-secondary-3d-fix-render-cache-qa-20261016-v1-responsive-memory-fidelity-v1-satellite-blue-gap-qa-v1-historical-koji-yasi-qa-v1-edge-sidebar-terrainfix-v1-representative-cyclones-v1-simple-ui-measure-v2-mobile-lga-roads-legend-v3-counts-spatial-navigation-qfd-v4-sidebar-refresh-track-no-radar-clock-v1-single-interface-single-interface-terrain-headless-qa-multisite-native-wind-v1-doppler-handover-qa-v1-brewarrina-georef-qa-v1-doppler-sync-qa-v1-sidebar-fold-v1-cyclone-issued-qa-v1-guardian-focus-v1-jasper-alfred-archive-v1-lightning-temporal-v1"></script>
 </body>
 </html>
