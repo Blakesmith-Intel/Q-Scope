@@ -37,7 +37,7 @@ try{
   await page.evaluate(async ({t})=>{
     const {mountObservedLightning}=await import("/frontend/src/observed-lightning-vector-v1.js");
     const viewer=new Cesium.Viewer("map",{baseLayer:false,terrainProvider:new Cesium.EllipsoidTerrainProvider(),animation:false,timeline:false,geocoder:false,homeButton:false,sceneModePicker:false,baseLayerPicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,skyBox:false,skyAtmosphere:false});
-    viewer.scene.globe.baseColor=Cesium.Color.DARKGREEN;viewer.scene.globe.enableLighting=false;viewer.scene.fog.enabled=false;
+    viewer.scene.globe.baseColor=Cesium.Color.fromCssColorString('#e9e8e1');viewer.scene.globe.enableLighting=false;viewer.scene.fog.enabled=false;
     viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(152,-27.5,250000)});
     const frames=[0,5,10].map(n=>({observedUtc:new Date(t+n*60000).toISOString()}));
     const $=id=>document.getElementById(id);
@@ -53,14 +53,35 @@ try{
   });
   let first=await read();assert.equal(first.size,3);assert.deepEqual(first.shown.map(b=>b.color),["#5b21b6","#9333ea","#474747"]);
   assert(first.shown.every(b=>b.width===7&&b.height===7));assert(Math.abs(first.shown[0].position-151.85)<1e-6);
+  async function pixelSize(lon,dark){
+    await page.waitForFunction(()=>test.viewer.scene.globe.tilesLoaded);
+    await page.waitForTimeout(500);
+    const pt=await page.evaluate(lon=>{const p=Cesium.SceneTransforms.worldToWindowCoordinates(test.viewer.scene,Cesium.Cartesian3.fromDegrees(lon,-27.5));return [p.x,p.y];},lon);
+    const png=(await page.screenshot()).toString("base64");
+    return page.evaluate(async({png,pt,dark})=>{
+      const im=new Image();im.src="data:image/png;base64,"+png;await im.decode();
+      const c=document.createElement("canvas");c.width=im.width;c.height=im.height;const g=c.getContext("2d");g.drawImage(im,0,0);
+      const data=g.getImageData(Math.round(pt[0])-8,Math.round(pt[1])-8,17,17).data;
+      const hits=[];
+      for(let i=0;i<289;i++){const [r,g,b]=data.slice(4*i,4*i+3);const lo=Math.min(r,g,b),hi=Math.max(r,g,b);
+        if(hi-lo<35&&(dark?hi<160:lo>180))hits.push([i%17,Math.floor(i/17)]);
+      }
+      if(!hits.length)return null;
+      return [Math.max(...hits.map(p=>p[0]))-Math.min(...hits.map(p=>p[0]))+1,Math.max(...hits.map(p=>p[1]))-Math.min(...hits.map(p=>p[1]))+1];
+    },{png,pt,dark});
+  }
+  const streetPixels=await pixelSize(152.05,true);
+  assert(streetPixels&&streetPixels.every(v=>v>=2&&v<=9),"Street marker must actually render at compact size: "+streetPixels);
   const before=requests.length;
   await page.evaluate(()=>{test.original=test.getCollection();test.ctrl.beforeRadarReveal(test.frames[1]);test.ctrl.onRadarFrame(test.frames[1]);});
   let second=await read();assert.equal(second.size,4);assert.deepEqual(second.shown.map(b=>b.color),["#5b21b6","#9333ea","#474747"]);
   assert.equal(second.shown[0].position.toFixed(2),"151.95");
-  await page.evaluate(()=>{test.ctrl.setBasemap("qld-imagery");test.viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(152,-27.5,60000)});});
+  await page.evaluate(()=>{test.ctrl.setBasemap("qld-imagery");test.viewer.scene.globe.baseColor=Cesium.Color.DARKGREEN;test.viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(152,-27.5,60000)});});
   await page.waitForTimeout(500);
   let sat=await read();assert.deepEqual(sat.shown.map(b=>b.color),["#7959dc","#c084fc","#ffffff"]);
   assert(sat.shown.every(b=>b.width===7&&b.height===7));
+  const satellitePixels=await pixelSize(152.15,false);
+  assert(satellitePixels&&satellitePixels.every(v=>v>=2&&v<=9),"Satellite marker must actually render at compact size: "+satellitePixels);
   await page.evaluate(()=>{test.ctrl.beforeRadarReveal(test.frames[0]);test.ctrl.onRadarFrame(test.frames[0]);});
   assert.equal((await read()).size,4);assert(await page.evaluate(()=>test.getCollection()===test.original));assert.equal(requests.length,before);
   assert.deepEqual(errors,[]);
