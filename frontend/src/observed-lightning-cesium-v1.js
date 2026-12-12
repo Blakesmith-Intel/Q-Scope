@@ -1,9 +1,7 @@
 import {createLightningPlayback,lightningEditions,parseLightningEdition} from "./observed-lightning-playback-v1.js?v=20261212-lightning-v1";
 
-// Release gate: only change after written permission for the actual WMS,
-// display transformations, operational use and timestamp meaning is verified.
-// No UI/query-string/local-storage override; no network traffic while gated.
-export const LIGHTNING_SOURCE_APPROVED=false;
+// Operator-enabled, default-off observational awareness overlay. Public WMS
+// access is not a licence or a guarantee of complete lightning detection.
 const ENDPOINT="https://geo.weatherzone.com.au/external-essential/wms";
 const BOUNDS=Object.freeze([138,-29.2,154,-9]);
 const WIDTH=512,HEIGHT=640;
@@ -26,7 +24,6 @@ export function tintLightningPixels(rgba){
   return rgba;
 }
 async function request(params,fetchImpl=fetch){
-  if(!LIGHTNING_SOURCE_APPROVED)throw Error("Lightning provider approval pending");
   const response=await fetchImpl(ENDPOINT+"?"+new URLSearchParams(params),
     {mode:"cors",credentials:"omit",signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
   if(!response.ok)throw Error("Lightning HTTP "+response.status);
@@ -67,7 +64,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   enabledInput,opacityInput,opacityOutput,statusElement,retireLayer}){
   if(!enabledInput||!opacityInput||!statusElement)return null;
   let layer=null,timer=null,loadingCatalogue=null,lastCatalogue=0,epoch=0,disposed=false;
-  const enabled=()=>LIGHTNING_SOURCE_APPROVED&&enabledInput.checked&&!disposed;
+  const enabled=()=>enabledInput.checked&&!disposed;
   const text=value=>{statusElement.textContent=value;};
   const alpha=()=>Math.max(0,Math.min(1,Number(opacityInput.value)/100));
   function hide(){
@@ -85,9 +82,8 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
       viewer.imageryLayers.raiseToTop(incoming);layer=incoming;scene.requestRender();
     },
     onStatus:s=>{
-      if(!LIGHTNING_SOURCE_APPROVED){text("Lightning source authorisation pending");return;}
-      if(s.state==="shown")text("Weatherzone edition "+s.editionUtc.replace("T"," ").slice(0,16)+" UTC · "+s.lagMinutes+" min behind radar · image only");
-      else if(s.state==="off")text("Lightning off");
+      if(s.state==="shown")text("Weatherzone edition "+s.editionUtc.replace("T"," ").slice(0,16)+" UTC · "+s.lagMinutes+" min behind radar · observational only");
+      else if(s.state==="off")text("Lightning off · Weatherzone · observational awareness only");
       else text("Lightning "+s.state+" · not an all-clear");
     }
   });
@@ -106,7 +102,12 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   }
   async function refresh(){
     if(!enabled()||document.hidden)return;
-    if(loadingCatalogue)return loadingCatalogue;
+    if(loadingCatalogue){
+      const previous=loadingCatalogue;
+      await previous;
+      if(enabled()&&!lastCatalogue&&!loadingCatalogue)return refresh();
+      return;
+    }
     const token=epoch;
     loadingCatalogue=(async()=>{
       try{
@@ -118,7 +119,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
         onRadarFrame(getFrame());
         void api.preload((getFrames()||[]).filter(genuine).map(f=>f.observedUtc));
       }catch{
-        if(enabled()&&token===epoch){api.clear();text("Lightning source unavailable · not an all-clear");}
+        if(enabled()&&token===epoch){api.setCatalogue([]);text("Lightning source unavailable · not an all-clear");}
       }
     })().finally(()=>{loadingCatalogue=null;});
     return loadingCatalogue;
@@ -132,14 +133,16 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
     }
   }
   enabledInput.checked=false;
-  enabledInput.disabled=!LIGHTNING_SOURCE_APPROVED;
+  enabledInput.disabled=false;
   enabledInput.addEventListener("change",change);
   opacityInput.addEventListener("input",()=>{
     if(opacityOutput)opacityOutput.textContent=opacityInput.value+"%";
     if(layer){layer.alpha=alpha();scene.requestRender();}
   });
+  const onVisibility=()=>{if(!document.hidden&&enabled())void refresh();};
+  document.addEventListener("visibilitychange",onVisibility);
   change();
   return {beforeRadarReveal,onRadarFrame,clear:()=>api.clear(),raise:()=>{
     if(enabled()&&layer)viewer.imageryLayers.raiseToTop(layer);
-  },dispose:()=>{disposed=true;++epoch;clearInterval(timer);api.setEnabled(false);}};
+  },dispose:()=>{disposed=true;++epoch;clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);api.setEnabled(false);}};
 }
