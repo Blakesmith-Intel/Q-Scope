@@ -63,7 +63,7 @@ async function providerFor(edition,Cesium){
 export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   enabledInput,opacityInput,opacityOutput,statusElement,retireLayer}){
   if(!enabledInput||!opacityInput||!statusElement)return null;
-  let layer=null,timer=null,loadingCatalogue=null,lastCatalogue=0,epoch=0,disposed=false;
+  let layer=null,timer=null,loadingCatalogue=null,lastCatalogue=0,epoch=0,disposed=false,visibleFrame=null;
   const enabled=()=>enabledInput.checked&&!disposed;
   const text=value=>{statusElement.textContent=value;};
   const alpha=()=>Math.max(0,Math.min(1,Number(opacityInput.value)/100));
@@ -84,13 +84,14 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
     onStatus:s=>{
       if(s.state==="shown")text("Weatherzone edition "+s.editionUtc.replace("T"," ").slice(0,16)+" UTC · "+s.lagMinutes+" min behind radar");
       else if(s.state==="off")text("Lightning off · Weatherzone");
-      else text("Lightning "+s.state+"");
+      else text("Lightning "+s.state);
     }
   });
   function genuine(frame){
     return Boolean(frame?.observedUtc&&!frame.sourceMetadata?.temporalInference);
   }
   function onRadarFrame(frame){
+    visibleFrame=frame;
     if(!enabled())return;
     void api.select(frame?.observedUtc,{genuine:genuine(frame)});
     if(layer)viewer.imageryLayers.raiseToTop(layer);
@@ -111,7 +112,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
           if(!enabled()||token!==epoch)return;
           api.setCatalogue(names);lastCatalogue=Date.now();
         }
-        onRadarFrame(getFrame());
+        onRadarFrame(visibleFrame);
         void api.preload((getFrames()||[]).filter(genuine).map(f=>f.observedUtc));
       }catch{
         if(enabled()&&token===epoch){api.setCatalogue([]);text("Lightning source unavailable");}
@@ -124,7 +125,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
     api.setEnabled(enabled());
     opacityInput.disabled=!enabled();
     if(enabled()){
-      lastCatalogue=0;void refresh();timer=setInterval(()=>void refresh(),REFRESH_MS);
+      visibleFrame=getFrame();lastCatalogue=0;void refresh();timer=setInterval(()=>void refresh(),REFRESH_MS);
     }
   }
   enabledInput.checked=false;
@@ -137,7 +138,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   const onVisibility=()=>{if(!document.hidden&&enabled())void refresh();};
   document.addEventListener("visibilitychange",onVisibility);
   change();
-  return {beforeRadarReveal,onRadarFrame,clear:()=>api.clear(),raise:()=>{
+  return {beforeRadarReveal,onRadarFrame,clear:()=>{visibleFrame=null;api.clear();},raise:()=>{
     if(enabled()&&layer)viewer.imageryLayers.raiseToTop(layer);
   },dispose:()=>{disposed=true;++epoch;clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);api.setEnabled(false);}};
 }
