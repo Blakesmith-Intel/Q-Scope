@@ -135,7 +135,7 @@ replace_once(
       // display-only temporal/motion intermediates are never retained as
       // measured scans or silently promoted to the GPU source cache.
       cacheEligible: !frame?.sourceMetadata?.temporalInference,
-      beforeReveal:onBeforeReveal,'''
+      beforeReveal:()=>{onBeforeReveal?.();observedLightning?.beforeRadarReveal(frame);},'''
 )
 
 # Source discovery failures must be handed back to the refresh scheduler.
@@ -463,6 +463,36 @@ data=data.replace(warm_anchor,warm_anchor+
     '  if (selectedLoopSelection() === "30") return;\n',1)
 assert 'six-published-scans-only-v1' in data
 assert 'No off-window historical downloads' in data
+# Candidate-only lightning wiring. The adapter itself has a compile-time
+# permission gate; it cannot contact the live service until separately approved.
+replace_once(
+    'import { createRadarImageryHandover } from "./radar-imagery-handover-v1.js?v=20261212-primary-texture-ready-v1";',
+    'import { createRadarImageryHandover } from "./radar-imagery-handover-v1.js?v=20261212-primary-texture-ready-v1";\nimport { mountObservedLightning } from "./observed-lightning-cesium-v1.js?v=20261212-lightning-v1";'
+)
+lightning_start=source.index("const observedLightning=mountObservedLightning(")
+lightning_end=source.index("let additionalRadarSiteIds=[];",lightning_start)
+replace_once("let additionalRadarSiteIds=[];",
+    source[lightning_start:lightning_end]+"let additionalRadarSiteIds=[];")
+replace_once(
+    "  viewer.imageryLayers.raiseToTop(surfaceLayer);\n  scene.requestRender();\n  return true;",
+    "  viewer.imageryLayers.raiseToTop(surfaceLayer);\n  observedLightning?.onRadarFrame(frame);\n  scene.requestRender();\n  return true;"
+)
+replace_once("  radarImageryHandover.reset();",
+    "  observedLightning?.clear();\n  radarImageryHandover.reset();")
+replace_once("  radarImageryHandover.setOpacity(0);",
+    "  observedLightning?.clear();\n  radarImageryHandover.setOpacity(0);")
+for module in ("observed-lightning-playback-v1.js","observed-lightning-cesium-v1.js"):
+    copyfile("frontend/src/"+module,site/"src"/module)
+page=site/"live3d-operational-v9.html"
+html=page.read_text(encoding="utf-8")
+controls=Path("frontend/live3d-operational-v9.html").read_text(encoding="utf-8")
+controls_start=controls.index("      <!-- Observed lightning is independently controlled")
+controls_end=controls.index('      <div id="dualSourceTimes"',controls_start)
+html_anchor='      <div id="dualSourceTimes"'
+assert html.count(html_anchor)==1, "Lightning controls anchor changed"
+page.write_text(html.replace(html_anchor,controls[controls_start:controls_end]+html_anchor,1),encoding="utf-8")
+assert "LIGHTNING_SOURCE_APPROVED=false" in (site/"src/observed-lightning-cesium-v1.js").read_text()
+
 app.write_text(data, encoding="utf-8")
 copyfile("frontend/src/live-loop-refresh-v1.js", site / "src/live-loop-refresh-v1.js")
 # The sealed production bundle historically used an older radar-source and
@@ -491,7 +521,7 @@ for relative, marker in (
     page = site / relative
     html = page.read_text(encoding="utf-8")
     assert html.count(marker) == 1, f"Cannot refresh production browser cache: {marker}"
-    html = html.replace(marker, marker + "20261212-primary-texture-ready-v1-v10.2.43-incremental-radar-v10.2.41-radar-camera-continuity-", 1)
+    html = html.replace(marker, marker + "20261212-lightning-v1-20261212-primary-texture-ready-v1-v10.2.43-incremental-radar-v10.2.41-radar-camera-continuity-", 1)
     page.write_text(html, encoding="utf-8")
 
 # Preserve the existing V10.2.38 marker, and append a new independent
