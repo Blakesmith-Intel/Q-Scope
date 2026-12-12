@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   browser-regression:
-    runs-on: ${{ (github.head_ref == 'fix/radar-texture-handover-20261212' || github.head_ref == 'fix/lightning-symbol-scale-20261212') && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ (github.head_ref == 'fix/radar-texture-handover-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || github.head_ref == 'fix/lightning-texture-legend-20261213')) && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -123,7 +123,7 @@ jobs:
           ! grep -Fq 'isWindHookQaPreview' _site/src/live3d-operational-v9.js
 
       - name: Audit final root navigation and map package (no deployment)
-        if: github.head_ref == 'feature/flood-warning-lga-v1' || github.head_ref == 'feature/flood-polygon-details-20261205' || github.head_ref == 'fix/water-notice-retention-20261205' || github.head_ref == 'fix/flood-warning-persistence-20261205' || github.head_ref == 'fix/tablelands-water-notice-lifecycle' || github.head_ref == 'fix/radar-texture-handover-20261212' || github.head_ref == 'research/lightning-wms-feasibility-20261212' || github.head_ref == 'fix/lightning-symbol-scale-20261212'
+        if: github.head_ref == 'feature/flood-warning-lga-v1' || github.head_ref == 'feature/flood-polygon-details-20261205' || github.head_ref == 'fix/water-notice-retention-20261205' || github.head_ref == 'fix/flood-warning-persistence-20261205' || github.head_ref == 'fix/tablelands-water-notice-lifecycle' || github.head_ref == 'fix/radar-texture-handover-20261212' || github.head_ref == 'research/lightning-wms-feasibility-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || github.head_ref == 'fix/lightning-texture-legend-20261213')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -149,7 +149,7 @@ jobs:
           npx playwright install --with-deps chromium
           node frontend/tests/verify-primary-radar-texture-browser.mjs
       - name: Verify native lightning WMS zoom and packaged legend
-        if: github.head_ref == 'fix/lightning-symbol-scale-20261212'
+        if: (github.head_ref == 'fix/lightning-symbol-scale-20261212' || github.head_ref == 'fix/lightning-texture-legend-20261213')
         timeout-minutes: 8
         run: |
           npm install --no-save --package-lock=false cesium@1.145.0 playwright@1.56.1
