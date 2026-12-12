@@ -466,7 +466,7 @@ assert 'No off-window historical downloads' in data
 # Independent, default-off lightning overlay; no Worker or radar source changes.
 replace_once(
     'import { createRadarImageryHandover } from "./radar-imagery-handover-v1.js?v=20261212-primary-texture-ready-v1";',
-    'import { createRadarImageryHandover } from "./radar-imagery-handover-v1.js?v=20261212-primary-texture-ready-v1";\nimport { mountObservedLightning } from "./observed-lightning-cesium-v1.js?v=20261212-lightning-native-symbols-v2";'
+    'import { createRadarImageryHandover } from "./radar-imagery-handover-v1.js?v=20261212-primary-texture-ready-v1";\nimport { mountObservedLightning } from "./observed-lightning-cesium-v1.js?v=20261213-lightning-classified-texture-v3";'
 )
 lightning_start=source.index("const observedLightning=mountObservedLightning(")
 lightning_end=source.index("let additionalRadarSiteIds=[];",lightning_start)
@@ -527,7 +527,7 @@ for relative, marker in (
     page = site / relative
     html = page.read_text(encoding="utf-8")
     assert html.count(marker) == 1, f"Cannot refresh production browser cache: {marker}"
-    html = html.replace(marker, marker + "20261212-lightning-native-symbols-v2-20261212-primary-texture-ready-v1-v10.2.43-incremental-radar-v10.2.41-radar-camera-continuity-", 1)
+    html = html.replace(marker, marker + "20261213-lightning-classified-texture-v3-20261212-primary-texture-ready-v1-v10.2.43-incremental-radar-v10.2.41-radar-camera-continuity-", 1)
     page.write_text(html, encoding="utf-8")
 
 # Preserve the existing V10.2.38 marker, and append a new independent
