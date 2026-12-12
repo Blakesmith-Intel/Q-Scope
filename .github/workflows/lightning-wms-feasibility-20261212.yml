@@ -1,0 +1,118 @@
+name: One-off public lightning WMS feasibility
+on:
+  push:
+    branches: [research/lightning-wms-feasibility-20261212]
+    paths: [.github/workflows/lightning-wms-feasibility-20261212.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-metadata:
+    if: github.ref == 'refs/heads/research/lightning-wms-feasibility-20261212'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check supplied public WMS metadata and origin compatibility
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request as u, urllib.error as e
+          import xml.etree.ElementTree as X
+          import json
+          from urllib.parse import urlencode
+          endpoint = "https://geo.weatherzone.com.au/external-essential/wms"
+          origin = "https://blakesmith-intel.github.io"
+          def local(tag): return tag.split("}")[-1]
+          def children(node, name): return [c for c in node if local(c.tag)==name]
+          def value(node,name):
+              c=children(node,name)
+              return (c[0].text or "").strip() if c else ""
+          try:
+              url=endpoint+"?"+urlencode({"service":"WMS","request":"GetCapabilities"})
+              req=u.Request(url,headers={"Origin":origin,"Accept":"application/xml,text/xml,*/*"})
+              with u.urlopen(req,timeout=20) as r:
+                  raw=r.read(2_000_001)
+                  print("METADATA HTTP",r.status,"bytes",len(raw),"type",r.headers.get("Content-Type"),"CORS",r.headers.get("Access-Control-Allow-Origin"),"cache",r.headers.get("Cache-Control"))
+              if len(raw)>2_000_000: raise ValueError("metadata exceeds bounded audit size")
+              root=X.fromstring(raw)
+              print("ROOT",local(root.tag),"version",root.attrib.get("version"))
+              if local(root.tag) not in ("WMS_Capabilities","WMT_MS_Capabilities"): raise ValueError("not WMS capabilities")
+              service=next((n for n in root if local(n.tag)=="Service"),None)
+              if service is not None:
+                  print("SERVICE",json.dumps({k:value(service,k) for k in ("Title","Fees","AccessConstraints")},ensure_ascii=True))
+              layers=[]
+              for node in root.iter():
+                  if local(node.tag)!="Layer": continue
+                  name,title=value(node,"Name"),value(node,"Title")
+                  if "lightning" not in (name+" "+title+" "+value(node,"Abstract")).lower(): continue
+                  layers.append({"name":name,"title":title,"queryable":node.attrib.get("queryable"),"crs":[c.text for c in node if local(c.tag) in ("CRS","SRS")],"bounds":[dict(c.attrib) if c.attrib else {local(k.tag):k.text for k in c} for c in node if local(c.tag) in ("BoundingBox","EX_GeographicBoundingBox","LatLonBoundingBox")],"dimensions":[{"attributes":dict(c.attrib),"value":(c.text or "")[:300]} for c in node if local(c.tag) in ("Dimension","Extent")]})
+              print("LIGHTNING LAYERS",json.dumps(layers,ensure_ascii=True))
+              for node in root.iter():
+                  if local(node.tag) in ("GetMap","GetFeatureInfo","GetLegendGraphic"):
+                      print("OPERATION",local(node.tag),"formats",[c.text for c in children(node,"Format")])
+              print("No imagery retrieved. Reuse permission and authorised Queensland coverage remain independent gates.")
+          except e.HTTPError as exc:
+              print("METADATA HTTP",exc.code,"CORS",exc.headers.get("Access-Control-Allow-Origin"))
+              print("STOP: service refusal or error; no retry, bypass, spoofed partner identity or credential use.")
+          except Exception as exc:
+              print("METADATA UNVERIFIED",type(exc).__name__,str(exc)[:250])
+          PY
+
+      - name: Bounded transparent Queensland map-image diagnostic
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request as u, urllib.error as e
+          from urllib.parse import urlencode
+          import struct, zlib
+          endpoint="https://geo.weatherzone.com.au/external-essential/wms"
+          origin="https://blakesmith-intel.github.io"
+          # One small direct public GetMap sample. No retained imagery, strike
+          # extraction, partner credentials, retries, proxy or operational use.
+          params={"service":"WMS","version":"1.3.0","request":"GetMap","layers":"wz:lightning_en_latest","styles":"","crs":"CRS:84","bbox":"138,-29.2,154,-9","width":"512","height":"640","format":"image/png","transparent":"true"}
+          try:
+              req=u.Request(endpoint+"?"+urlencode(params),headers={"Origin":origin,"Accept":"image/png"})
+              with u.urlopen(req,timeout=20) as r:
+                  raw=r.read(2_000_001)
+                  print("MAP HTTP",r.status,"bytes",len(raw),"type",r.headers.get("Content-Type"),"CORS",r.headers.get("Access-Control-Allow-Origin"),"cache",r.headers.get("Cache-Control"),"date",r.headers.get("Date"))
+              if len(raw)>2_000_000 or raw[:8]!=b"\x89PNG\r\n\x1a\n": raise ValueError("not a bounded PNG")
+              w,h,depth,kind,comp,filt,interlace=struct.unpack(">IIBBBBB",raw[16:29])
+              if (w,h)!=(512,640): raise ValueError("unexpected dimensions")
+              print("MAP PNG",w,h,"bit depth",depth,"colour type",kind,"interlaced",interlace)
+              offset=8; palette_alpha=None; data=[]
+              while offset+12<=len(raw):
+                  length,tag=struct.unpack(">I4s",raw[offset:offset+8])
+                  if offset+length+12>len(raw): raise ValueError("invalid PNG chunk")
+                  chunk=raw[offset+8:offset+8+length]
+                  if tag==b"tRNS": palette_alpha=chunk
+                  if tag==b"IDAT": data.append(chunk)
+                  offset+=length+12
+                  if tag==b"IEND":break
+              print("MAP TRANSPARENCY CAPABLE",kind in (4,6) or palette_alpha is not None)
+              if depth!=8 or interlace!=0 or kind not in (3,4,6): raise ValueError("unsupported sample pixel diagnostic; not evidence of zero lightning")
+              bpp={3:1,4:2,6:4}[kind]; stride=w*bpp
+              scan=zlib.decompress(b"".join(data))
+              if len(scan)!=(stride+1)*h: raise ValueError("invalid scanline length")
+              prev=bytearray(stride); visible=0; clear=0
+              def paeth(a,b,c):
+                  p=a+b-c; pa=abs(p-a); pb=abs(p-b); pc=abs(p-c)
+                  return a if pa<=pb and pa<=pc else b if pb<=pc else c
+              for y in range(h):
+                  pos=y*(stride+1); mode=scan[pos]; row=bytearray(scan[pos+1:pos+1+stride])
+                  if mode>4: raise ValueError("invalid PNG filter")
+                  for i in range(stride):
+                      a=row[i-bpp] if i>=bpp else 0; b=prev[i]; c=prev[i-bpp] if i>=bpp else 0
+                      add=(0,a,b,(a+b)//2,paeth(a,b,c))[mode]
+                      row[i]=(row[i]+add)&255
+                  for i in range(0,stride,bpp):
+                      alpha=(palette_alpha[row[i]] if palette_alpha and row[i]<len(palette_alpha) else 255) if kind==3 else row[i+bpp-1]
+                      visible+=alpha>0; clear+=alpha==0
+                  prev=row
+              print("MAP PIXEL ALPHA COUNTS",{"nontransparent":visible,"transparent":clear})
+              print("A nonblank image is transport evidence, not independent validation of strike positions, observation age or licence.")
+          except e.HTTPError as exc:
+              print("MAP HTTP",exc.code,"CORS",exc.headers.get("Access-Control-Allow-Origin"))
+              print("STOP: no retry or bypass.")
+          except Exception as exc:
+              print("MAP UNVERIFIED",type(exc).__name__,str(exc)[:200])
+          PY

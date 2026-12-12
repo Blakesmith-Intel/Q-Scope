@@ -1,0 +1,34 @@
+name: Lightning playback research validation
+on:
+  push:
+    branches: [research/lightning-wms-feasibility-20261212]
+    paths:
+      - .github/workflows/lightning-playback-research-validation.yml
+      - frontend/src/observed-lightning-playback-v1.js
+      - frontend/tests/run-observed-lightning-playback-v1-tests.mjs
+      - frontend/preview/lightning-playback-research.html
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/research/lightning-wms-feasibility-20261212'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify source-date playback and stale-response guards
+        run: node frontend/tests/run-observed-lightning-playback-v1-tests.mjs
+      - name: Verify no provider requests in standalone simulation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          text=Path("frontend/preview/lightning-playback-research.html").read_text()
+          assert "SIMULATION ONLY" in text
+          assert "NOT LIVE WEATHER" in text
+          assert "fetch(" not in text
+          assert "weatherzone.com" not in text
+          assert "createLightningPlayback" in text
+          PY
