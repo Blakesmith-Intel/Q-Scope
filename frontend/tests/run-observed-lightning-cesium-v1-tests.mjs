@@ -58,6 +58,44 @@ try{
   layer.raise();layer.clear();layer.dispose();
   assert.equal(adds,0,"no imagery from refused source");
 }finally{globalThis.fetch=saved;globalThis.document=savedDocument;}
+// Real controller path with a successful catalogue and one active imagery layer.
+const e2=input(),o2=input(),s2={},symbols=[{style:{}},{style:{}},{style:{}}];
+let fetches=0,created=0,removed=0,renders=0,active;
+const frame={observedUtc:"2026-12-12T13:20:00Z"};
+globalThis.document={hidden:false,addEventListener(){},removeEventListener(){},
+  getElementById:()=>({querySelectorAll:()=>symbols})};
+globalThis.DOMParser=class{parseFromString(){return {
+  documentElement:{localName:"WMS_Capabilities"},
+  getElementsByTagNameNS:()=>[{children:[{localName:"Name",textContent:p.layers}]}]
+};}};
+globalThis.fetch=async()=>{fetches++;return {ok:true,text:async()=>""};};
+try{
+  const ctrl=mountObservedLightning({
+    viewer:{imageryLayers:{add(l){created++;active=l;},raiseToTop(){},remove(){removed++;}}},
+    scene:{requestRender(){renders++;}},
+    Cesium:{GeographicTilingScheme,WebMapServiceImageryProvider,Rectangle:{fromDegrees:(...bounds)=>bounds},
+      ImageryLayer:class{constructor(provider,opts){this.provider=provider;Object.assign(this,opts);}},
+      TextureMagnificationFilter:{NEAREST:1},TextureMinificationFilter:{LINEAR:1}},
+    getFrame:()=>frame,getFrames:()=>[frame],enabledInput:e2,opacityInput:o2,statusElement:s2
+  });
+  ctrl.setBasemap("qld-imagery");
+  e2.checked=true;e2.events.change();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(created,1);assert.equal(active.brightness,1);
+  const same=active,providerBefore=active.provider,renderBefore=renders;
+  ctrl.setBasemap("street");
+  assert.equal(active,same);assert.equal(active.provider,providerBefore);
+  assert.equal(active.brightness,0.28);assert.equal(active.alpha,1);
+  assert.equal(active.provider.tileWidth,256);
+  assert.equal(symbols[0].style.color,"#474747");
+  assert.equal(renders,renderBefore+1);
+  ctrl.setBasemap("street");assert.equal(renders,renderBefore+1,"no render for unchanged contrast");
+  ctrl.setBasemap("qld-imagery");assert.equal(active.brightness,1);
+  assert.equal(symbols[0].style.color,"#fff");
+  assert.equal(created,1);assert.equal(removed,0);assert.equal(fetches,1);
+  ctrl.dispose();
+}finally{globalThis.fetch=saved;globalThis.document=savedDocument;delete globalThis.DOMParser;}
+
 const runtime=readFileSync(new URL("../src/live3d-operational-v9.js",import.meta.url),"utf8");
 assert.match(runtime,/observedLightning\?\.setBasemap\(basemapId\)/);
 assert.match(runtime,/onBeforeReveal\?\.\(\);observedLightning\?\.beforeRadarReveal\(frame\)/);
