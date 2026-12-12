@@ -4,24 +4,27 @@ import {createLightningPlayback,lightningEditions,parseLightningEdition} from ".
 // access is not a licence or a guarantee of complete lightning detection.
 const ENDPOINT="https://geo.weatherzone.com.au/external-essential/wms";
 const BOUNDS=Object.freeze([138,-29.2,154,-9]);
-const WIDTH=512,HEIGHT=640;
 const REFRESH_MS=600000,REQUEST_TIMEOUT_MS=15000;
-
+export const LIGHTNING_TILE_SIZE=256;
+export const LIGHTNING_WMS_STYLE="lightning_white";
 export function lightningMapParameters(edition){
   if(!parseLightningEdition(edition?.name))throw Error("Unverified lightning edition");
-  return {service:"WMS",version:"1.3.0",request:"GetMap",layers:edition.name,
-    styles:"",crs:"CRS:84",bbox:BOUNDS.join(","),width:String(WIDTH),
-    height:String(HEIGHT),format:"image/png",transparent:"true"};
+  return {service:"WMS",version:"1.1.1",request:"GetMap",layers:edition.name,
+    styles:LIGHTNING_WMS_STYLE,srs:"EPSG:4326",format:"image/png",transparent:"true"};
 }
-
-// Preserve source locations and alpha exactly; only tint already-present
-// pixels. Never turn a raster into estimated strike coordinates or counts.
-export function tintLightningPixels(rgba){
-  for(let i=0;i<rgba.length;i+=4){
-    if(!rgba[i+3])continue;
-    rgba[i]=255;rgba[i+1]=66;rgba[i+2]=237;
-  }
-  return rgba;
+export function createLightningProvider(edition,Cesium){
+  const params=lightningMapParameters(edition);
+  // Cesium requests fresh geographically bounded tiles at each map LOD.
+  // The server draws original symbols in tile pixels; no statewide bitmap
+  // enlargement, recolouring, strike extraction or fabricated markers.
+  return new Cesium.WebMapServiceImageryProvider({
+    url:ENDPOINT,layers:edition.name,parameters:params,
+    tilingScheme:new Cesium.GeographicTilingScheme(),
+    rectangle:Cesium.Rectangle.fromDegrees(...BOUNDS),
+    tileWidth:LIGHTNING_TILE_SIZE,tileHeight:LIGHTNING_TILE_SIZE,
+    enablePickFeatures:false,minimumLevel:0,maximumLevel:18,
+    credit:"Weatherzone"
+  });
 }
 async function request(params,fetchImpl=fetch){
   const response=await fetchImpl(ENDPOINT+"?"+new URLSearchParams(params),
@@ -39,47 +42,36 @@ async function catalogue(){
   if(!editions.length)throw Error("No dated lightning editions");
   return editions.map(e=>e.name);
 }
-async function providerFor(edition,Cesium){
-  const response=await request(lightningMapParameters(edition));
-  const blob=await response.blob();
-  if(blob.type!=="image/png"||blob.size>2000000)throw Error("Invalid lightning PNG");
-  const bitmap=await createImageBitmap(blob);
-  const canvas=document.createElement("canvas");canvas.width=WIDTH;canvas.height=HEIGHT;
-  const ctx=canvas.getContext("2d",{willReadFrequently:true});
-  try{
-    if(!ctx||bitmap.width!==WIDTH||bitmap.height!==HEIGHT)throw Error("Unexpected lightning image");
-    ctx.drawImage(bitmap,0,0);
-  }finally{bitmap.close();}
-  const image=ctx.getImageData(0,0,WIDTH,HEIGHT);
-  tintLightningPixels(image.data);ctx.putImageData(image,0,0);
-  const imageUrl=await new Promise((resolve,reject)=>canvas.toBlob(
-    b=>b?resolve(URL.createObjectURL(b)):reject(Error("Lightning encoding failed")),"image/png"));
-  try{
-    return await Cesium.SingleTileImageryProvider.fromUrl(imageUrl,
-      {rectangle:Cesium.Rectangle.fromDegrees(...BOUNDS)});
-  }finally{URL.revokeObjectURL(imageUrl);}
-}
-
 export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   enabledInput,opacityInput,opacityOutput,statusElement,retireLayer}){
   if(!enabledInput||!opacityInput||!statusElement)return null;
-  let layer=null,timer=null,loadingCatalogue=null,lastCatalogue=0,epoch=0,disposed=false,visibleFrame=null;
+  let layer=null,timer=null,loadingCatalogue=null,lastCatalogue=0,epoch=0,disposed=false,visibleFrame=null,removeTileError=null;
   const enabled=()=>enabledInput.checked&&!disposed;
   const text=value=>{statusElement.textContent=value;};
   const alpha=()=>Math.max(0,Math.min(1,Number(opacityInput.value)/100));
   function hide(){
     if(!layer)return;
     const old=layer;layer=null;old.alpha=0;old.show=false;
+    removeTileError?.();removeTileError=null;
     if(!retireLayer?.(old))viewer.imageryLayers.remove(old,true);
     scene.requestRender();
   }
+  const legend=document.getElementById?.("observedLightningLegend");
   const api=createLightningPlayback({
-    load:e=>providerFor(e,Cesium),hide,
+    load:e=>createLightningProvider(e,Cesium),hide,
     show:provider=>{
       if(!enabled())return;
-      const incoming=new Cesium.ImageryLayer(provider,{alpha:alpha()});
+      const incoming=new Cesium.ImageryLayer(provider,{alpha:alpha(),
+        magnificationFilter:Cesium.TextureMagnificationFilter.NEAREST,
+        minificationFilter:Cesium.TextureMinificationFilter.LINEAR});
       viewer.imageryLayers.add(incoming);
-      viewer.imageryLayers.raiseToTop(incoming);layer=incoming;scene.requestRender();
+      viewer.imageryLayers.raiseToTop(incoming);layer=incoming;
+      removeTileError=provider.errorEvent?.addEventListener(error=>{
+        if(layer!==incoming)return;
+        error.retry=false;
+        text("Lightning imagery unavailable · Weatherzone");
+      });
+      scene.requestRender();
     },
     onStatus:s=>{
       if(s.state==="shown")text("Weatherzone edition "+s.editionUtc.replace("T"," ").slice(0,16)+" UTC · "+s.lagMinutes+" min behind radar");
@@ -124,6 +116,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
     ++epoch;clearInterval(timer);timer=null;
     api.setEnabled(enabled());
     opacityInput.disabled=!enabled();
+    if(legend)legend.hidden=!enabled();
     if(enabled()){
       visibleFrame=getFrame();lastCatalogue=0;void refresh();timer=setInterval(()=>void refresh(),REFRESH_MS);
     }
