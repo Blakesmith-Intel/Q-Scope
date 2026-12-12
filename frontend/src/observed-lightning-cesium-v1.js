@@ -7,6 +7,8 @@ const BOUNDS=Object.freeze([138,-29.2,154,-9]);
 const REFRESH_MS=600000,REQUEST_TIMEOUT_MS=15000;
 export const LIGHTNING_TILE_SIZE=256;
 export const LIGHTNING_WMS_STYLE="lightning_white";
+// Single-pass Cesium imagery colour adjustment; alpha, LOD and source pixels stay unchanged.
+export const lightningBrightness=basemapId=>basemapId==="street"?0.28:1;
 export function lightningMapParameters(edition){
   if(!parseLightningEdition(edition?.name))throw Error("Unverified lightning edition");
   return {service:"WMS",version:"1.1.1",request:"GetMap",layers:edition.name,
@@ -57,11 +59,23 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
     scene.requestRender();
   }
   const legend=document.getElementById?.("observedLightningLegend");
+  let basemapId="street";
+  function setBasemap(id){
+    basemapId=id;
+    const brightness=lightningBrightness(id);
+    // The legend uses a light swatch on Street so dark symbols remain legible.
+    for(const symbol of legend?.querySelectorAll?.('span[aria-hidden="true"]')||[]){
+      symbol.style.color=brightness===1?"#fff":"#474747";
+      symbol.style.backgroundColor=brightness===1?"transparent":"#e9e8e1";
+    }
+    if(layer&&layer.brightness!==brightness){layer.brightness=brightness;scene.requestRender();}
+  }
+  setBasemap(basemapId);
   const api=createLightningPlayback({
     load:e=>createLightningProvider(e,Cesium),hide,
     show:provider=>{
       if(!enabled())return;
-      const incoming=new Cesium.ImageryLayer(provider,{alpha:alpha(),
+      const incoming=new Cesium.ImageryLayer(provider,{alpha:alpha(),brightness:lightningBrightness(basemapId),
         magnificationFilter:Cesium.TextureMagnificationFilter.NEAREST,
         minificationFilter:Cesium.TextureMinificationFilter.LINEAR});
       viewer.imageryLayers.add(incoming);
@@ -131,7 +145,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,
   const onVisibility=()=>{if(!document.hidden&&enabled())void refresh();};
   document.addEventListener("visibilitychange",onVisibility);
   change();
-  return {beforeRadarReveal,onRadarFrame,clear:()=>{visibleFrame=null;api.clear();},raise:()=>{
+  return {setBasemap,beforeRadarReveal,onRadarFrame,clear:()=>{visibleFrame=null;api.clear();},raise:()=>{
     if(enabled()&&layer)viewer.imageryLayers.raiseToTop(layer);
   },dispose:()=>{disposed=true;++epoch;clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);api.setEnabled(false);}};
 }
