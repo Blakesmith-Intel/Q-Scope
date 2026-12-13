@@ -169,7 +169,7 @@ jobs:
           node frontend/tests/run-observed-lightning-temporal-v1-tests.mjs
           node frontend/tests/verify-lightning-temporal-browser.mjs
           node --check _site/src/observed-lightning-vector-v1.js
-          grep -Fq 'observed-lightning-vector-v1.js?v=20261213-temporal-v2' _site/src/live3d-operational-v9.js
+          grep -Fq 'observed-lightning-vector-v1.js?v=20261213-temporal-v3' _site/src/live3d-operational-v9.js
           grep -Fq 'observedLightning?.setBasemap(basemapId)' _site/src/live3d-operational-v9.js
           grep -Fq 'data-lightning-age="2"' _site/live3d-operational-v9.html
           cmp frontend/src/observed-lightning-vector-v1.js _site/src/observed-lightning-vector-v1.js

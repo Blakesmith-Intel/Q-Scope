@@ -1,4 +1,4 @@
-import {paletteFor,windowPlan,mergeStrikes,fetchLightningPart,selectStrikes,MAX_EVENTS} from "./observed-lightning-temporal-v1.js?v=20261213-temporal-v2";
+import {paletteFor,windowPlan,mergeStrikes,fetchLightningPart,selectStrikes,MAX_EVENTS} from "./observed-lightning-temporal-v1.js?v=20261213-temporal-v3";
 const ENDPOINT="https://geo.weatherzone.com.au/external-essential/wms";
 const REFRESH=60000,CATALOGUE_TTL=60000,ARCHIVE_SETTLE=20*60000,MARKER_SIZE=7;
 export const LIGHTNING_MARKER_SIZE=MARKER_SIZE;
