@@ -9,7 +9,7 @@ import {groupOutagesByVerifiedGeometry,resolveOutageEventLgas,
  from "./outage-lga-spatial-v2.js?v=outage-geometry-lga-20261020-v1";
 import {groupOutagesBySuburb,filterOutageSuburbGroups,outageLocation}
   from "./power-outage-suburb-model-v1.js?v=suburb-explorer-20261017-v1";
-import {rankPowerLgaGroups,officialLgaCustomers,completePowerLgaCoverage} from "./power-outage-lga-ranking-v1.js";
+import {rankPowerLgaGroups,officialLgaCustomers,completePowerLgaCoverage,combinePowerLgaRanking,powerLgaRankingNotice} from "./power-outage-lga-ranking-v1.js?v=20261214-geographic-v1";
 import {sharedPublishedProviderLga,publishedLgaKey}
  from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
 
@@ -236,16 +236,15 @@ export function createPowerOutageSuburbExplorer({
     if(providerView){renderProviderReport();return;}
     results.replaceChildren();
     const published=freshPublishedCouncil();
-    const matching=rankPowerLgaGroups(filterLgaGroups(groups,search.value),published);
+    const ranking=combinePowerLgaRanking(sharedPublishedProviderLga.read(),suburbGroups,eventLgas,
+      hasSnapshot&&["ok","warning"].includes(status.kind)?status:null).snapshot;
+    const matching=rankPowerLgaGroups(filterLgaGroups(groups,search.value),ranking);
     const listed=matching.slice(0,visibleLimit);
     const unique=new Set([...matching.flatMap(g=>g.items.map(i=>i.id)),
       ...unlocated.map(item=>item.id)]);
     summary.textContent=hasSnapshot
       ? `${matching.length} council areas · ${unique.size} distinct mapped outages`+
-        (published?
-          " · official Ergon/Energex LGA customers as published · highest first"+
-          ((published.verifiedProviders.size<2||[...published.verifiedProviders.values()].some(p=>p.partial))?" (partial provider coverage)":""):
-          " · "+providerCouncilSourceStatus())+
+        (ranking?" · "+powerLgaRankingNotice(ranking)+" · highest first":" · "+providerCouncilSourceStatus())+
         (unlocated.length?` · ${unlocated.length} awaiting location`:"")
       : "Waiting for outage information";
     if(!hasSnapshot){
@@ -264,7 +263,9 @@ export function createPowerOutageSuburbExplorer({
       const totals=councilOutageCustomerSummary(council,groups);
       const officialCouncil=published?.byLga.get(publishedLgaKey(council.name));
       const complete=completePowerLgaCoverage(published);
-      const officialCustomers=officialLgaCustomers(published,council.name);
+      const officialCustomers=officialLgaCustomers(ranking,council.name);
+      const basis=ranking?.byLga.get(publishedLgaKey(council.name))?.basis;
+      const mapped=basis==="geographic"||basis==="mixed";
       const officialEvents=officialCouncil?officialCouncil.events.size:complete?0:null;
       const confirmedProviders=published?[...published.verifiedProviders.keys()].join("/"):"";
       const badges=create("span","outage-council-metrics");
@@ -274,9 +275,9 @@ export function createPowerOutageSuburbExplorer({
         create("span","outage-council-customers",
           officialCustomers===null?
             "Provider LGA customers unavailable":
-            `${number(officialCustomers)} ${confirmedProviders} customer${officialCustomers===1?"":"s"}`)
+            `${number(officialCustomers)} ${mapped?"":confirmedProviders+" "}customer${officialCustomers===1?"":"s"}${mapped?" · "+(basis==="mixed"?"mixed":"geographic"):""}`)
       );
-      badges.title=published?
+      badges.title=mapped?"Confirmed provider event counts assigned only where full mapped outage geometry intersects a single council (or a single-customer point); cross-boundary counts excluded.":published?
         "Official Ergon/Energex council allocations as published via a verified public snapshot. Map locations and event totals can have different retrieval times.":
         "Official council totals not verified. Map outage event totals are not a safe substitute for council-specific customers.";
       parentTitle.append(create("span","outage-suburb-name",council.name),badges);
@@ -284,7 +285,10 @@ export function createPowerOutageSuburbExplorer({
       const parentInner=create("div","outage-suburb-inner outage-lga-inner");
       // All listed councils are verified by intersecting the actual mapped
       // outage geometry with Queensland Government LGA boundary polygons.
-      if(published){
+      if(mapped||ranking?.geographic){
+        parentInner.append(create("p","outage-suburb-note",powerLgaRankingNotice(ranking)+". Geographic allocations are not provider-published council totals; multi-council events and multi-customer points are not assigned."));
+      }
+      if(published&&!mapped){
         const sourceTimes=[...published.verifiedProviders.values()].map(p=>
           p.name+" "+formatIncidentRefreshTime(Date.parse(p.sourceUpdatedUtc))).join(" · ");
         parentInner.append(create("p","outage-suburb-note",
@@ -295,7 +299,7 @@ export function createPowerOutageSuburbExplorer({
           ((published.verifiedProviders.size<2||[...published.verifiedProviders.values()].some(p=>p.partial))?
             "Provider coverage PARTIAL; the displayed count excludes unavailable provider data. ":"")+
           "Coverage: Energex and Ergon."));
-      }else{
+      }else if(!ranking?.geographic){
         parentInner.append(create("p","outage-suburb-note",
           "Exact customer total unavailable. Provider council data have not passed the current source validation. "+
           "No polygon-based customer estimate or artificial zero is shown."));
