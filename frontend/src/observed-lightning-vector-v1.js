@@ -1,4 +1,4 @@
-import {paletteFor,windowPlan,mergeStrikes,fetchLightningPart,selectStrikes,MAX_EVENTS} from "./observed-lightning-temporal-v1.js?v=20261213-temporal-v4";
+import {paletteFor,windowPlan,mergeStrikes,fetchLightningPart,ageBand,WINDOW,MAX_EVENTS} from "./observed-lightning-temporal-v1.js?v=20261213-temporal-v5";
 const ENDPOINT="https://geo.weatherzone.com.au/external-essential/wms";
 const REFRESH=60000,CATALOGUE_TTL=60000,ARCHIVE_SETTLE=20*60000,MARKER_SIZE=7;
 export const LIGHTNING_MARKER_SIZE=MARKER_SIZE;
@@ -24,8 +24,8 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
   if(!enabledInput||!opacityInput||!statusElement)return null;
   let symbols=null,frame=null,basemapId="street",timer=null,disposed=false;
   let epoch=0,job=null,abort=null,snapshot=null,catalogue=null,catalogueAt=0,lastAttempt=0,requestedEnd=-Infinity;
-  let visible=new Map(),pool=new Map(),colors=[],sourceError=false;
-  const groups=new Set();let renderToken=0,renderTimer=null,viewRevision=0,styleRevision=0,lastRender=null;
+  let pool=new Map(),colors=[],sourceError=false;
+  const groups=new Set(),minuteGroups=new Map();let renderToken=0,renderTimer=null,viewRevision=0,styleRevision=0,prepared=null,viewRows=[],building=false,presentationBlocked=false;
   const GROUP_SIZE=512,BATCH_SIZE=256,SLICE_MS=6;
   const archive=new Map();
   const legend=document.getElementById?.("observedLightningLegend");
@@ -49,95 +49,167 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
     const south=r.south*d-latPad,north=r.north*d+latPad;
     return s=>s.lat>=south&&s.lat<=north&&(span+2*lonPad>=360||((s.lon-west+lonPad+360)%360)<=span+2*lonPad);
   }
-  function cancelRender(){
-    ++renderToken;clearTimeout(renderTimer);renderTimer=null;lastRender=null;
+  // Preparation belongs to the cached source snapshot and camera viewport,
+  // never to an individual radar frame. Minute cohorts keep ordinary playback
+  // to group visibility switches and changes at exact age boundaries.
+  function cancelBuild(){
+    ++renderToken;clearTimeout(renderTimer);renderTimer=null;prepared=null;building=false;
   }
   function hideGroups(){
-    for(const group of groups)group.collection.show=false;
+    for(const group of groups){group.collection.show=false;group.count=0;}
     scene.requestRender();
   }
-  function hide(){cancelRender();hideGroups();}
+  function validTime(){
+    const t=genuineTime(frame);
+    return !presentationBlocked&&Number.isFinite(t)&&snapshot&&snapshot.start<=t-WINDOW&&snapshot.end>t?t:NaN;
+  }
   function destroyCollection(){
-    cancelRender();visible.clear();pool.clear();
+    cancelBuild();pool.clear();viewRows=[];
     for(const group of groups)scene.primitives.remove(group.collection);
-    groups.clear();scene.requestRender();
+    groups.clear();minuteGroups.clear();scene.requestRender();
+  }
+  function removeGroup(group){
+    for(const key of group.entries.keys())pool.delete(key);
+    scene.primitives.remove(group.collection);groups.delete(group);
+    const siblings=minuteGroups.get(group.minute);siblings?.delete(group);
+    if(!siblings?.size)minuteGroups.delete(group.minute);
+  }
+  function applyGroup(group,t){
+    if(!group.ready||!Number.isFinite(t)||!group.entries.size){
+      group.collection.show=false;group.count=0;return;
+    }
+    const first=ageBand(group.min,t),last=ageBand(group.max,t);
+    // A cohort covers less than one minute, so equal endpoint bands imply
+    // every timestamp has the same exact visibility and age classification.
+    if(first===last){
+      if(first<0){group.collection.show=false;group.count=0;return;}
+      if(group.mode!==first||group.style!==styleRevision||group.dirty){
+        for(const entry of group.entries.values()){
+          if(entry.band!==first||entry.style!==styleRevision){entry.billboard.color=colors[first];entry.band=first;entry.style=styleRevision;}
+          if(!entry.billboard.show)entry.billboard.show=true;
+        }
+      }
+      group.mode=first;group.style=styleRevision;group.dirty=false;
+      group.count=group.entries.size;group.collection.show=true;return;
+    }
+    // Non-minute radar timestamps may bisect a cohort. Retain exact event
+    // times and classify only this boundary cohort individually.
+    let count=0;
+    for(const entry of group.entries.values()){
+      const band=ageBand(entry.strike.t,t),show=band>=0;
+      if(show&&(entry.band!==band||entry.style!==styleRevision)){entry.billboard.color=colors[band];entry.band=band;entry.style=styleRevision;}
+      if(entry.billboard.show!==show)entry.billboard.show=show;
+      if(show)count++;
+    }
+    group.mode="mixed";group.style=styleRevision;group.dirty=false;
+    group.count=count;group.collection.show=count>0;
+  }
+  function countAt(rows,t){
+    const after=time=>{let lo=0,hi=rows.length;while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].t<=time)lo=mid+1;else hi=mid;}return lo;};
+    return after(t)-after(t-WINDOW);
+  }
+  function present(){
+    const t=validTime();
+    if(!Number.isFinite(t)){
+      hideGroups();
+      if(!enabled())return;
+      if(!Number.isFinite(genuineTime(frame)))text("Lightning waiting for measured radar · Weatherzone");
+      else if(!presentationBlocked)text(sourceError?"Lightning source unavailable · Weatherzone":"Lightning loading · Weatherzone");
+      return;
+    }
+    let shown=0;
+    for(const group of groups){applyGroup(group,t);shown+=group.count;}
+    const total=countAt(snapshot.rows,t),wanted=countAt(viewRows,t);
+    if(building)text("Lightning rendering · "+shown+" / "+wanted+" in view · Weatherzone");
+    else text("Weatherzone · "+total+" observations · preceding 30 min"+(wanted!==total?" · "+wanted+" in view":"")+(sourceError?" · refresh unavailable":""));
+    scene.requestRender();
   }
   function addMarker(strike){
+    const minute=Math.floor(strike.t/60000);
+    let siblings=minuteGroups.get(minute);if(!siblings){siblings=new Set();minuteGroups.set(minute,siblings);}
     let group;
-    for(const g of groups)if(g.collection.length<GROUP_SIZE){group=g;break;}
+    for(const g of siblings)if(g.entries.size<GROUP_SIZE){group=g;break;}
     if(!group){
       const collection=scene.primitives.add(new Cesium.BillboardCollection({scene,blendOption:Cesium.BlendOption.TRANSLUCENT}));
-      collection.show=false;group={collection};groups.add(group);
+      collection.show=false;group={collection,minute,entries:new Map(),min:Infinity,max:-Infinity,ready:true,count:0,dirty:true,mode:null,style:-1};
+      groups.add(group);siblings.add(group);
       symbols??=Object.fromEntries(["square","plus","cross"].map(s=>[s,makeSymbol(s)]));
     }
+    const t=validTime(),band=Number.isFinite(t)?ageBand(strike.t,t):-1;
     const billboard=group.collection.add({
       position:Cesium.Cartesian3.fromDegrees(strike.lon,strike.lat),
       width:MARKER_SIZE,height:MARKER_SIZE,
       heightReference:Cesium.HeightReference.CLAMP_TO_GROUND,
       horizontalOrigin:Cesium.HorizontalOrigin.CENTER,verticalOrigin:Cesium.VerticalOrigin.CENTER,
-      color:colors[strike.band],show:true
+      color:colors[Math.max(0,band)],show:band>=0
     });
     billboard.setImage('lightning-'+strike.shape,symbols[strike.shape]);
-    const entry={billboard,group,strike,band:strike.band,style:styleRevision};
-    pool.set(strike.key,entry);return entry;
+    const entry={billboard,group,strike,band:Math.max(0,band),style:styleRevision};
+    group.entries.set(strike.key,entry);pool.set(strike.key,entry);
+    group.min=Math.min(group.min,strike.t);group.max=Math.max(group.max,strike.t);group.dirty=true;
+    return group;
   }
-  function render(){
-    const t=genuineTime(frame);
-    if(!enabled()||!Number.isFinite(t)){hide();if(enabled())text("Lightning waiting for measured radar · Weatherzone");return;}
-    if(!snapshot||snapshot.start>t-30*60000||snapshot.end<=t){hide();text(sourceError?"Lightning source unavailable · Weatherzone":"Lightning loading · Weatherzone");return;}
-    if(lastRender&&lastRender.snapshot===snapshot&&lastRender.t===t&&lastRender.view===viewRevision&&lastRender.style===styleRevision&&lastRender.error===sourceError)return;
-    cancelRender();
-    lastRender={snapshot,t,view:viewRevision,style:styleRevision,error:sourceError};
-    const token=renderToken,inView=viewport(),selected=selectStrikes(snapshot.rows,t),wanted=selected.filter(inView);
-    const nextKeys=new Set(wanted.map(s=>s.key)),keepKeys=snapshot.keys;
-    // Keep reusable in-view observations for adjacent radar frames; retire offscreen
-    // and expired markers in small slices instead of one synchronous removal loop.
-    const previous=[...pool.entries()],next=new Map();
-    let pi=0,wi=0;
-    hideGroups();
+  function prepare(){
+    if(!snapshot||!enabled())return;
+    if(prepared?.snapshot===snapshot&&prepared.view===viewRevision)return;
+    cancelBuild();
+    prepared={snapshot,view:viewRevision};
+    const token=renderToken,inView=viewport(),keepKeys=snapshot.keys;
+    // Cache all observations in the current viewport for the ENTIRE playback
+    // window. Prioritise the currently active time interval but do not restart
+    // when the frame changes; later frames will reuse the same GPU objects.
+    viewRows=snapshot.rows.filter(inView);
+    const t=genuineTime(frame),active=[],rest=[];
+    for(const strike of viewRows)if(!pool.has(strike.key))(ageBand(strike.t,t)>=0?active:rest).push(strike);
+    const wanted=active.concat(rest),previous=[];
+    // Keep complete, still-valid cohorts visible across refreshes and camera
+    // changes. Only cohorts containing retired observations need pruning.
+    for(const group of groups){
+      let valid=true;
+      for(const entry of group.entries.values())if(!keepKeys.has(entry.strike.key)||!inView(entry.strike)){valid=false;break;}
+      if(valid)group.ready=true;
+      else{group.ready=false;group.collection.show=false;group.count=0;previous.push(group);}
+    }
+    let gi=0,wi=0,entries=null,ei=0;
+    building=true;
     function step(){
       if(token!==renderToken||!enabled())return;
       renderTimer=null;
       const deadline=performance.now()+SLICE_MS;let n=0;
-      while(pi<previous.length&&n<BATCH_SIZE&&(n===0||performance.now()<deadline)){
-        const [key,entry]=previous[pi++];n++;
-        if(!keepKeys.has(key)||!inView(entry.strike)){
-          entry.group.collection.remove(entry.billboard);pool.delete(key);visible.delete(key);
-        }else if(!nextKeys.has(key))entry.billboard.show=false;
+      while(gi<previous.length&&n<BATCH_SIZE&&(n===0||performance.now()<deadline)){
+        const group=previous[gi];
+        if(!entries){entries=[...group.entries.entries()];ei=0;}
+        if(ei<entries.length){
+          const [key,entry]=entries[ei++];n++;
+          if(!keepKeys.has(key)||!inView(entry.strike)){
+            group.collection.remove(entry.billboard);group.entries.delete(key);pool.delete(key);group.dirty=true;
+          }
+        }
+        if(ei===entries.length){
+          if(!group.entries.size)removeGroup(group);
+          else{
+            group.min=Infinity;group.max=-Infinity;
+            for(const entry of group.entries.values()){group.min=Math.min(group.min,entry.strike.t);group.max=Math.max(group.max,entry.strike.t);}
+            group.ready=true;applyGroup(group,validTime());
+          }
+          gi++;entries=null;
+        }
       }
-      while(pi===previous.length&&wi<wanted.length&&n<BATCH_SIZE&&(n===0||performance.now()<deadline)){
+      const touched=new Set();
+      while(gi===previous.length&&wi<wanted.length&&n<BATCH_SIZE&&(n===0||performance.now()<deadline)){
         const strike=wanted[wi++];n++;
-        let entry=pool.get(strike.key);
-        if(!entry)entry=addMarker(strike);
-        if(entry.band!==strike.band||entry.style!==styleRevision){
-          entry.billboard.color=colors[strike.band];entry.band=strike.band;entry.style=styleRevision;
-        }
-        entry.billboard.show=true;next.set(strike.key,entry);
+        if(!pool.has(strike.key))touched.add(addMarker(strike));
       }
-      if(pi<previous.length||wi<wanted.length){
-        text("Lightning rendering · "+wi+" / "+wanted.length+" in view · Weatherzone");
-        renderTimer=setTimeout(step,0);return;
-      }
-      visible=next;
-      // Reveal completed chunks across browser turns rather than uploading every
-      // newly constructed collection in one Cesium render.
-      const ready=[...groups];let gi=0;
-      function reveal(){
-        if(token!==renderToken||!enabled())return;
-        renderTimer=null;
-        const deadline=performance.now()+SLICE_MS;let n=0;
-        while(gi<ready.length&&n<4&&(n===0||performance.now()<deadline)){
-          const group=ready[gi++];n++;
-          if(!group.collection.length){scene.primitives.remove(group.collection);groups.delete(group);}
-          else group.collection.show=true;
-        }
-        scene.requestRender();
-        if(gi<ready.length){renderTimer=setTimeout(reveal,16);return;}
-        text("Weatherzone · "+selected.length+" observations · preceding 30 min"+(wanted.length!==selected.length?" · "+wanted.length+" in view":"")+(sourceError?" · refresh unavailable":""));
-      }
-      reveal();
+      for(const group of touched)applyGroup(group,validTime());
+      building=gi<previous.length||wi<wanted.length;
+      present();
+      if(building)renderTimer=setTimeout(step,16);
     }
     step();
+  }
+  function render(){
+    if(!enabled())return;
+    prepare();present();
   }
   function recolor(){
     setColors();styleRevision++;render();
@@ -184,7 +256,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
     return job;
   }
   function onRadarFrame(f){
-    frame=f;if(!enabled())return;render();
+    frame=f;presentationBlocked=false;if(!enabled())return;render();
     const t=genuineTime(f);
     // A genuinely new scan may trigger one refresh; replaying existing frames
     // never sends one request per tick.
@@ -192,13 +264,13 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
   }
   function beforeRadarReveal(f){
     if(!enabled())return;
-    if(genuineTime(f)!==genuineTime(frame)){hide();}
+    if(genuineTime(f)!==genuineTime(frame)){presentationBlocked=true;hideGroups();}
   }
   function change(){
     ++epoch;clearInterval(timer);timer=null;abort?.abort();abort=null;job=null;
     opacityInput.disabled=!enabled();if(legend)legend.hidden=!enabled();
     if(!enabled()){destroyCollection();snapshot=null;archive.clear();catalogue=null;requestedEnd=-Infinity;sourceError=false;text("Lightning off · Weatherzone");return;}
-    frame=getFrame();recolor();void refresh();timer=setInterval(()=>void refresh(),REFRESH);
+    frame=getFrame();presentationBlocked=false;recolor();void refresh();timer=setInterval(()=>void refresh(),REFRESH);
   }
   enabledInput.checked=false;enabledInput.disabled=false;
   enabledInput.addEventListener("change",change);
@@ -208,6 +280,6 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
   const onMoveEnd=()=>{if(enabled()){viewRevision++;render();}};
   const removeMoveEnd=viewer.camera.moveEnd.addEventListener(onMoveEnd);
   setColors();change();
-  return {setBasemap,beforeRadarReveal,onRadarFrame,clear:()=>{frame=null;hide();},raise:()=>{},
+  return {setBasemap,beforeRadarReveal,onRadarFrame,clear:()=>{frame=null;presentationBlocked=true;hideGroups();},raise:()=>{},
     dispose:()=>{disposed=true;change();removeMoveEnd();document.removeEventListener("visibilitychange",onVisibility);}};
 }
