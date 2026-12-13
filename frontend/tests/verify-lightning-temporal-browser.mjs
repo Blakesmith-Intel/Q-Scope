@@ -30,7 +30,8 @@ try{
     }
     const [a,b]=p.get("CQL_FILTER").split(" DURING ")[1].split("/").map(Date.parse);
     const fs=events.filter(f=>{const ms=Date.parse(f.properties.timestamp);return ms>=a&&ms<=b;});
-    return route.fulfill({status:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*"},body:JSON.stringify({numberMatched:fs.length,features:fs})});
+    const offset=Number(p.get("startIndex")||0),count=Number(p.get("count")||2000);
+    return route.fulfill({status:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*"},body:JSON.stringify({numberMatched:fs.length,features:fs.slice(offset,offset+count)})});
   });
   await page.goto("http://127.0.0.1:"+server.address().port);
   await page.waitForFunction(()=>window.Cesium?.Viewer);
@@ -119,7 +120,55 @@ try{
   assert((await read()).shown.some(b=>Math.abs(b.position-152.35)<1e-6));
   assert.equal(requests.length,afterRefresh);
   assert(await page.evaluate(()=>test.cacheModes.length>0&&test.cacheModes.every(x=>x==="no-store")));
+  // Stress the actual renderer, not merely the WFS parser. Distribute a full
+  // 100,000-record snapshot over the 40-minute fixture and two QLD clusters.
+  // The active frame contains 75,000 observations, of which about half are
+  // initially in view. All source data must remain available on camera movement.
+  events.length=0;
+  for(let i=0;i<100000;i++){
+    const near=i%2===0,lon=(near?152:146)+(i%97)*.0005,lat=(near?-27.5:-21)+(i%89)*.0005;
+    events.push({id:"stress-"+i,geometry:{type:"Point",coordinates:[lon,lat]},properties:{timestamp:stamp(t-30*minute+i*24+1),type:i%3===0?"GS":"C.",amplitude:i%3===0?-5:3}});
+  }
+  await page.evaluate(()=>{
+    const $=id=>document.getElementById(id);
+    $("enabled").checked=false;$("enabled").dispatchEvent(new Event("change"));
+    test.viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(152,-27.5,150000)});
+    test.viewer.camera.moveEnd.raiseEvent();
+    test.heartbeat={ticks:0,maxGap:0,last:performance.now()};
+    test.heartbeatTimer=setInterval(()=>{const now=performance.now();test.heartbeat.maxGap=Math.max(test.heartbeat.maxGap,now-test.heartbeat.last);test.heartbeat.last=now;test.heartbeat.ticks++;},50);
+    // The regular refresh is already covered above. Prevent a periodic network
+    // tick from contaminating this camera-only stress assertion.
+    const nativeInterval=window.setInterval;
+    window.setInterval=(fn,ms,...args)=>ms===60000?0:nativeInterval(fn,ms,...args);
+    $("enabled").checked=true;$("enabled").dispatchEvent(new Event("change"));
+    window.setInterval=nativeInterval;
+    test.ctrl.beforeRadarReveal(test.frames[2]);test.ctrl.onRadarFrame(test.frames[2]);
+  });
+  await page.waitForFunction(()=>document.getElementById("status").textContent.includes("75000 observations")&&document.getElementById("status").textContent.includes("37500 in view"),{},{timeout:180000});
+  const countVisible=()=>page.evaluate(()=>{
+    let shown=0,groups=0;
+    for(let i=0;i<test.viewer.scene.primitives.length;i++){
+      const p=test.viewer.scene.primitives.get(i);
+      if(p instanceof Cesium.BillboardCollection){groups++;assertChunk(p.length);if(p.show)for(let j=0;j<p.length;j++)if(p.get(j).show)shown++;}
+    }
+    function assertChunk(n){if(n>512)throw Error("oversized billboard collection: "+n);}
+    return {shown,groups,heartbeat:test.heartbeat};
+  });
+  const narrow=await countVisible();assert.equal(narrow.shown,37500);assert(narrow.groups>1);
+  const stressRequests=requests.length;
+  await page.setViewportSize({width:430,height:932});
+  await page.evaluate(()=>{
+    test.viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(149,-24,3000000)});
+    test.viewer.camera.moveEnd.raiseEvent();
+  });
+  await page.waitForFunction(()=>{const s=document.getElementById("status").textContent;return s.includes("75000 observations")&&!s.includes("in view");},{},{timeout:180000});
+  const broad=await countVisible();assert.equal(broad.shown,75000);
+  assert(broad.heartbeat.ticks>10,"browser heartbeat must run during marker construction");
+  assert(broad.heartbeat.maxGap<2000,"browser main-thread heartbeat stalled: "+broad.heartbeat.maxGap);
+  assert.equal(requests.length,stressRequests,"panning/zooming must reuse the complete snapshot");
+  await page.evaluate(()=>clearInterval(test.heartbeatTimer));
   assert.deepEqual(errors,[]);
   await page.evaluate(()=>{test.ctrl.dispose();test.viewer.destroy();});
+  console.log("PASS 100,000-record snapshot, 75,000 active markers, viewport culling, mobile-size viewport, chunking, heartbeat and cache-only camera movement",broad.heartbeat);
   console.log("PASS actual Cesium fixed-size billboard collection, correct source coordinates, expiry, palette switching and no playback network requests");
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

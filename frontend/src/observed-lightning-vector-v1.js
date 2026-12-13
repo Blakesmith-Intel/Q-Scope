@@ -1,4 +1,4 @@
-import {paletteFor,windowPlan,mergeStrikes,fetchLightningPart,selectStrikes,MAX_EVENTS} from "./observed-lightning-temporal-v1.js?v=20261213-temporal-v3";
+import {paletteFor,windowPlan,mergeStrikes,fetchLightningPart,selectStrikes,MAX_EVENTS} from "./observed-lightning-temporal-v1.js?v=20261213-temporal-v4";
 const ENDPOINT="https://geo.weatherzone.com.au/external-essential/wms";
 const REFRESH=60000,CATALOGUE_TTL=60000,ARCHIVE_SETTLE=20*60000,MARKER_SIZE=7;
 export const LIGHTNING_MARKER_SIZE=MARKER_SIZE;
@@ -22,9 +22,11 @@ async function loadCatalogue(signal){
 }
 export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,enabledInput,opacityInput,opacityOutput,statusElement}){
   if(!enabledInput||!opacityInput||!statusElement)return null;
-  let collection=null,symbols=null,frame=null,basemapId="street",timer=null,disposed=false;
+  let symbols=null,frame=null,basemapId="street",timer=null,disposed=false;
   let epoch=0,job=null,abort=null,snapshot=null,catalogue=null,catalogueAt=0,lastAttempt=0,requestedEnd=-Infinity;
   let visible=new Map(),pool=new Map(),colors=[],sourceError=false;
+  const groups=new Set();let renderToken=0,renderTimer=null,viewRevision=0,styleRevision=0,lastRender=null;
+  const GROUP_SIZE=512,BATCH_SIZE=256,SLICE_MS=6;
   const archive=new Map();
   const legend=document.getElementById?.("observedLightningLegend");
   const enabled=()=>enabledInput.checked&&!disposed;
@@ -37,53 +39,108 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
       const band=Number(node.dataset.lightningAge);node.style.color=p[band];node.style.backgroundColor=basemapId==="street"?"#e9e8e1":"#26382c";
     }
   }
-  function hide(){
-    for(const {billboard} of visible.values())billboard.show=false;
-    if(visible.size){visible.clear();scene.requestRender();}
+  // Geographic viewport culling is presentation-only: retain the complete time
+  // snapshot for panning, zooming and playback without additional source requests.
+  function viewport(){
+    const r=viewer.camera.computeViewRectangle(scene.globe?.ellipsoid);
+    if(!r)return ()=>true;
+    const d=180/Math.PI,span=((r.east-r.west+2*Math.PI)%(2*Math.PI)||2*Math.PI)*d;
+    const west=r.west*d,latPad=Math.max(.04,(r.north-r.south)*d*.1),lonPad=Math.max(.04,span*.1);
+    const south=r.south*d-latPad,north=r.north*d+latPad;
+    return s=>s.lat>=south&&s.lat<=north&&(span+2*lonPad>=360||((s.lon-west+lonPad+360)%360)<=span+2*lonPad);
   }
-  function destroyCollection(){
-    visible.clear();pool.clear();
-    if(collection){scene.primitives.remove(collection);collection=null;}
+  function cancelRender(){
+    ++renderToken;clearTimeout(renderTimer);renderTimer=null;lastRender=null;
+  }
+  function hideGroups(){
+    for(const group of groups)group.collection.show=false;
     scene.requestRender();
+  }
+  function hide(){cancelRender();hideGroups();}
+  function destroyCollection(){
+    cancelRender();visible.clear();pool.clear();
+    for(const group of groups)scene.primitives.remove(group.collection);
+    groups.clear();scene.requestRender();
+  }
+  function addMarker(strike){
+    let group;
+    for(const g of groups)if(g.collection.length<GROUP_SIZE){group=g;break;}
+    if(!group){
+      const collection=scene.primitives.add(new Cesium.BillboardCollection({scene,blendOption:Cesium.BlendOption.TRANSLUCENT}));
+      collection.show=false;group={collection};groups.add(group);
+      symbols??=Object.fromEntries(["square","plus","cross"].map(s=>[s,makeSymbol(s)]));
+    }
+    const billboard=group.collection.add({
+      position:Cesium.Cartesian3.fromDegrees(strike.lon,strike.lat),
+      width:MARKER_SIZE,height:MARKER_SIZE,
+      heightReference:Cesium.HeightReference.CLAMP_TO_GROUND,
+      horizontalOrigin:Cesium.HorizontalOrigin.CENTER,verticalOrigin:Cesium.VerticalOrigin.CENTER,
+      color:colors[strike.band],show:true
+    });
+    billboard.setImage('lightning-'+strike.shape,symbols[strike.shape]);
+    const entry={billboard,group,strike,band:strike.band,style:styleRevision};
+    pool.set(strike.key,entry);return entry;
   }
   function render(){
     const t=genuineTime(frame);
     if(!enabled()||!Number.isFinite(t)){hide();if(enabled())text("Lightning waiting for measured radar · Weatherzone");return;}
     if(!snapshot||snapshot.start>t-30*60000||snapshot.end<=t){hide();text(sourceError?"Lightning source unavailable · Weatherzone":"Lightning loading · Weatherzone");return;}
-    const selected=selectStrikes(snapshot.rows,t);
-    if(selected.length&&!collection){
-      collection=scene.primitives.add(new Cesium.BillboardCollection({scene,blendOption:Cesium.BlendOption.TRANSLUCENT}));
-      symbols=Object.fromEntries(["square","plus","cross"].map(s=>[s,makeSymbol(s)]));
-    }
-    const next=new Map();
-    for(const strike of selected){
-      let billboard=pool.get(strike.key);
-      if(!billboard){
-        billboard=collection.add({
-          position:Cesium.Cartesian3.fromDegrees(strike.lon,strike.lat),
-          width:MARKER_SIZE,height:MARKER_SIZE,
-          heightReference:Cesium.HeightReference.CLAMP_TO_GROUND,
-          horizontalOrigin:Cesium.HorizontalOrigin.CENTER,verticalOrigin:Cesium.VerticalOrigin.CENTER,
-          color:colors[strike.band],show:true
-        });
-        // Explicit stable image ID: only three atlas entries, not one canvas upload per stroke.
-        billboard.setImage('lightning-'+strike.shape,symbols[strike.shape]);
-        pool.set(strike.key,billboard);
+    if(lastRender&&lastRender.snapshot===snapshot&&lastRender.t===t&&lastRender.view===viewRevision&&lastRender.style===styleRevision&&lastRender.error===sourceError)return;
+    cancelRender();
+    lastRender={snapshot,t,view:viewRevision,style:styleRevision,error:sourceError};
+    const token=renderToken,inView=viewport(),selected=selectStrikes(snapshot.rows,t),wanted=selected.filter(inView);
+    const nextKeys=new Set(wanted.map(s=>s.key)),keepKeys=snapshot.keys;
+    // Keep reusable in-view observations for adjacent radar frames; retire offscreen
+    // and expired markers in small slices instead of one synchronous removal loop.
+    const previous=[...pool.entries()],next=new Map();
+    let pi=0,wi=0;
+    hideGroups();
+    function step(){
+      if(token!==renderToken||!enabled())return;
+      renderTimer=null;
+      const deadline=performance.now()+SLICE_MS;let n=0;
+      while(pi<previous.length&&n<BATCH_SIZE&&(n===0||performance.now()<deadline)){
+        const [key,entry]=previous[pi++];n++;
+        if(!keepKeys.has(key)||!inView(entry.strike)){
+          entry.group.collection.remove(entry.billboard);pool.delete(key);visible.delete(key);
+        }else if(!nextKeys.has(key))entry.billboard.show=false;
       }
-      const previous=visible.get(strike.key);
-      if(!previous||previous.band!==strike.band)billboard.color=colors[strike.band];
-      if(!previous)billboard.show=true;
-      next.set(strike.key,{billboard,band:strike.band});
+      while(pi===previous.length&&wi<wanted.length&&n<BATCH_SIZE&&(n===0||performance.now()<deadline)){
+        const strike=wanted[wi++];n++;
+        let entry=pool.get(strike.key);
+        if(!entry)entry=addMarker(strike);
+        if(entry.band!==strike.band||entry.style!==styleRevision){
+          entry.billboard.color=colors[strike.band];entry.band=strike.band;entry.style=styleRevision;
+        }
+        entry.billboard.show=true;next.set(strike.key,entry);
+      }
+      if(pi<previous.length||wi<wanted.length){
+        text("Lightning rendering · "+wi+" / "+wanted.length+" in view · Weatherzone");
+        renderTimer=setTimeout(step,0);return;
+      }
+      visible=next;
+      // Reveal completed chunks across browser turns rather than uploading every
+      // newly constructed collection in one Cesium render.
+      const ready=[...groups];let gi=0;
+      function reveal(){
+        if(token!==renderToken||!enabled())return;
+        renderTimer=null;
+        const deadline=performance.now()+SLICE_MS;let n=0;
+        while(gi<ready.length&&n<4&&(n===0||performance.now()<deadline)){
+          const group=ready[gi++];n++;
+          if(!group.collection.length){scene.primitives.remove(group.collection);groups.delete(group);}
+          else group.collection.show=true;
+        }
+        scene.requestRender();
+        if(gi<ready.length){renderTimer=setTimeout(reveal,16);return;}
+        text("Weatherzone · "+selected.length+" observations · preceding 30 min"+(wanted.length!==selected.length?" · "+wanted.length+" in view":"")+(sourceError?" · refresh unavailable":""));
+      }
+      reveal();
     }
-    for(const [key,{billboard}] of visible)if(!next.has(key))billboard.show=false;
-    visible=next;if(collection)collection.show=true;
-    text("Weatherzone · "+selected.length+" observations · preceding 30 min"+(sourceError?" · refresh unavailable":""));
-    scene.requestRender();
+    step();
   }
   function recolor(){
-    setColors();
-    for(const {billboard,band} of visible.values())billboard.color=colors[band];
-    scene.requestRender();
+    setColors();styleRevision++;render();
   }
   function setBasemap(id){if(id===basemapId)return;basemapId=id;recolor();}
   function times(){return [...(getFrames()||[]).map(genuineTime),genuineTime(frame)].filter(Number.isFinite);}
@@ -114,11 +171,7 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
         const rows=mergeStrikes(batches);
         if(rows.length>MAX_EVENTS)throw Error("Lightning window exceeds rendering budget");
         if(token!==epoch||!enabled())return;
-        const keys=new Set(rows.map(s=>s.key));
-        // Discard observations outside the new cached playback window only
-        // after a complete replacement snapshot has been assembled.
-        for(const [key,b] of pool)if(!keys.has(key)){collection?.remove(b);pool.delete(key);visible.delete(key);}
-        snapshot={start:plan.start,end:plan.end,rows};sourceError=false;
+        snapshot={start:plan.start,end:plan.end,rows,keys:new Set(rows.map(s=>s.key))};sourceError=false;
         statusElement.title="Last successful lightning retrieval: "+new Date().toISOString();
         render();
       }catch(e){
@@ -139,20 +192,22 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
   }
   function beforeRadarReveal(f){
     if(!enabled())return;
-    if(genuineTime(f)!==genuineTime(frame)&&collection){collection.show=false;scene.requestRender();}
+    if(genuineTime(f)!==genuineTime(frame)){hide();}
   }
   function change(){
     ++epoch;clearInterval(timer);timer=null;abort?.abort();abort=null;job=null;
     opacityInput.disabled=!enabled();if(legend)legend.hidden=!enabled();
     if(!enabled()){destroyCollection();snapshot=null;archive.clear();catalogue=null;requestedEnd=-Infinity;sourceError=false;text("Lightning off · Weatherzone");return;}
-    frame=getFrame();recolor();render();void refresh();timer=setInterval(()=>void refresh(),REFRESH);
+    frame=getFrame();recolor();void refresh();timer=setInterval(()=>void refresh(),REFRESH);
   }
   enabledInput.checked=false;enabledInput.disabled=false;
   enabledInput.addEventListener("change",change);
   opacityInput.addEventListener("input",()=>{if(opacityOutput)opacityOutput.textContent=opacityInput.value+"%";if(enabled())recolor();});
   const onVisibility=()=>{if(!document.hidden&&enabled())void refresh();};
   document.addEventListener("visibilitychange",onVisibility);
+  const onMoveEnd=()=>{if(enabled()){viewRevision++;render();}};
+  const removeMoveEnd=viewer.camera.moveEnd.addEventListener(onMoveEnd);
   setColors();change();
   return {setBasemap,beforeRadarReveal,onRadarFrame,clear:()=>{frame=null;hide();},raise:()=>{},
-    dispose:()=>{disposed=true;change();document.removeEventListener("visibilitychange",onVisibility);}};
+    dispose:()=>{disposed=true;change();removeMoveEnd();document.removeEventListener("visibilitychange",onVisibility);}};
 }
