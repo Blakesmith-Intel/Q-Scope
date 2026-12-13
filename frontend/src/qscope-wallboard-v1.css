@@ -45,3 +45,15 @@
 @supports not (grid-template-rows:subgrid){
  #aep .aep-observed strong,#aep .aep-observed span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;height:2.4em}
 }
+
+/* Compact power ranking in the existing panel; other panels are untouched. */
+#power .body{gap:.42em;padding:.55em .65em}
+#power .hero{padding:.32em .25em}
+#power .hero strong{font-size:clamp(25px,2.6vw,57px)}
+#power .bars{gap:.25em}
+#power .barline{gap:.08em .45em}
+#power .track{height:.22em}
+#power .power-lga-ranking{border-top:1px solid var(--line);padding-top:.32em;display:grid;gap:.24em;flex:none}
+#power .power-lga-ranking h3{margin:0;color:var(--muted);font-size:.77em;text-transform:uppercase;line-height:1.15}
+#powerLgaRows .barline{font-size:.82em}
+#powerLgaStatus{font-size:.68em;line-height:1.2}

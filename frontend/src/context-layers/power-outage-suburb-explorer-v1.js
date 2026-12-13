@@ -9,6 +9,7 @@ import {groupOutagesByVerifiedGeometry,resolveOutageEventLgas,
  from "./outage-lga-spatial-v2.js?v=outage-geometry-lga-20261020-v1";
 import {groupOutagesBySuburb,filterOutageSuburbGroups,outageLocation}
   from "./power-outage-suburb-model-v1.js?v=suburb-explorer-20261017-v1";
+import {rankPowerLgaGroups,officialLgaCustomers,completePowerLgaCoverage} from "./power-outage-lga-ranking-v1.js";
 import {sharedPublishedProviderLga,publishedLgaKey}
  from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
 
@@ -235,14 +236,14 @@ export function createPowerOutageSuburbExplorer({
     if(providerView){renderProviderReport();return;}
     results.replaceChildren();
     const published=freshPublishedCouncil();
-    const matching=filterLgaGroups(groups,search.value);
+    const matching=rankPowerLgaGroups(filterLgaGroups(groups,search.value),published);
     const listed=matching.slice(0,visibleLimit);
     const unique=new Set([...matching.flatMap(g=>g.items.map(i=>i.id)),
       ...unlocated.map(item=>item.id)]);
     summary.textContent=hasSnapshot
       ? `${matching.length} council areas · ${unique.size} distinct mapped outages`+
         (published?
-          " · official Ergon/Energex LGA customers as published"+
+          " · official Ergon/Energex LGA customers as published · highest first"+
           ((published.verifiedProviders.size<2||[...published.verifiedProviders.values()].some(p=>p.partial))?" (partial provider coverage)":""):
           " · "+providerCouncilSourceStatus())+
         (unlocated.length?` · ${unlocated.length} awaiting location`:"")
@@ -262,8 +263,8 @@ export function createPowerOutageSuburbExplorer({
       const parentTitle=create("summary","outage-suburb-title");
       const totals=councilOutageCustomerSummary(council,groups);
       const officialCouncil=published?.byLga.get(publishedLgaKey(council.name));
-      const complete=published&&published.verifiedProviders.size===2&&[...published.verifiedProviders.values()].every(p=>!p.partial);
-      const officialCustomers=officialCouncil?officialCouncil.customers:complete?0:null;
+      const complete=completePowerLgaCoverage(published);
+      const officialCustomers=officialLgaCustomers(published,council.name);
       const officialEvents=officialCouncil?officialCouncil.events.size:complete?0:null;
       const confirmedProviders=published?[...published.verifiedProviders.keys()].join("/"):"";
       const badges=create("span","outage-council-metrics");
