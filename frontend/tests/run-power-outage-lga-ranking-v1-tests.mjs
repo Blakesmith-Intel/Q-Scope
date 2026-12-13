@@ -19,7 +19,10 @@ assert.equal(summariseTopPowerLgas(null).status,"unavailable");
 assert.deepEqual(rankPowerLgaGroups(groups,null).map(x=>x.name),[...groups].sort((a,b)=>a.name.localeCompare(b.name,"en-AU")).map(x=>x.name));
 const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 assert.match(read("../src/context-layers/power-outage-suburb-explorer-v1.js"),/rankPowerLgaGroups\(filterLgaGroups\(groups,search.value\),ranking\)/);
-assert.match(read("../src/qscope-wallboard-v1.js"),/renderPowerLgas\(combinePowerLgaRanking\(/);
+const wallboard=read("../src/qscope-wallboard-v1.js");
+assert.match(wallboard,/wallboardPublishedProviderLga\.refresh\(\)\.then\(renderPowerLgas/);
+assert.doesNotMatch(wallboard,/combinePowerLgaRanking|geographicOutageGroups|resolveOutageEventLgas|powerLgaGeometry|unallocated/i);
+assert.doesNotMatch(wallboard.match(/function clearPower\(\)\{[^}]*\}/)[0],/renderPowerLgas/);
 assert.match(read("../dashboard.html"),/id="powerLgaRows"/);
 console.log("Power LGA ranking: descending verified customers, ties, unknown, partial, empty and presentation wiring passed.");
 

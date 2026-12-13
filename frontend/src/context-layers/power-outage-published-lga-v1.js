@@ -206,3 +206,53 @@ export function createPublishedProviderLgaStore({load=fetchPublishedProviderLga,
  return {read,refresh};
 }
 export const sharedPublishedProviderLga=createPublishedProviderLgaStore();
+
+// Wallboard-only consumer of the published provider council LIST.
+// It intentionally does not require a GeoJSON event file, map coordinates,
+// spatial joins or a successful map feed. Keep the map validator unchanged.
+export function validatePublishedProviderLgaList(manifest,{nowMs=Date.now()}={}){
+ if(manifest?.provider_council_counts?.schema_version!==1 ||
+    manifest.generated_utc!==manifest.provider_council_counts.snapshot_utc ||
+    !sourceFresh(manifest.generated_utc,nowMs,PUBLISHED_LGA_MAX_SNAPSHOT_AGE_MS))
+  throw Error("Published council list unavailable or stale");
+ const verifiedProviders=new Map(),byLga=new Map(),errors={};
+ for(const [key,meta] of Object.entries(CHECKED_PROVIDERS)){
+  try{
+   const source=manifest.provider_council_counts[key];
+   const partial=source?.status==="partial"&&source.scope==="matched_current_events";
+   if((!partial&&(source?.status!=="ok"||source.scope!=="all_councils"))||
+      source.outage_type!=="unplanned"||!Array.isArray(source.rows)||
+      !validCount(source.total_customers)||sourceHost(source.source_url)!==meta.domain||
+      !sourceFresh(source.source_updated_utc,nowMs,PUBLISHED_LGA_MAX_PROVIDER_AGE_MS))
+    throw Error("Provider council list unavailable, unverified or stale");
+   const rows=new Map();
+   for(const row of source.rows){
+    const name=String(row.lga_name??"").trim(),lga=publishedLgaKey(name),count=row.affected_customers;
+    if(!lga||rows.has(lga)||!validCount(count))throw Error("Invalid or duplicate provider council row");
+    rows.set(lga,{name,count});
+   }
+   if([...rows.values()].reduce((sum,r)=>sum+r.count,0)!==source.total_customers)
+    throw Error("Provider council list total does not reconcile");
+   verifiedProviders.set(meta.name,{name:meta.name,customers:source.total_customers,
+    sourceUpdatedUtc:source.source_updated_utc,sourceUrl:source.source_url,
+    retained:source.retained===true,partial});
+   if(partial)errors[meta.name]="Partial provider council list";
+   for(const [lga,row] of rows){
+    if(!byLga.has(lga))byLga.set(lga,{name:row.name,customers:0,providers:new Map(),events:new Set()});
+    const council=byLga.get(lga);council.customers+=row.count;council.providers.set(meta.name,row.count);
+   }
+  }catch(error){errors[meta.name]=error?.message??String(error)}
+ }
+ if(!verifiedProviders.size)throw Error("Neither provider's council lists are currently verified");
+ return {snapshotUtc:manifest.generated_utc,verifiedProviders,byLga,byEventLga:new Map(),errors,mirror:"gowlettluke/qldpoweroutages"};
+}
+export async function fetchPublishedProviderLgaList({fetchImpl=globalThis.fetch,nowMs=Date.now(),base=PUBLISHED_PROVIDER_LGA_DATA_BASE}={}){
+ const controller=typeof AbortController==="function"?new AbortController():null;
+ const timer=controller?setTimeout(()=>controller.abort(),12000):null;
+ try{
+  const res=await fetchImpl(base+"run_manifest.json",{headers:{Accept:"application/json"},cache:"no-store",...(controller?{signal:controller.signal}:{})});
+  if(!res.ok)throw Error("Provider council list HTTP "+res.status);
+  return validatePublishedProviderLgaList(await res.json(),{nowMs});
+ }finally{if(timer!==null)clearTimeout(timer)}
+}
+export const wallboardPublishedProviderLga=createPublishedProviderLgaStore({load:fetchPublishedProviderLgaList});

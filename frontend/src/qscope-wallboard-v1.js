@@ -1,8 +1,6 @@
 import {loadPowerOutages,DEFAULT_POWER_OUTAGE_REFRESH_MS} from "./context-layers/power-outages-v1.js";
-import {sharedPublishedProviderLga} from "./context-layers/power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
-import {summariseTopPowerLgas,combinePowerLgaRanking,geographicOutageGroups} from "./context-layers/power-outage-lga-ranking-v1.js?v=20261214-geographic-v1";
-import {groupOutagesBySuburb} from "./context-layers/power-outage-suburb-model-v1.js?v=suburb-explorer-20261017-v1";
-import {resolveOutageEventLgas,uniqueOutageEvents} from "./context-layers/outage-lga-spatial-v2.js?v=outage-geometry-lga-20261020-v1";
+import {wallboardPublishedProviderLga} from "./context-layers/power-outage-published-lga-v1.js?v=20261214-wallboard-list-v1";
+import {summariseTopPowerLgas} from "./context-layers/power-outage-lga-ranking-v1.js?v=20261214-geographic-v1";
 import {loadFloodRoadClosures} from "./context-layers/flood-road-closures-v1.js";
 import {ROAD_OWNERSHIP_SCHEMA} from "./context-layers/road-ownership-report-v1.js";
 import {createRiverGaugeLayer} from "./context-layers/river-gauge-wallboard-v1.js?v=20261120-history-v4";
@@ -84,29 +82,20 @@ function tick(){
 function renderPowerLgas(state){
  const ranking=summariseTopPowerLgas(state);
  bars("powerLgaRows",ranking.rows);
- const message=ranking.geographic?ranking.notice+(!ranking.rows.length&&ranking.status==="current"?" · Nil reported":""):ranking.status==="unavailable"?"LGA data unavailable":ranking.status==="partial"?"Partial LGA coverage · verified counts only":ranking.status==="retained"?"Last verified LGA figures":ranking.rows.length?"Verified customer counts":"Nil reported";
+ const message=ranking.status==="unavailable"?"Provider LGA listing unavailable":ranking.status==="partial"?"Partial provider LGA listing":ranking.status==="retained"?"Last verified provider LGA listing":ranking.rows.length?"Provider-published customer counts":"Nil reported";
  set("powerLgaStatus",message+(ranking.at?" · "+stamp(Date.parse(ranking.at)):""));
 }
-function clearPower(){set("powerTotal","—");set("powerEvents","");bars("powerRows",[]);renderPowerLgas(null);}
-let powerLgaGeometry=new Map();
+function clearPower(){set("powerTotal","—");set("powerEvents","");bars("powerRows",[]);}
 task("power",DEFAULT_POWER_OUTAGE_REFRESH_MS,["powerStatus"],async()=>{
- const source=await loadPowerOutages(),loadedAt=now();
- const report=summarisePower(source);
+ // Start both independent reads on the existing schedule. Neither depends on
+ // the other's success, and the council list requires no map geometry.
+ const lgaUpdate=wallboardPublishedProviderLga.refresh().then(renderPowerLgas,()=>renderPowerLgas(null));
+ try{
+ const report=summarisePower(await loadPowerOutages());
  set("powerTotal",fmt(report.total.customers));set("powerEvents",fmt(report.total.outages)+" distinct unplanned incidents · Energex / Ergon only"+(report.partial?" · partial coverage":""));
  bars("powerRows",report.rows.map(r=>({name:r.provider+(r.state==="ok"?"":" · "+r.state),count:r.state==="unavailable"?null:r.customers})));
  health("powerStatus",report.partial?"warning":"ok",report.partial?"Partial provider coverage · verified subtotal only":"Energex / Ergon only",now());
- // Reuse the original demand-driven publisher cache and TTLs; no new timer or relay route.
- const published=await sharedPublishedProviderLga.refresh();
- const groups=groupOutagesBySuburb(source.reportFeatures??source.payload?.features??[]);
- const needed=geographicOutageGroups(groups,published.snapshot);
- if(needed.length){
-  renderPowerLgas(published);
-  set("powerLgaStatus","Checking verified geographic fallback…");
-  const ids=uniqueOutageEvents(needed);
-  powerLgaGeometry=new Map([...powerLgaGeometry].filter(([id])=>ids.has(id)));
-  powerLgaGeometry=await resolveOutageEventLgas(needed,{existing:powerLgaGeometry,retryEmpty:true});
- }
- renderPowerLgas(combinePowerLgaRanking(published,groups,powerLgaGeometry,{...source,loadedAt}));
+ }finally{await lgaUpdate;}
 },()=>unavailable(["powerStatus"],clearPower,"Provider data unavailable"));
 
 let roadOwnership=null,ownershipAt=0;
