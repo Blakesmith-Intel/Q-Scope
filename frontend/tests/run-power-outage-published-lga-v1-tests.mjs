@@ -115,3 +115,27 @@ assert.equal(matched.verifiedProviders.get("Ergon").unallocatedCustomers,65);
 assert.deepEqual(matched.verifiedProviders.get("Ergon").unmatchedEventIds,["NEW65"]);
 assert.equal(matched.byLga.size,3);
 console.log("PASS website matched-current-event allocations preserved despite one unmatched 65-customer incident");
+
+import {validatePublishedProviderLgaList,fetchPublishedProviderLgaList} from "../src/context-layers/power-outage-published-lga-v1.js";
+import {summariseTopPowerLgas} from "../src/context-layers/power-outage-lga-ranking-v1.js";
+const listOnly=structuredClone(manifest);delete listOnly.council_allocation_status;
+const callsList=[];
+const listed=await fetchPublishedProviderLgaList({nowMs:now,fetchImpl:async url=>{
+ callsList.push(url);return {ok:true,json:async()=>listOnly};
+}});
+assert.equal(callsList.length,1);assert.match(callsList[0],/run_manifest\.json$/);
+assert.deepEqual(summariseTopPowerLgas({snapshot:listed}).rows.map(r=>r.count),[33,10,6]);
+const listPartial=validatePublishedProviderLgaList(matchedManifest,{nowMs:now});
+assert.equal(summariseTopPowerLgas({snapshot:listPartial}).status,"partial");
+assert.equal(summariseTopPowerLgas({snapshot:listPartial}).rows.reduce((s,r)=>s+r.count,0),49);
+const badList=validatePublishedProviderLgaList(wrongCouncil,{nowMs:now});
+assert.equal(badList.verifiedProviders.has("Ergon"),false);
+assert.throws(()=>validatePublishedProviderLgaList(listOnly,{nowMs:now+50*60000}),/stale/);
+const noLists=structuredClone(listOnly);
+noLists.provider_council_counts.ergon={status:"error"};
+noLists.provider_council_counts.energex={status:"error"};
+assert.throws(()=>validatePublishedProviderLgaList(noLists,{nowMs:now}),/Neither provider/);
+const listZero=structuredClone(listOnly);
+for(const key of ["ergon","energex"])Object.assign(listZero.provider_council_counts[key],{rows:[],total_customers:0});
+assert.equal(summariseTopPowerLgas({snapshot:validatePublishedProviderLgaList(listZero,{nowMs:now})}).rows.length,0);
+console.log("PASS wallboard provider list only: one manifest request, no geometry dependency, partial and stale handling");
