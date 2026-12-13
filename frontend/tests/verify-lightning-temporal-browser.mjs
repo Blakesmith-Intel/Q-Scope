@@ -144,15 +144,18 @@ try{
     window.setInterval=(fn,ms,...args)=>ms===60000?0:nativeInterval(fn,ms,...args);
     $("enabled").checked=true;$("enabled").dispatchEvent(new Event("change"));
     window.setInterval=nativeInterval;
-    test.playbackTicks=0;
+    test.playbackTicks=0;test.renderingTicks=0;test.progressSeen=false;
     test.playbackTimer=setInterval(()=>{
+      const status=document.getElementById("status").textContent;
+      const progress=/Lightning rendering · (\d+) \/ (\d+) in view/.exec(status);
+      if(progress){test.renderingTicks++;if(Number(progress[1])>0)test.progressSeen=true;}
       const f=test.frames[test.playbackTicks++%test.frames.length];
       test.ctrl.beforeRadarReveal(f);test.ctrl.onRadarFrame(f);
     },180);
   });
   // The production failure was endless cancellation at each frame handover.
   // Require the full viewport to become ready WHILE measured playback continues.
-  await page.waitForFunction(()=>document.getElementById("status").textContent.includes("75000 observations")&&document.getElementById("status").textContent.includes("37500 in view")&&test.playbackTicks>=12,{},{timeout:180000});
+  await page.waitForFunction(()=>document.getElementById("status").textContent.includes("75000 observations")&&document.getElementById("status").textContent.includes("37500 in view")&&test.playbackTicks>=12&&test.renderingTicks>=2&&test.progressSeen,{},{timeout:180000});
   await page.evaluate(()=>{
     clearInterval(test.playbackTimer);
     test.ctrl.beforeRadarReveal(test.frames[2]);test.ctrl.onRadarFrame(test.frames[2]);
