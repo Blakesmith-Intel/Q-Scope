@@ -25,7 +25,7 @@ export function summariseTopPowerLgas(state){
   .filter(row=>Number.isSafeInteger(row.customers)&&row.customers>0)
   .slice(0,5).map(row=>({name:row.name,count:row.customers}));
  const retained=[...snapshot.verifiedProviders.values()].some(p=>p.retained)||
-  /unavailable|checking|expired/i.test(state.message??"");
+  (!snapshot.geographic&&/unavailable|checking|expired/i.test(state.message??""));
  return {rows,status:!completePowerLgaCoverage(snapshot)?"partial":retained?"retained":"current",at:snapshot.snapshotUtc,geographic:!!snapshot.geographic,notice:powerLgaRankingNotice(snapshot)};
 }
 
