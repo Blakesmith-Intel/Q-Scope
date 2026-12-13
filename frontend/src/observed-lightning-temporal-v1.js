@@ -50,7 +50,7 @@ export function mergeStrikes(parts){
   return [...unique.values()].sort((a,b)=>a.t-b.t);
 }
 const ENDPOINT="https://geo.weatherzone.com.au/external-essential/ows";
-export const PAGE_SIZE=2000,MAX_EVENTS=40000;
+export const PAGE_SIZE=2000,MAX_EVENTS=100000;
 const CRS="urn:ogc:def:crs:OGC:1.3:CRS84";
 const utc=t=>new Date(t).toISOString();
 export async function fetchLightningPart(part,{fetchImpl=fetch,signal}={}){
