@@ -1,4 +1,6 @@
 import {loadPowerOutages,DEFAULT_POWER_OUTAGE_REFRESH_MS} from "./context-layers/power-outages-v1.js";
+import {sharedPublishedProviderLga} from "./context-layers/power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
+import {summariseTopPowerLgas} from "./context-layers/power-outage-lga-ranking-v1.js";
 import {loadFloodRoadClosures} from "./context-layers/flood-road-closures-v1.js";
 import {ROAD_OWNERSHIP_SCHEMA} from "./context-layers/road-ownership-report-v1.js";
 import {createRiverGaugeLayer} from "./context-layers/river-gauge-wallboard-v1.js?v=20261120-history-v4";
@@ -77,12 +79,20 @@ function tick(){
   }
  }
 }
-function clearPower(){set("powerTotal","—");set("powerEvents","");bars("powerRows",[]);}
+function renderPowerLgas(state){
+ const ranking=summariseTopPowerLgas(state);
+ bars("powerLgaRows",ranking.rows);
+ const message=ranking.status==="unavailable"?"LGA data unavailable":ranking.status==="partial"?"Partial LGA coverage · verified counts only":ranking.status==="retained"?"Last verified LGA figures":ranking.rows.length?"Verified customer counts":"Nil reported";
+ set("powerLgaStatus",message+(ranking.at?" · "+stamp(Date.parse(ranking.at)):""));
+}
+function clearPower(){set("powerTotal","—");set("powerEvents","");bars("powerRows",[]);renderPowerLgas(null);}
 task("power",DEFAULT_POWER_OUTAGE_REFRESH_MS,["powerStatus"],async()=>{
  const report=summarisePower(await loadPowerOutages());
  set("powerTotal",fmt(report.total.customers));set("powerEvents",fmt(report.total.outages)+" distinct unplanned incidents · Energex / Ergon only"+(report.partial?" · partial coverage":""));
  bars("powerRows",report.rows.map(r=>({name:r.provider+(r.state==="ok"?"":" · "+r.state),count:r.state==="unavailable"?null:r.customers})));
  health("powerStatus",report.partial?"warning":"ok",report.partial?"Partial provider coverage · verified subtotal only":"Energex / Ergon only",now());
+ // Reuse the original demand-driven publisher cache and TTLs; no new timer or relay route.
+ renderPowerLgas(await sharedPublishedProviderLga.refresh());
 },()=>unavailable(["powerStatus"],clearPower,"Provider data unavailable"));
 
 let roadOwnership=null,ownershipAt=0;
