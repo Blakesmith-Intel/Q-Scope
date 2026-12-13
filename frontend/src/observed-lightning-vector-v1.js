@@ -160,11 +160,18 @@ export function mountObservedLightning({viewer,scene,Cesium,getFrame,getFrames,e
     // when the frame changes; later frames will reuse the same GPU objects.
     viewRows=snapshot.rows.filter(inView);
     const t=genuineTime(frame),active=[],rest=[];
-    for(const strike of viewRows)(ageBand(strike.t,t)>=0?active:rest).push(strike);
-    const wanted=active.concat(rest),previous=[...groups];
+    for(const strike of viewRows)if(!pool.has(strike.key))(ageBand(strike.t,t)>=0?active:rest).push(strike);
+    const wanted=active.concat(rest),previous=[];
+    // Keep complete, still-valid cohorts visible across refreshes and camera
+    // changes. Only cohorts containing retired observations need pruning.
+    for(const group of groups){
+      let valid=true;
+      for(const entry of group.entries.values())if(!keepKeys.has(entry.strike.key)||!inView(entry.strike)){valid=false;break;}
+      if(valid)group.ready=true;
+      else{group.ready=false;group.collection.show=false;group.count=0;previous.push(group);}
+    }
     let gi=0,wi=0,entries=null,ei=0;
     building=true;
-    for(const group of previous){group.ready=false;group.collection.show=false;group.count=0;}
     function step(){
       if(token!==renderToken||!enabled())return;
       renderTimer=null;
