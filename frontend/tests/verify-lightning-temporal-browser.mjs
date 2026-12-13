@@ -136,7 +136,12 @@ try{
     test.viewer.camera.moveEnd.raiseEvent();
     test.heartbeat={ticks:0,maxGap:0,last:performance.now()};
     test.heartbeatTimer=setInterval(()=>{const now=performance.now();test.heartbeat.maxGap=Math.max(test.heartbeat.maxGap,now-test.heartbeat.last);test.heartbeat.last=now;test.heartbeat.ticks++;},50);
+    // The regular refresh is already covered above. Prevent a periodic network
+    // tick from contaminating this camera-only stress assertion.
+    const nativeInterval=window.setInterval;
+    window.setInterval=(fn,ms,...args)=>ms===60000?0:nativeInterval(fn,ms,...args);
     $("enabled").checked=true;$("enabled").dispatchEvent(new Event("change"));
+    window.setInterval=nativeInterval;
     test.ctrl.beforeRadarReveal(test.frames[2]);test.ctrl.onRadarFrame(test.frames[2]);
   });
   await page.waitForFunction(()=>document.getElementById("status").textContent.includes("75000 observations")&&document.getElementById("status").textContent.includes("37500 in view"),{},{timeout:180000});
