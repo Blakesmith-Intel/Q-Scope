@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {ageBand,parseStrike,windowPlan,mergeStrikes,fetchLightningPart,selectStrikes,paletteFor,MINUTE,BIN} from "../src/observed-lightning-temporal-v1.js";
+import {ageBand,parseStrike,windowPlan,mergeStrikes,fetchLightningPart,selectStrikes,paletteFor,MINUTE,BIN,MAX_EVENTS} from "../src/observed-lightning-temporal-v1.js";
 const t=Date.parse("2026-12-12T16:30:00Z");
 const f=(id,time,type="C.",amp=1,coordinates=[152,-27.5])=>({id:String(id),geometry:{type:"Point",coordinates},properties:{timestamp:new Date(time).toISOString(),type,amplitude:amp}});
 assert.deepEqual([ageBand(t,t),ageBand(t-BIN+1,t),ageBand(t-BIN,t),ageBand(t-2*BIN,t),ageBand(t-3*BIN,t),ageBand(t+1,t)],[0,0,1,2,-1,-1]);
@@ -36,4 +36,17 @@ assert.match(requests[0].get("CQL_FILTER"),/timestamp DURING/);
 assert.equal((await fetchLightningPart(part,{fetchImpl:async()=>({ok:true,json:async()=>({numberMatched:1,features:[f(1,part.end)]})})})).length,0);
 await assert.rejects(fetchLightningPart(part,{fetchImpl:async()=>({ok:true,json:async()=>({numberMatched:1,features:[]})})}),/Incomplete/);
 await assert.rejects(fetchLightningPart(part,{fetchImpl:async()=>({ok:true,json:async()=>({numberMatched:2,features:[f(1,t),f(1,t)]})})}),/Duplicate/);
+// Capacity regression: complete high-volume retrieval must not fail at the former 40,000 ceiling.
+assert.equal(MAX_EVENTS,100000);
+const highVolumeRequests=[];
+const highVolumeFetch=async url=>{
+ const offset=Number(new URL(url).searchParams.get("startIndex"));
+ highVolumeRequests.push(offset);
+ return {ok:true,json:async()=>({numberMatched:MAX_EVENTS,features:Array.from({length:Math.min(2000,MAX_EVENTS-offset)},(_,i)=>f(offset+i,t+offset+i))})};
+};
+const highVolumeRows=await fetchLightningPart(part,{fetchImpl:highVolumeFetch});
+assert.equal(highVolumeRows.length,100000);
+assert.equal(highVolumeRequests.length,50);
+assert.equal(mergeStrikes([highVolumeRows]).length,100000);
+await assert.rejects(fetchLightningPart(part,{fetchImpl:async()=>({ok:true,json:async()=>({numberMatched:100001,features:[]})})}),/excessive/);
 console.log("PASS temporal source CRS, window coverage, age boundaries, palettes, deduplication and complete paginated retrieval");
