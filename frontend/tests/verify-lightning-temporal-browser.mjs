@@ -64,10 +64,11 @@ try{
   },{t});
   await page.waitForFunction(()=>document.getElementById("status").textContent.includes("3 observations"),{},{timeout:30000});
   const read=()=>page.evaluate(()=>{
-    const c=test.getCollection();
-    return {size:c.length,shown:Array.from({length:c.length},(_,i)=>c.get(i)).filter(b=>b.show).map(b=>({width:b.width,height:b.height,color:b.color.toCssHexString(),position:Cesium.Cartographic.fromCartesian(b.position).longitude*180/Math.PI})).sort((a,b)=>a.position-b.position),legend:document.querySelector("[data-lightning-age='0']").style.color};
+    const collections=[];
+    for(let i=0;i<test.viewer.scene.primitives.length;i++){const p=test.viewer.scene.primitives.get(i);if(p instanceof Cesium.BillboardCollection)collections.push(p);}
+    return {size:collections.reduce((n,c)=>n+c.length,0),shown:collections.filter(c=>c.show).flatMap(c=>Array.from({length:c.length},(_,i)=>c.get(i))).filter(b=>b.show).map(b=>({width:b.width,height:b.height,color:b.color.toCssHexString(),position:Cesium.Cartographic.fromCartesian(b.position).longitude*180/Math.PI})).sort((a,b)=>a.position-b.position),legend:document.querySelector("[data-lightning-age='0']").style.color};
   });
-  let first=await read();assert.equal(first.size,3);assert.deepEqual(first.shown.map(b=>b.color),["#5b21b6","#9333ea","#474747"]);
+  let first=await read();assert.equal(first.size,4);assert.deepEqual(first.shown.map(b=>b.color),["#5b21b6","#9333ea","#474747"]);
   assert(first.shown.every(b=>b.width===7&&b.height===7));assert(Math.abs(first.shown[0].position-151.85)<1e-6);
   async function pixelSize(lon,dark){
     await page.waitForFunction(()=>test.viewer.scene.globe.tilesLoaded);
@@ -93,6 +94,7 @@ try{
   let second=await read();assert.equal(second.size,4);assert.deepEqual(second.shown.map(b=>b.color),["#5b21b6","#9333ea","#474747"]);
   assert.equal(second.shown[0].position.toFixed(2),"151.95");
   await page.evaluate(()=>{test.ctrl.setBasemap("qld-imagery");test.viewer.scene.globe.baseColor=Cesium.Color.DARKGREEN;test.viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(152,-27.5,60000)});});
+  await page.waitForFunction(()=>document.getElementById("status").textContent.includes("3 observations"));
   await page.waitForTimeout(500);
   let sat=await read();assert.deepEqual(sat.shown.map(b=>b.color),["#7959dc","#c084fc","#ffffff"]);
   assert(sat.shown.every(b=>b.width===7&&b.height===7));
@@ -142,9 +144,19 @@ try{
     window.setInterval=(fn,ms,...args)=>ms===60000?0:nativeInterval(fn,ms,...args);
     $("enabled").checked=true;$("enabled").dispatchEvent(new Event("change"));
     window.setInterval=nativeInterval;
+    test.playbackTicks=0;
+    test.playbackTimer=setInterval(()=>{
+      const f=test.frames[test.playbackTicks++%test.frames.length];
+      test.ctrl.beforeRadarReveal(f);test.ctrl.onRadarFrame(f);
+    },180);
+  });
+  // The production failure was endless cancellation at each frame handover.
+  // Require the full viewport to become ready WHILE measured playback continues.
+  await page.waitForFunction(()=>document.getElementById("status").textContent.includes("75000 observations")&&document.getElementById("status").textContent.includes("37500 in view")&&test.playbackTicks>=12,{},{timeout:180000});
+  await page.evaluate(()=>{
+    clearInterval(test.playbackTimer);
     test.ctrl.beforeRadarReveal(test.frames[2]);test.ctrl.onRadarFrame(test.frames[2]);
   });
-  await page.waitForFunction(()=>document.getElementById("status").textContent.includes("75000 observations")&&document.getElementById("status").textContent.includes("37500 in view"),{},{timeout:180000});
   const countVisible=()=>page.evaluate(()=>{
     let shown=0,groups=0;
     for(let i=0;i<test.viewer.scene.primitives.length;i++){
@@ -163,12 +175,30 @@ try{
   });
   await page.waitForFunction(()=>{const s=document.getElementById("status").textContent;return s.includes("75000 observations")&&!s.includes("in view");},{},{timeout:180000});
   const broad=await countVisible();assert.equal(broad.shown,75000);
+  const identities=await page.evaluate(()=>{
+    const groups=()=>Array.from({length:test.viewer.scene.primitives.length},(_,i)=>test.viewer.scene.primitives.get(i)).filter(p=>p instanceof Cesium.BillboardCollection);
+    test.preparedGroups=groups();
+    return test.preparedGroups.length;
+  });
+  for(let i=0;i<12;i++){
+    await page.evaluate(i=>{
+      const f=test.frames[i%test.frames.length];
+      test.ctrl.beforeRadarReveal(f);test.ctrl.onRadarFrame(f);
+      const groups=Array.from({length:test.viewer.scene.primitives.length},(_,i)=>test.viewer.scene.primitives.get(i)).filter(p=>p instanceof Cesium.BillboardCollection);
+      if(groups.length!==test.preparedGroups.length||groups.some((g,j)=>g!==test.preparedGroups[j]))throw Error("playback rebuilt the prepared marker cache");
+      const s=document.getElementById("status").textContent;
+      if(!s.includes("75000 observations")||s.includes("rendering"))throw Error("playback restarted construction: "+s);
+    },i);
+    assert.equal((await countVisible()).shown,75000);
+    await page.waitForTimeout(180);
+  }
+  assert(identities>1);
   assert(broad.heartbeat.ticks>10,"browser heartbeat must run during marker construction");
   assert(broad.heartbeat.maxGap<2000,"browser main-thread heartbeat stalled: "+broad.heartbeat.maxGap);
   assert.equal(requests.length,stressRequests,"panning/zooming must reuse the complete snapshot");
   await page.evaluate(()=>clearInterval(test.heartbeatTimer));
   assert.deepEqual(errors,[]);
   await page.evaluate(()=>{test.ctrl.dispose();test.viewer.destroy();});
-  console.log("PASS 100,000-record snapshot, 75,000 active markers, viewport culling, mobile-size viewport, chunking, heartbeat and cache-only camera movement",broad.heartbeat);
+  console.log("PASS 100,000-record snapshot, 75,000 active markers, viewport culling, continuous measured playback during preparation, reusable marker cohorts, mobile-size viewport, heartbeat and cache-only camera movement",broad.heartbeat);
   console.log("PASS actual Cesium fixed-size billboard collection, correct source coordinates, expiry, palette switching and no playback network requests");
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
