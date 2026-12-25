@@ -10,7 +10,7 @@ def once(s,a,b):
 
 def update(s):
     s=once(s,'import {validateInternalCycloneSnapshot}\n from "./internal-cyclone-feed-v1.js";',
-      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-v5";')
+      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-v5";\nimport {createCycloneMetEyeOverlay} from "./qscope-cyclone-meteye-v1.js?v=20261226-v1";')
     s=once(s,'let visibleIds=new Set(),previousIds=new Set();',
       'let visibleIds=new Set(),previousIds=new Set(),liveData=null;')
     s=once(s,'visibleIds.clear();previousIds.clear();systemCards.replaceChildren();',
@@ -119,13 +119,14 @@ def update(s):
   function closeDetail(){detail.hidden=true;pickedBody.replaceChildren();}
   close.addEventListener("click",closeDetail);
   detail.addEventListener("keydown",event=>{if(event.key==="Escape")closeDetail();});
-  const pickData=new WeakMap();
+  const pickData=new WeakMap(),pickAreas=[];
   const layer=new Cesium.CustomDataSource''')
     s=once(s,'  function clearEntities(){\n    layer.entities.removeAll();',
-      '  function clearEntities(){\n    closeDetail();layer.entities.removeAll();')
+      '  function clearEntities(){\n    closeDetail();pickAreas.length=0;layer.entities.removeAll();')
     s=once(s,'    for(const f of s.features){\n      if(f.expiresUtc',
       '''    for(const f of s.features){
       const add=entity=>{const e=layer.entities.add(entity);pickData.set(e,{s,f});return e;};
+      if(["watch_area","warning_area","uncertainty_area"].includes(f.role))pickAreas.push({s,f});
       if(f.expiresUtc''')
     # Bind every rendered entity to its source role and cyclone identity.
     s=s.replace('layer.entities.add({','add({')
@@ -162,26 +163,77 @@ def update(s):
     detail.hidden=false;
   }
   const pickHandler=new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+  function ringContains(ring,lon,lat){
+    let inside=false;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const [xi,yi]=ring[i],[xj,yj]=ring[j];
+      if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)inside=!inside;
+    }
+    return inside;
+  }
+  function areaContains(geometry,lon,lat){
+    const parts=geometry.type==="Polygon"?[geometry.coordinates]:geometry.coordinates;
+    return parts.some(rings=>ringContains(rings[0],lon,lat)&&!rings.slice(1).some(r=>ringContains(r,lon,lat)));
+  }
   pickHandler.setInputAction(movement=>{
     if(!toggle.checked||destroyed)return;
     // Select only our own data source; unrelated layer handlers remain intact.
     const hits=viewer.scene.drillPick(movement.position,12);
+    let lineOrArea=null;
     for(const hit of hits){
       const e=hit.id??hit.primitive?.id;
       const data=pickData.get(e);
-      if(data&&layer.entities.contains(e)){showPicked(data);break;}
+      if(!data||!layer.entities.contains(e))continue;
+      if(data.f.role.endsWith("_fix")){showPicked(data);return;}
+      lineOrArea??=data;
     }
+    // Ground classification primitives can be absent from Cesium's pick
+    // buffer. Test the clicked globe position against the original actual
+    // polygon rings; give current warning/watch areas precedence over cone.
+    const cart=viewer.scene.globe.pick(viewer.camera.getPickRay(movement.position),viewer.scene)
+      ??viewer.camera.pickEllipsoid(movement.position);
+    if(cart){
+      const p=Cesium.Cartographic.fromCartesian(cart),lon=Cesium.Math.toDegrees(p.longitude),lat=Cesium.Math.toDegrees(p.latitude);
+      const areas=pickAreas.filter(x=>(!x.f.expiresUtc||Date.parse(x.f.expiresUtc)>now().getTime())&&areaContains(x.f.geometry,lon,lat));
+      const zone=areas.find(x=>x.f.role==="warning_area")??areas.find(x=>x.f.role==="watch_area")??areas.find(x=>x.f.role==="uncertainty_area");
+      if(zone){showPicked(zone);return;}
+    }
+    if(lineOrArea)showPicked(lineOrArea);
   },Cesium.ScreenSpaceEventType.LEFT_CLICK);
   function options(){''')
     s=once(s,'      mapStamp.remove();container.remove();',
       '      pickHandler.destroy();detail.remove();mapStamp.remove();container.remove();')
     s=once(s,'cone: linked official BoM map");','cone: linked official BoM map")+"\\nSelect cyclone areas or track markers for advice";')
+    s=once(s,'  function clearEntities(){',
+      '''  let baseStamp="";
+  const metEye=createCycloneMetEyeOverlay({Cesium,viewer,documentRef,fetchRef,now,onStatus:available=>{
+    if(mapStamp.hidden||!toggle.checked)return;
+    mapStamp.textContent=available?baseStamp.replace("cone: linked official BoM map","grey: BoM MetEye forecast range (independently updated)"):baseStamp;
+  }});
+  function clearEntities(){''')
+    s=once(s,'    if(!toggle.checked)return;\n    const displayed=',
+      '    if(!toggle.checked){metEye.clear();return;}\n    const displayed=')
+    s=once(s,'    if(!displayed.length){\n      focus.disabled=',
+      '    if(!displayed.length){\n      metEye.clear();focus.disabled=')
+    s=once(s,'    mapStamp.hidden=false;focus.disabled=false;',
+      '''    baseStamp=mapStamp.textContent;
+    mapStamp.hidden=false;focus.disabled=false;
+    // Original vector cone has priority. MetEye is a national raster; do not
+    // attach a national image to an ambiguous multi-system selection.
+    if(storms.length===1&&displayed.length===1&&displayed[0].geometrySource==="published-forecast-fixes"&&
+       !displayed[0].features.some(f=>f.role==="uncertainty_area")){
+      void metEye.update(displayed[0]).then(ok=>{
+        if(ok&&!mapStamp.hidden&&toggle.checked)mapStamp.textContent=baseStamp.replace("cone: linked official BoM map","grey: BoM MetEye forecast range (independently updated)");
+      });
+    }else metEye.clear();''')
+    s=once(s,'    focus.disabled=true;clearEntities();','    focus.disabled=true;metEye.clear();clearEntities();')
+    s=once(s,'      pickHandler.destroy();detail.remove();','      metEye.destroy();pickHandler.destroy();detail.remove();')
     return s
 
 def apply(site,front):
     target=site/"src/internal-cyclone-live-qa-v1.js"
     target.write_text(update(target.read_text(encoding="utf-8")),encoding="utf-8")
-    for n in ("qscope-cyclone-operational-v1.js","internal-cyclone-feed-v1.js","official-cyclone-track-contract-v1.js"):
+    for n in ("qscope-cyclone-operational-v1.js","internal-cyclone-feed-v1.js","official-cyclone-track-contract-v1.js","qscope-cyclone-meteye-v1.js"):
         copy2(front/"src"/n,site/"src"/n)
     # Only change the already accepted cyclone module import cache key.
     host=site/"src/live3d-operational-v9.js"

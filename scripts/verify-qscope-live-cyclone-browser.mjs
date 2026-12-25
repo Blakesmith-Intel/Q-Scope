@@ -7,6 +7,7 @@ import {createServer} from "node:http";
 import {readFile} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
+import {relayCycloneMetEye} from "../relay/qscope-cyclone-meteye-v1.js";
 const root=process.cwd(),raw=await readFile(process.argv[2]),snapshot=JSON.parse(raw);
 const published=Boolean(snapshot.publishedTracks?.length);
 assert(snapshot.advices.length&&(snapshot.products.length||published));
@@ -36,6 +37,12 @@ try{
  await context.route("**/*",route=>{
   const url=route.request().url();
   if(url.startsWith(origin))return route.continue();
+  if(url.includes("/bom-cyclone-meteye-tile"))return (async()=>{
+   // Actual current BoM source tiles through the exact candidate relay
+   // function. No synthetic map imagery and no deployment.
+   const response=await relayCycloneMetEye(new Request(url),"https://blakesmith-intel.github.io",()=>new Headers({"Access-Control-Allow-Origin":"*"}));
+   return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+  })();
   if(url.includes("/bom-cyclone-products"))return route.fulfill({status:sourceDetailUnavailable?503:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*"},body:raw});
   if(url.includes("/bom-official-warning-polygons"))return route.fulfill({status:sourceIndexUnavailable?503:200,contentType:"application/json",body:JSON.stringify({schema:"StormTrackerOfficialBoMWarningPolygonsV1",status:"no-verified-current-polygons",warnings:[],stormCells:[],products:{},cycloneWarnings:index})});
   if(url.includes("/bom-official-warning-editions"))return route.fulfill({status:sourceIndexUnavailable?503:200,contentType:"application/json",body:JSON.stringify({schema:"QScopeBoMWarningEditionsV1",cycloneWarnings:index,products:{},activeCodes:[]})});
@@ -111,6 +118,10 @@ try{
  assert(count>0);
  assert.equal(await map.locator("#internalLiveCycloneMapStamp").isVisible(),true);
  assert(/Amber: BoM cyclone watch|Red area: BoM cyclone warning/.test(await map.locator("#internalLiveCycloneMapStamp").textContent()));
+ if(published&&snapshot.publishedTracks.length===1){
+  await map.waitForFunction(()=>document.getElementById("internalLiveCycloneMapStamp")?.textContent.includes("grey: BoM MetEye forecast range"),{},{timeout:30000});
+  assert.equal(await map.evaluate(()=>cycloneQA.viewer.imageryLayers.length),1,"Actual source raster range mounted");
+ }
  // Exercise actual screen picks on a filled area, not a direct JS callback.
  // Use geographic interior samples from the source geometry, then verify
  // Cesium's pick buffer before clicking the corresponding viewport pixel.
@@ -121,7 +132,7 @@ try{
     e.polygon&&(kind==="zone"?/watch area|warning area/.test(e.name):/likely-tracks area/.test(e.name)));
   const sample=[];
   for(const entity of targets){
-   if(kind==="fix"){sample.push(entity.position.getValue(viewer.clock.currentTime));continue;}
+   if(kind==="fix"){sample.push({p:entity.position.getValue(viewer.clock.currentTime),entity});continue;}
    const vertices=entity.polygon.hierarchy.getValue(viewer.clock.currentTime).positions.map(v=>Cesium.Cartographic.fromCartesian(v));
    const xs=vertices.map(v=>v.longitude),ys=vertices.map(v=>v.latitude);
    for(let iy=1;iy<16;iy++)for(let ix=1;ix<16;ix++){
@@ -132,15 +143,37 @@ try{
     for(let i=0,j=vertices.length-1;i<vertices.length;j=i++){
      if((ys[i]>y)!==(ys[j]>y)&&x<(xs[j]-xs[i])*(y-ys[i])/(ys[j]-ys[i])+xs[i])inside=!inside;
     }
-    if(inside)sample.push(Cesium.Cartesian3.fromRadians(x,y));
+    if(inside)sample.push({p:Cesium.Cartesian3.fromRadians(x,y),entity});
    }
   }
-  for(const p of sample){
+  for(const {p,entity} of sample){
    const xy=Cesium.SceneTransforms.worldToWindowCoordinates(scene,p);
    if(!xy||xy.x<10||xy.y<10||xy.x>rect.width-10||xy.y>rect.height-10)continue;
    const hits=scene.drillPick(xy,12);
    const e=hits.map(h=>h.id??h.primitive?.id).find(e=>owned.values.includes(e));
-   if(targets.includes(e))return{x:rect.x+xy.x,y:rect.y+xy.y};
+   if(kind==="fix"&&targets.includes(e))return{x:rect.x+xy.x,y:rect.y+xy.y};
+   // A ground-classification polygon may not be in the pick buffer.
+   // Find a real projected interior point, away from a forecast marker,
+   // and check that the globe ray lands at that same geographic point.
+   if(kind!=="fix"&&!e?.name?.endsWith("_fix")){
+    const globe=scene.globe.pick(viewer.camera.getPickRay(xy),scene)??viewer.camera.pickEllipsoid(xy);
+    if(globe&&Cesium.Cartesian3.distance(globe,p)<1000){
+     if(kind==="cone"){
+      const pos=Cesium.Cartographic.fromCartesian(globe);
+      const overZone=owned.values.filter(v=>v.polygon&&/watch area|warning area/.test(v.name)).some(v=>{
+       const ring=v.polygon.hierarchy.getValue(viewer.clock.currentTime).positions.map(v=>Cesium.Cartographic.fromCartesian(v));
+       let inside=false;
+       for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+        const a=ring[i],b=ring[j];
+        if((a.latitude>pos.latitude)!==(b.latitude>pos.latitude)&&pos.longitude<(b.longitude-a.longitude)*(pos.latitude-a.latitude)/(b.latitude-a.latitude)+a.longitude)inside=!inside;
+       }
+       return inside;
+      });
+      if(overZone)continue;
+     }
+     return{x:rect.x+xy.x,y:rect.y+xy.y};
+    }
+   }
   }
   return null;
  },kind);
@@ -172,8 +205,9 @@ try{
  }
  await map.evaluate(()=>{const toggle=document.getElementById("internalCycloneLiveToggle");toggle.checked=false;toggle.dispatchEvent(new Event("change"));});
  assert.equal(await detail.isVisible(),false);
+ assert.equal(await map.evaluate(()=>cycloneQA.viewer.imageryLayers.length),0,"Only the cyclone range layer was removed");
  await map.evaluate(()=>{const {viewer,ctrl,other}=cycloneQA;ctrl.destroy();if(viewer.dataSources.length!==1||viewer.dataSources.get(0)!==other)throw Error("Unrelated datasource changed");});
  assert.deepEqual(mapErrors,[],"Real Cesium render failures");
- console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,realPolygonClick:true,realForecastPointClick:true,nativeConeClick:!published,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
+ console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,realPolygonClick:true,realForecastPointClick:true,nativeConeClick:!published,metEyeRange:published&&snapshot.publishedTracks.length===1,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
 }finally{await browser?.close();server.close();}
 

@@ -1,0 +1,43 @@
+// Fixed BoM public WMS layer, using the same existing Q-Scope relay because
+// the WMS HTTPS tile does not emit browser CORS headers. No generic map proxy.
+const SOURCE="https://wvs1.bom.gov.au/mapcache/meteye";
+const STEP=5.625,SIZE=256,MAX=2_000_000;
+export function metEyeSourceUrl(url,nowMs=Date.now()){
+ const p=url.searchParams;
+ if(p.size!==3||!["issue","x","y"].every(k=>p.has(k)))return null;
+ const issue=p.get("issue"),xs=p.get("x"),ys=p.get("y");
+ if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(issue)||!/^\d{1,2}$/.test(xs)||!/^\d{1,2}$/.test(ys))return null;
+ const t=Date.parse(issue),x=Number(xs),y=Number(ys);
+ if(!Number.isFinite(t)||t>nowMs+300000||t<nowMs-12*3600000||x<52||x>62||y<8||y>17)return null;
+ const west=-180+x*STEP,south=-90+y*STEP;
+ const key=new Date(t).toISOString().replace(/[-:T]/g,"").slice(0,12);
+ const target=new URL(SOURCE);
+ for(const [k,v] of Object.entries({TRANSPARENT:"true",FORMAT:"image/png",LAYERS:"IDBDM007",SERVICE:"WMS",VERSION:"1.1.1",REQUEST:"GetMap",STYLES:"",BASETIME:key,ISSUETIME:key,SRS:"EPSG:4326",BBOX:[west,south,west+STEP,south+STEP].join(","),WIDTH:SIZE,HEIGHT:SIZE}))target.searchParams.set(k,String(v));
+ return {target:target.href,issueMs:t};
+}
+export async function relayCycloneMetEye(request,origin,corsHeaders,{fetchImpl=fetch,nowMs=Date.now()}={}){
+ const headers=corsHeaders(origin);
+ headers.set("Cache-Control","no-store");
+ const fail=(message,status)=>new Response(JSON.stringify({error:message}),{status,headers:new Headers([...headers,["Content-Type","application/json"]])});
+ // Only the existing operational browser origin, never an open URL proxy.
+ if(origin!=="https://blakesmith-intel.github.io")return fail("Q-Scope origin required",403);
+ const parsed=metEyeSourceUrl(new URL(request.url),nowMs);
+ if(!parsed)return fail("Invalid cyclone tile",400);
+ try{
+  const r=await fetchImpl(parsed.target,{redirect:"manual",signal:AbortSignal.timeout(8000),headers:{Accept:"image/png"},cf:{cacheEverything:true,cacheTtl:75}});
+  if(!r.ok||r.redirected||!String(r.headers.get("content-type")).includes("image/png")||Number(r.headers.get("content-length")||0)>MAX)throw Error("Source unavailable");
+  // Last-Modified is the tile time, not the forecast issuance time. Reject
+  // evidently older cached images, and independently compare the rendered
+  // source against the current published fixes in the browser.
+  const modified=Date.parse(r.headers.get("last-modified")??"");
+  if(!Number.isFinite(modified)||modified<parsed.issueMs-20*60000||modified>nowMs+300000)throw Error("MetEye tile time unverified");
+  const bytes=new Uint8Array(await r.arrayBuffer());
+  if(bytes.length<24||bytes.length>MAX||bytes[0]!==137||bytes[1]!==80||bytes[2]!==78||bytes[3]!==71||bytes[4]!==13||bytes[5]!==10||bytes[6]!==26||bytes[7]!==10)throw Error("Wrong image");
+  const dv=new DataView(bytes.buffer);
+  if(dv.getUint32(16)!==SIZE||dv.getUint32(20)!==SIZE)throw Error("Wrong source dimensions");
+  headers.set("Content-Type","image/png");
+  headers.set("Cache-Control","private,max-age=75");
+  headers.set("Last-Modified",new Date(modified).toUTCString());
+  return new Response(bytes,{headers});
+ }catch{return fail("Current BoM MetEye tile unavailable",503);}
+}

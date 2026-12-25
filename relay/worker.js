@@ -1682,6 +1682,10 @@ async function dispatchRelayRequest(request,env,ctx){
       const cyclone=await import("./qscope-cyclone-advice-v1.js");
       return cyclone.relayCycloneAdvice(request,origin,corsHeaders);
     }
+    if (incoming.pathname === "/bom-cyclone-meteye-tile") {
+      const cyclone=await import("./qscope-cyclone-meteye-v1.js");
+      return cyclone.relayCycloneMetEye(request,origin,corsHeaders);
+    }
     if (incoming.pathname === "/bom-official-warning-editions") {
       return relayOfficialBoMWarningEditions(request,origin,corsHeaders);
     }

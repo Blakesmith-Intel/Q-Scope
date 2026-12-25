@@ -8,6 +8,7 @@ on:
       - "relay/worker.js"
       - "relay/qscope-cyclone-private-cache-v1.js"
       - "relay/qscope-cyclone-advice-v1.js"
+      - "relay/qscope-cyclone-meteye-v1.js"
       - "relay/wrangler.jsonc"
       - "frontend/src/context-layers/qscope-bom-wind-observation-model-v1.js"
       - "frontend/src/context-layers/significant-rainfall-source-v1.js"
