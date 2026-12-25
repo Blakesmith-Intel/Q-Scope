@@ -34,6 +34,7 @@ try{
  await context.route("**/*",route=>{
   const url=route.request().url();
   if(url.startsWith(origin))return route.continue();
+  if(url.includes("/bom-cyclone-products"))return route.fulfill({status:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*"},body:raw});
   if(url.includes("/bom-official-warning-polygons"))return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({schema:"StormTrackerOfficialBoMWarningPolygonsV1",status:"no-verified-current-polygons",warnings:[],stormCells:[],products:{},cycloneWarnings:index})});
   // No unrelated external network, no production writes.
   return route.fulfill({status:503,contentType:"application/json",body:"{}"});
@@ -83,3 +84,4 @@ try{
  assert.deepEqual(mapErrors,[],"Real Cesium render failures");
  console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,visibleMapEntities:count,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
 }finally{await browser?.close();server.close();}
+

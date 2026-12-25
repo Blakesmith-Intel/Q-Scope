@@ -14,12 +14,12 @@ let clock=Date.now();
 const updateSnapshot=overrides=>{body=JSON.stringify({...original,generatedUtc:new Date(clock).toISOString(),...overrides});};
 const realSetInterval=globalThis.setInterval,realClearInterval=globalThis.clearInterval;
 const server=createServer((req,res)=>{
- if(req.url!=="/internal/cyclones.json"){res.writeHead(404);res.end();return;}
+ if(req.url!=="/bom-cyclone-products"){res.writeHead(404);res.end();return;}
  requestCount++;res.writeHead(responseStatus,{"Content-Type":"application/json"});res.end(body);
 });
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 const base="http://127.0.0.1:"+server.address().port+"/";
-const fetchRef=(url,opts)=>fetch(new URL(url,base),opts);
+const fetchRef=(url,opts)=>fetch(new URL(new URL(url).pathname,base),opts);
 const nodes=new Map();
 function node(tag){
  const n={tag,children:[],dataset:{},style:{},checked:false,value:"",listeners:{},
@@ -100,3 +100,4 @@ try{
  console.log(JSON.stringify({liveEndToEnd:"PASS",adviceProducts:data.advices.map(x=>x.productId),trackProducts:data.storms.map(x=>x.productId),
   pairedSystems:rows.filter(x=>x.advice&&x.storm).length,visibleMapEntities:initialCount,issuedAreaRoles:areaRoles,autoRefreshIntervalMs:period,sourceFailureCleared:true,recovered:true,expiredSourceCleared:true,verifiedClear:true,unrelatedLayerUnchanged:true}));
 }finally{globalThis.setInterval=realSetInterval;globalThis.clearInterval=realClearInterval;server.close();}
+

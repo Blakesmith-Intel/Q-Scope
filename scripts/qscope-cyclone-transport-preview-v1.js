@@ -1,7 +1,13 @@
+import {currentCycloneSnapshot} from "../relay/qscope-cyclone-advice-v1.js";
 // Isolated, metadata-only network test. Never serve source bytes or coordinates.
 // No arbitrary URLs, request parameters, source proxy or production routing.
 const TARGETS=Object.freeze({
  newCyclonePage:"https://www.bom.gov.au/weather-and-climate/specialised-forecasts-and-observations/tropical-cyclone",
+ currentTrackPage:"https://www.bom.gov.au/warning/tropical-cyclone-forecast-track-map/IDQ65002",
+ currentAdvicePage:"https://www.bom.gov.au/warning/tropical-cyclone-advice/IDQ20023",
+ trackXml:"https://www.bom.gov.au/fwo/IDQ65002.xml",
+ trackHtml:"https://www.bom.gov.au/fwo/IDQ65002.html",
+ trackGraphic:"https://www.bom.gov.au/fwo/IDQ65002.png",
  advicePage:"https://www.bom.gov.au/cgi-bin/wrap_fwo.pl?IDQ20023.html",
  trackPage:"https://www.bom.gov.au/products/IDQ65002.shtml",
  adviceHtml:"https://www.bom.gov.au/fwo/IDQ20023.html",
@@ -33,6 +39,12 @@ async function inspect(name,url){
   for(const c of chunks){buffer.set(c,offset);offset+=c.length;}
   const text=new TextDecoder().decode(buffer);
   m.bytes=length;
+  if(name==="trackXml"||name==="trackHtml"){
+   m.root=text.match(/<(?:[A-Za-z]+:)?([A-Za-z][\w-]*)(?:\s|>)/)?.[1]??null;
+   m.elementNames=[...new Set(Array.from(text.matchAll(/<([A-Za-z_][\w.:-]*)[\s>]/g),m=>m[1]))].slice(0,60);
+   m.typedFields=[...new Set(Array.from(text.matchAll(/\btype=["']([^"']+)["']/g),m=>m[1]))].slice(0,70);
+   m.hasForecastFields=/forecast|latitude|longitude|fixTime|fix_type|disturbance_id/i.test(text);
+  }
   m.originalAdvice=/<identifier>\s*IDQ20023\s*<\/identifier>/.test(text)&&/<incident-id>[^<]+<\/incident-id>/.test(text)&&/Bureau of Meteorology/i.test(text);
   m.originalTrack=/<(?:\w+:)?tcData\b/.test(text)&&/IDQ65248/.test(text)&&/04U/.test(text);
   m.originalCap=/<(?:\w+:)?alert\b/.test(text)&&/IDQ24500/.test(text)&&/bom\.gov\.au/i.test(text);
@@ -52,7 +64,9 @@ export default{
   const u=new URL(request.url);
   if(u.pathname!=="/__qscope-cyclone-transport"||u.search||request.method!=="GET")return new Response("Not found",{status:404});
   const rows=await Promise.all(Object.entries(TARGETS).map(async([name,url])=>[name,await inspect(name,url)]));
-  return Response.json({preview:true,version:"official-links-v2",checkedUtc:new Date().toISOString(),products:Object.fromEntries(rows)},{headers:{"Cache-Control":"no-store"}});
+  const snap=await currentCycloneSnapshot();
+  const adviceValidation={status:snap.adviceStatus,complete:snap.adviceComplete,systems:snap.advices.map(a=>({id:a.systemId,code:a.productId,issueUtc:a.issueUtc,expiresUtc:a.expiresUtc,sha256:a.sourceSha256,detailFields:["intensity","movement","location","warningZone","watchZone","impacts","recommendedAction"].filter(k=>Boolean(a[k]?.length))}))};
+  return Response.json({adviceValidation,preview:true,version:"official-track-source-v3",checkedUtc:new Date().toISOString(),products:Object.fromEntries(rows)},{headers:{"Cache-Control":"no-store"}});
  }
 }
 

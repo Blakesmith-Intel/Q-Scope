@@ -27,17 +27,17 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: preview --config wrangler.qscope-cyclone-transport-preview.jsonc --name qscope-cyclone-links-pr387
+          command: preview --config wrangler.qscope-cyclone-transport-preview.jsonc --name qscope-cyclone-track-source-pr387
       - name: Compare current upstream product reachability
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          const base='https://qscope-cyclone-links-pr387-stormtracker-bom-relay.stormtracker-bom-relay.workers.dev';
+          const base='https://qscope-cyclone-track-source-pr387-stormtracker-bom-relay.stormtracker-bom-relay.workers.dev';
           let found;
           for(let i=0;i<5;i++){
             try{
               const r=await fetch(base+'/__qscope-cyclone-transport',{signal:AbortSignal.timeout(25000)});
-              if(r.ok){const j=await r.json();if(j.version==="official-links-v2"&&j.products?.trackPage){found=j;break;}}
+              if(r.ok){const j=await r.json();if(j.version==="official-track-source-v3"&&j.products?.trackPage){found=j;break;}}
             }catch{}
             await new Promise(r=>setTimeout(r,3000));
           }

@@ -1,9 +1,10 @@
 // Q-Scope cyclone-only shared advice / issued geometry contract and presentation.
-// The source manifest is generated privately from original BoM FTP XML/GML.
+// The live relay retrieves original BoM current advice; the same validator accepts independently checked forecast products.
 // Never use a track alone as evidence of an official warning.
 import {validateInternalCycloneSnapshot} from "./internal-cyclone-feed-v1.js";
 import {isOfficialCycloneGeometry} from "./official-cyclone-track-contract-v1.js";
-export const CYCLONE_MANIFEST_PATH="./internal/cyclones.json";
+export const CYCLONE_MANIFEST_PATH="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/bom-cyclone-products";
+const OFFICIAL_CYCLONE_PAGE="https://www.bom.gov.au/weather-and-climate/specialised-forecasts-and-observations/tropical-cyclone";
 const ADVICE_MAP={IDQ20023:"IDQ65002",IDQ20026:"IDQ65004",IDQ20029:"IDQ65224"};
 const trackCodes=new Set(["IDQ65002","IDQ65004","IDQ65224","IDQ65231","IDQ65253","IDQP0012"]);
 const parsedTime=x=>typeof x==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(x)?Date.parse(x):NaN;
@@ -30,9 +31,9 @@ export function validateLiveCycloneSnapshot(snapshot,{nowMs=Date.now()}={}){
    if(!mapId||!validId(a.systemId)||seen.has(a.systemId)||!text(a.name,120)||!text(a.headline,500)||
      !text(a.title,160)||!Number.isFinite(issue)||!Number.isFinite(expires)||issue>nowMs+300000||
      expires<=issue||expires-issue>172800000||
-     a.sourceUrl!=="ftp://ftp.bom.gov.au/anon/gen/fwo/"+a.productId+".xml"||
+     !["ftp://ftp.bom.gov.au/anon/gen/fwo/","https://www.bom.gov.au/fwo/"].some(base=>a.sourceUrl===base+a.productId+".xml")||
      !/^[a-f0-9]{64}$/.test(a.sourceSha256??"")||!safeBomLink(a.adviceUrl)||!safeBomLink(a.trackMapUrl)||
-     codeFromUrl(a.adviceUrl)!==a.productId||codeFromUrl(a.trackMapUrl)!==mapId||
+     codeFromUrl(a.adviceUrl)!==a.productId||!(codeFromUrl(a.trackMapUrl)===mapId||a.trackMapUrl===OFFICIAL_CYCLONE_PAGE&&a.trackMapProduct===mapId)||
      ["adviceNumber","nextAdvice","warningZone","watchZone","cancelledZone","intensity","location","movement"].some(k=>text(a[k],1200)===null)||
      ["details","impacts","recommendedAction"].some(k=>!Array.isArray(a[k])||a[k].length>12||a[k].some(t=>text(t,1200)===null))){
     invalid=true;continue;
@@ -62,13 +63,14 @@ export function validateLiveCycloneSnapshot(snapshot,{nowMs=Date.now()}={}){
  return {adviceStatus,trackStatus,advices,storms};
 }
 export async function fetchLiveCycloneSnapshot(fetchRef=fetch,{nowMs=Date.now(),signal=AbortSignal.timeout(15000)}={}){
- const response=await fetchRef(CYCLONE_MANIFEST_PATH,{method:"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"},signal});
+ const response=await fetchRef(CYCLONE_MANIFEST_PATH,{method:"GET",credentials:"omit",redirect:"error",cache:"no-store",headers:{Accept:"application/json"},signal});
  if(!response.ok||response.redirected||!String(response.headers.get("content-type")).includes("application/json"))throw Error("Live cyclone data feed unavailable");
  if(Number(response.headers.get("content-length")||0)>16000000)throw Error("Cyclone feed too large");
  const raw=await response.text();
  if(raw.length>16000000)throw Error("Cyclone feed too large");
  return validateLiveCycloneSnapshot(JSON.parse(raw),{nowMs});
 }
+export const cycloneMapCode=advice=>advice?.trackMapProduct??codeFromUrl(advice?.trackMapUrl);
 export function cycloneSystemRows(data,{index=null,nowMs=Date.now()}={}){
  const allowed=index?new Set((index.headlines??[]).map(w=>codeFromUrl(w.url)).filter(Boolean)):null;
  const advices=(data?.advices??[]).filter(a=>Date.parse(a.expiresUtc)>nowMs&&(!allowed||allowed.has(a.productId)));
@@ -96,10 +98,11 @@ export function renderCycloneSystemCard(documentRef,row){
   info("Intensity",a.intensity);info("Location",a.location);info("Movement",a.movement);
   info("Warning zone",a.warningZone);info("Watch zone",a.watchZone);
   for(const i of a.impacts)info("Hazards",i);
+  for(const i of a.recommendedAction)info("Recommended action",i);
   info("Next advice",a.nextAdvice);
   // Actions and all additional text are available on the original advice.
   link("Original BoM advice",a.adviceUrl);
-  link("Official forecast track map",a.trackMapUrl);
+  link(a.trackMapUrl===OFFICIAL_CYCLONE_PAGE?"Official BoM cyclone maps":"Official forecast track map",a.trackMapUrl);
  }else info("Advice","No matching verified current advice");
  if(s){
   info("BoM issued forecast",stamp(s.issueUtc));
@@ -121,3 +124,4 @@ export function renderCycloneIndexLinks(documentRef,index,matchedCodes=[]){
  }
  return out;
 }
+
