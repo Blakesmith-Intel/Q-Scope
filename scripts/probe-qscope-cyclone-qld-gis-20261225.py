@@ -94,8 +94,47 @@ def relay():
     m,d=js(RELAY)
     return {"reach":m,"indexStatus":(d or {}).get("indexStatus"),"cycloneWarnings":(d or {}).get("cycloneWarnings")}
 
+def map_sources(item):
+    base="https://www.arcgis.com/sharing/rest/content/items/"+item
+    m,d=js(base,{"f":"json"})
+    dm,data=js(base+"/data",{"f":"json"})
+    def layers(rows):
+        out=[]
+        for l in rows:
+            out.append({k:l.get(k) for k in ("id","title","url","itemId","layerType","visibility")})
+            out.extend(layers(l.get("layers",[])))
+        return out
+    return {"reach":m,"dataReach":dm,"title":(d or {}).get("title"),"description":str((d or {}).get("snippet",""))[:200],"layers":layers((data or {}).get("operationalLayers",[]))}
+def live_cap():
+    m,b=req(WMO)
+    if not b:return {"reach":m}
+    r=ET.fromstring(b)
+    link=None
+    for i in r.findall(".//item"):
+        if re.search(r"cyclone|tropical low",i.findtext("title") or "",re.I):
+            link=i.findtext("link");break
+    if not link or urlsplit(link).hostname!="severeweather.wmo.int":return {"reach":m,"current":False}
+    cm,cb=req(link)
+    if not cb:return {"reach":cm}
+    t=ET.fromstring(cb);local=lambda e:e.tag.rsplit("}",1)[-1]
+    names=lambda e:[local(c) for c in e]
+    f=lambda e,key:next((c.text for c in e if local(c)==key),None)
+    out={"reach":cm,"url":link,"rootFields":names(t)}
+    for i in t:
+        if local(i)!="info":continue
+        out["infoFields"]=names(i)
+        out["sender"]=f(t,"sender");out["identifier"]=f(t,"identifier");out["sent"]=f(t,"sent");out["expires"]=f(i,"expires");out["event"]=f(i,"event")
+        out["parameters"]=[{f(x,"valueName"):str(f(x,"value"))[:180]} for x in i if local(x)=="parameter"]
+        out["resources"]=[{k:f(x,k) for k in ("resourceDesc","mimeType","uri")} for x in i if local(x)=="resource"]
+        out["descriptionLength"]=len(f(i,"description") or "")
+        out["descriptionFieldMatches"]={k:bool(re.search(k,f(i,"description") or "",re.I)) for k in ("Intensity","Location","Movement","Next advice","04U","watch","warning")}
+        out["areas"]=[{"name":f(x,"areaDesc"),"polygonCount":sum(local(c)=="polygon" for c in x)} for x in i if local(x)=="area"]
+    return out
+def wider_search():
+    m,d=js("https://www.arcgis.com/sharing/rest/search",{"q":"(title:cyclone OR title:tropical) AND (Bureau of Meteorology OR BOM OR Queensland) AND (type:\"Feature Service\" OR type:\"Map Service\" OR type:\"WFS\")","f":"json","num":100})
+    return {"reach":m,"total":(d or {}).get("total"),"items":[{k:x.get(k) for k in ("title","type","url","id","owner","access")} for x in (d or {}).get("results",[])][:45]}
 def main():
-    checks={"productionArcGIS":lambda:arcgis(PROD),"uatArcGIS":lambda:arcgis(UAT),"qdmaLandWarnings":lambda:arcgis(ORG+"/BOM_Land_Warnings_RO/FeatureServer"),"qdmaCatalogue":directory,"qdmaPublicPortalSearch":search,"queenslandCAP":lambda:cap(QLDCAP),"wmoCAP":lambda:cap(WMO),"existingRelay":relay}
+    checks={"productionArcGIS":lambda:arcgis(PROD),"uatArcGIS":lambda:arcgis(UAT),"qdmaLandWarnings":lambda:arcgis(ORG+"/BOM_Land_Warnings_RO/FeatureServer"),"qdmaCatalogue":directory,"qdmaPublicPortalSearch":search,"queenslandCAP":lambda:cap(QLDCAP),"wmoCAP":lambda:cap(WMO),"existingRelay":relay,"qdmaCycloneWebMap":lambda:map_sources("6fc87b5c050d4eaf951666e92e8e659f"),"liveWmoCap":live_cap,"widerPublicSearch":wider_search}
     with ThreadPoolExecutor(max_workers=8) as p:
         futures={k:p.submit(f) for k,f in checks.items()}
         report={}
