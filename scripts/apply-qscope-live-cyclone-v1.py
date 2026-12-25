@@ -10,7 +10,7 @@ def once(s,a,b):
 
 def update(s):
     s=once(s,'import {validateInternalCycloneSnapshot}\n from "./internal-cyclone-feed-v1.js";',
-      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-v5";\nimport {createCycloneMetEyeOverlay} from "./qscope-cyclone-meteye-v1.js?v=20261226-v1";')
+      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-v5";\nimport {createCycloneMetEyeOverlay} from "./qscope-cyclone-meteye-v1.js?v=20261226-v2";')
     s=once(s,'let visibleIds=new Set(),previousIds=new Set();',
       'let visibleIds=new Set(),previousIds=new Set(),liveData=null;')
     s=once(s,'visibleIds.clear();previousIds.clear();systemCards.replaceChildren();',
@@ -138,6 +138,7 @@ def update(s):
     const role={
       watch_area:"CYCLONE WATCH AREA",warning_area:"CYCLONE WARNING AREA",
       uncertainty_area:"BoM "+f.areaKey+"h likely-tracks area",
+      meteye_range:"BoM MetEye forecast range",
       forecast_fix:"Forecast position",observed_fix:"Current / observed position",
       forecast_track:"Forecast track",observed_track:"Observed track"
     }[f.role]??"Cyclone forecast";
@@ -145,20 +146,21 @@ def update(s):
     pickedBody.replaceChildren();
     const note=(label,value)=>{if(value){const p=el("p",label+": "+value);p.style.cssText="margin:5px 0";pickedBody.append(p);}};
     if(f.validUtc)note("Valid",fmt(f.validUtc));
-    if(f.geometry.type==="Point"){
+    if(f.geometry?.type==="Point"){
       const [lon,lat]=f.geometry.coordinates;
       note("Position",Math.abs(lat).toFixed(2)+"° "+(lat<0?"S":"N")+", "+Math.abs(lon).toFixed(2)+"° "+(lon<0?"W":"E"));
       note("Intensity",f.categoryLabel??(f.category===0?"Tropical low":f.category==null?null:"Category "+f.category));
       if(f.accuracyKm!=null)note("Estimated position accuracy",f.accuracyKm+" km");
     }
-    if(f.role==="uncertainty_area")note("Meaning","Possible cyclone centre locations, not the extent of hazardous weather");
+    if(["uncertainty_area","meteye_range"].includes(f.role))note("Meaning","Possible cyclone centre locations, not the extent of hazardous weather");
+    if(f.role==="meteye_range")note("Source","Original BoM MetEye forecast imagery; independently updated");
     if(["watch_area","warning_area"].includes(f.role))
       note("Issued",fmt(f.sourceIssueUtc??row.advice?.issueUtc??s.issueUtc));
     const card=renderCycloneSystemCard(documentRef,row);
     card.style.cssText="display:grid;gap:5px;padding:8px 0;border-top:1px solid #527783";
     for(const summary of card.querySelectorAll("a,summary"))summary.style.cssText="color:#9cdefb;cursor:pointer";
     const warning=card.querySelector(".cyclone-full-advice:not(.cyclone-official-graphic)");
-    if(warning&&["watch_area","warning_area"].includes(f.role))warning.open=true;
+    if(warning)warning.open=true;
     pickedBody.append(card);
     detail.hidden=false;
   }
@@ -204,6 +206,13 @@ def update(s):
       const areas=pickAreas.filter(x=>(!x.f.expiresUtc||Date.parse(x.f.expiresUtc)>now().getTime())&&areaContains(x.f.geometry,lon,lat));
       const zone=areas.find(x=>x.f.role==="warning_area")??areas.find(x=>x.f.role==="watch_area")??areas.find(x=>x.f.role==="uncertainty_area");
       if(zone){showPicked(zone);return;}
+      if(lineOrArea){showPicked(lineOrArea);return;}
+      // The public MetEye uncertainty area is imagery, not vector geometry.
+      // Only a non-transparent pixel of the current associated source image
+      // can select the forecast, with native warning areas taking priority.
+      const hit=metEye.hitTest(lon,lat);
+      const storm=hit&&storms.find(s=>s.systemId===hit.systemId&&s.issueUtc===hit.issueUtc);
+      if(storm&&visibleIds.has(storm.systemId)){showPicked({s:storm,f:{role:"meteye_range"}});return;}
     }
     if(lineOrArea)showPicked(lineOrArea);
   },Cesium.ScreenSpaceEventType.LEFT_CLICK);
@@ -247,7 +256,7 @@ def apply(site,front):
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v6'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v7'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 
