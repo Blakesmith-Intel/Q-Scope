@@ -10,9 +10,9 @@ def once(s,a,b):
 
 def update(s):
     s=once(s,'import {validateInternalCycloneSnapshot}\n from "./internal-cyclone-feed-v1.js";',
-      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard,cycloneAccessToken,cycloneAccessRequired,createCycloneAccessControl}\n from "./qscope-cyclone-operational-v1.js?v=20261225-private-v2";')
+      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261225-cyclone-v1";')
     s=once(s,'let visibleIds=new Set(),previousIds=new Set();',
-      'let visibleIds=new Set(),previousIds=new Set(),liveData=null;\n  const accessRow=el("div");container.appendChild(accessRow);\n  function updateAccessRow(){accessRow.replaceChildren(createCycloneAccessControl(documentRef,()=>{clear();updateAccessRow();if(toggle.checked)void refresh();}));}')
+      'let visibleIds=new Set(),previousIds=new Set(),liveData=null;')
     s=once(s,'visibleIds.clear();previousIds.clear();systemCards.replaceChildren();',
       'visibleIds.clear();previousIds.clear();liveData=null;systemCards.replaceChildren();')
     s=once(s,'if(f.role==="uncertainty_area"){\n        const tint=f.areaKey==="72"?shade72:shade120;',
@@ -38,9 +38,7 @@ def update(s):
       'card.append(name,source,mapLabel,focusOne,notice,renderCycloneSystemCard(documentRef,item),warningLink);')
     a=s.index("      // This path needs a real browser-accessible feed;")
     b=s.index("    }catch(error){",a)
-    s=s[:a]+'''      if(!cycloneAccessToken()){clear();if(!accessRow.children.length)updateAccessRow();status.textContent="Unlock private cyclone data to show original BoM advice and tracks.";return;}
-      updateAccessRow();
-      const parsed=await fetchLiveCycloneSnapshot(fetchRef,{nowMs:now().getTime(),signal:controller.signal});
+    s=s[:a]+'''      const parsed=await fetchLiveCycloneSnapshot(fetchRef,{nowMs:now().getTime(),signal:controller.signal});
       if(id!==sequence||destroyed||!toggle.checked)return;
       liveData=parsed;
       storms=parsed.storms;
@@ -51,8 +49,6 @@ def update(s):
       status.textContent=warningText+" · "+trackText+
         (parsed.adviceStatus==="partial"||parsed.trackStatus==="active-partial"?" · Partial source coverage":"");
 '''+s[b:]
-    s=once(s,'      clear();\n      status.textContent="Cyclone forecast feed unavailable — warning status not checked. Check BoM.\\n"+','      clear();\n      if(cycloneAccessRequired(error)){updateAccessRow();status.textContent="Cyclone access key rejected. Unlock private cyclone data.";return;}\n      status.textContent="Cyclone forecast feed unavailable — warning status not checked. Check BoM.\\n"+')
-    s=once(s,'timer=null;clear();reload.disabled=true;','timer=null;clear();accessRow.replaceChildren();reload.disabled=true;')
     return s
 
 def apply(site,front):
@@ -64,7 +60,7 @@ def apply(site,front):
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-private-20261225-v2'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261225-v1'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 

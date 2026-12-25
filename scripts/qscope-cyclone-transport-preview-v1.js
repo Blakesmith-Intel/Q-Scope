@@ -1,6 +1,9 @@
 // Isolated, metadata-only network test. Never serve source bytes or coordinates.
 // No arbitrary URLs, request parameters, source proxy or production routing.
 const TARGETS=Object.freeze({
+ advicePage:"https://www.bom.gov.au/cgi-bin/wrap_fwo.pl?IDQ20023.html",
+ trackPage:"https://www.bom.gov.au/products/IDQ65002.shtml",
+ adviceHtml:"https://www.bom.gov.au/fwo/IDQ20023.html",
  advice:"https://www.bom.gov.au/fwo/IDQ20023.xml",
  track:"https://www.bom.gov.au/fwo/IDQ65248.gml",
  cap:"https://www.bom.gov.au/fwo/IDQ24500.cap.xml",
@@ -11,7 +14,7 @@ const TARGETS=Object.freeze({
 const MAX=3000000;
 async function inspect(name,url){
  try{
-  const r=await fetch(url,{headers:{Accept:name==="warningIndex"?"text/html":"application/xml,text/xml"},redirect:"manual",signal:AbortSignal.timeout(12000),cf:{cacheEverything:true,cacheTtl:75}});
+  const r=await fetch(url,{headers:{Accept:(name==="warningIndex"||/Page$|Html$/.test(name))?"text/html":"application/xml,text/xml"},redirect:"manual",signal:AbortSignal.timeout(12000),cf:{cacheEverything:true,cacheTtl:75}});
   const m={status:r.status,cors:r.headers.get("access-control-allow-origin"),contentType:r.headers.get("content-type")};
   if(!r.ok)return m;
   const reader=r.body.getReader();let length=0,chunks=[];
@@ -25,6 +28,10 @@ async function inspect(name,url){
   m.originalTrack=/<(?:\w+:)?tcData\b/.test(text)&&/IDQ65248/.test(text)&&/04U/.test(text);
   m.originalCap=/<(?:\w+:)?alert\b/.test(text)&&/IDQ24500/.test(text)&&/bom\.gov\.au/i.test(text);
   m.currentIndex=/IDQ20023/.test(text)&&/IDQ65002/.test(text);
+  if(/Page$|Html$/.test(name)){
+   m.adviceFields=["Warning zone","Watch zone","Intensity","Location","Movement"].filter(k=>new RegExp(k,"i").test(text));
+   m.mapStructure={trackMap:/Forecast Track Map/i.test(text),image:/<img\b[^>]*IDQ65002/i.test(text),featureDataLink:/(?:\.gml|\.geojson|\.kml)(?:[?"\x27\s<]|$)/i.test(text)};
+  }
   m.sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buffer)),b=>b.toString(16).padStart(2,"0")).join("");
   return m;
  }catch(e){return {error:String(e.message).slice(0,120)};}

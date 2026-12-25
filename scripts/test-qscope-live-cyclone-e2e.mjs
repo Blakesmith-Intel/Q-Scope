@@ -5,29 +5,21 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createServer} from "node:http";
 import {pathToFileURL} from "node:url";
-import {relayPrivateCycloneSnapshot,cycloneTokenDigest} from "../relay/qscope-cyclone-private-cache-v1.js";
-import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard,CYCLONE_MANIFEST_PATH,setCycloneAccessToken} from "../frontend/src/qscope-cyclone-operational-v1.js";
+import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard} from "../frontend/src/qscope-cyclone-operational-v1.js";
 const file=process.argv[2], mapModule=process.argv[3];
 assert(file&&mapModule);
 const raw=readFileSync(file,"utf8"),original=JSON.parse(raw);
 let body=raw,requestCount=0,responseStatus=200;
-// Synthetic test credential only; shared session stub across candidate modules.
-const token="a".repeat(64),session=new Map();
-Object.defineProperty(globalThis,"sessionStorage",{configurable:true,value:{getItem:k=>session.get(k)??null,setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)}});
-setCycloneAccessToken(token);
 let clock=Date.now();
 const updateSnapshot=overrides=>{body=JSON.stringify({...original,generatedUtc:new Date(clock).toISOString(),...overrides});};
 const realSetInterval=globalThis.setInterval,realClearInterval=globalThis.clearInterval;
-const env={QSCOPE_CYCLONE_READ_SHA256:await cycloneTokenDigest(token),QSCOPE_CYCLONE_KV:{get:async()=>responseStatus===200?body:null}};
-const server=createServer(async(req,res)=>{
- if(req.url!=="/cyclone-private-snapshot"){res.writeHead(404);res.end();return;}
- requestCount++;
- const result=await relayPrivateCycloneSnapshot(new Request("https://worker.example"+req.url,{headers:{Authorization:req.headers.authorization??""},method:req.method}),env,{nowMs:clock});
- res.writeHead(result.status,Object.fromEntries(result.headers));res.end(await result.text());
+const server=createServer((req,res)=>{
+ if(req.url!=="/internal/cyclones.json"){res.writeHead(404);res.end();return;}
+ requestCount++;res.writeHead(responseStatus,{"Content-Type":"application/json"});res.end(body);
 });
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 const base="http://127.0.0.1:"+server.address().port+"/";
-const fetchRef=(url,opts)=>{assert.equal(url,CYCLONE_MANIFEST_PATH);assert.equal(opts.headers.Authorization,"Bearer "+token);return fetch(new URL("cyclone-private-snapshot",base),opts);};
+const fetchRef=(url,opts)=>fetch(new URL(url,base),opts);
 const nodes=new Map();
 function node(tag){
  const n={tag,children:[],dataset:{},style:{},checked:false,value:"",listeners:{},
@@ -105,6 +97,6 @@ try{
  controller.destroy();
  assert.equal(scheduled,null,"Disabled cyclone polling kept running");
  assert.deepEqual(layers,[originalOtherLayer]);
- console.log(JSON.stringify({liveEndToEnd:"PASS",privateRelayHandler:true,adviceProducts:data.advices.map(x=>x.productId),trackProducts:data.storms.map(x=>x.productId),
+ console.log(JSON.stringify({liveEndToEnd:"PASS",adviceProducts:data.advices.map(x=>x.productId),trackProducts:data.storms.map(x=>x.productId),
   pairedSystems:rows.filter(x=>x.advice&&x.storm).length,visibleMapEntities:initialCount,issuedAreaRoles:areaRoles,autoRefreshIntervalMs:period,sourceFailureCleared:true,recovered:true,expiredSourceCleared:true,verifiedClear:true,unrelatedLayerUnchanged:true}));
 }finally{globalThis.setInterval=realSetInterval;globalThis.clearInterval=realClearInterval;server.close();}

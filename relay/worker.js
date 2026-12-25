@@ -1795,10 +1795,6 @@ async function dispatchRelayRequest(request,env,ctx){
 // exact original dispatch without any caching or other processing change.
 export default {
   fetch(request,env,ctx){
-    // Private cyclone requests must bypass every shared/coalesced response cache.
-    if(new URL(request.url).pathname==="/cyclone-private-snapshot"){
-      return import("./qscope-cyclone-private-cache-v1.js").then(m=>m.relayPrivateCycloneSnapshot(request,env));
-    }
     return relayEfficiency.identicalRead(request,
       ()=>dispatchRelayRequest(request,env,ctx));
   }
