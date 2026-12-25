@@ -8,10 +8,14 @@ import {pathToFileURL} from "node:url";
 import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard} from "../frontend/src/qscope-cyclone-operational-v1.js";
 const file=process.argv[2], mapModule=process.argv[3];
 assert(file&&mapModule);
-const raw=readFileSync(file,"utf8");
+const raw=readFileSync(file,"utf8"),original=JSON.parse(raw);
+let body=raw,requestCount=0,responseStatus=200;
+let clock=Date.now();
+const updateSnapshot=overrides=>{body=JSON.stringify({...original,generatedUtc:new Date(clock).toISOString(),...overrides});};
+const realSetInterval=globalThis.setInterval,realClearInterval=globalThis.clearInterval;
 const server=createServer((req,res)=>{
  if(req.url!=="/internal/cyclones.json"){res.writeHead(404);res.end();return;}
- res.writeHead(200,{"Content-Type":"application/json"});res.end(raw);
+ requestCount++;res.writeHead(responseStatus,{"Content-Type":"application/json"});res.end(body);
 });
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 const base="http://127.0.0.1:"+server.address().port+"/";
@@ -49,10 +53,16 @@ try{
  assert(card.children.some(x=>x.textContent?.startsWith("Next advice: ")));
  assert.equal(card.children.filter(x=>x.tag==="a").length,2);
  const {createInternalCycloneLiveQA}=await import(pathToFileURL(mapModule).href);
- const controller=createInternalCycloneLiveQA({Cesium,viewer,documentRef:doc,fetchRef});
- nodes.get("internalCycloneLiveToggle").checked=true;
- // Direct refresh avoids an unrelated timer and tests the same async handler.
- await controller.refresh();
+ let scheduled=null,period=null;
+ globalThis.setInterval=(fn,ms)=>{scheduled=fn;period=ms;return 123;};
+ globalThis.clearInterval=id=>{if(id===123)scheduled=null;else realClearInterval(id);};
+ const controller=createInternalCycloneLiveQA({Cesium,viewer,documentRef:doc,fetchRef,now:()=>new Date(clock)});
+ const toggle=nodes.get("internalCycloneLiveToggle");toggle.checked=true;
+ // Trigger the accepted UI's auto-refresh handler, with the scheduler captured.
+ const awaitCondition=async(predicate,message)=>{for(let i=0;i<150;i++){if(predicate())return;await new Promise(r=>setTimeout(r,10));}throw Error(message);};
+ toggle.listeners.change();
+ await awaitCondition(()=>layers[1].entities.values.length>0,"Initial automatic read failed");
+ assert.equal(period,300000);assert.equal(typeof scheduled,"function");
  const entities=layers[1].entities.values;
  assert(entities.some(x=>x.name.includes("forecast_fix")));
  assert(entities.some(x=>x.name.includes("likely-tracks area")));
@@ -60,8 +70,33 @@ try{
  for(const role of areaRoles)assert(entities.some(x=>x.name.includes(role.replace("_"," "))),role);
  assert.equal(nodes.get("internalCycloneSystems").children.length,rows.length);
  assert.equal(layers[0],originalOtherLayer);
+ const initialCount=entities.length,beforePoll=requestCount;
+ const state=()=>nodes.get("internalCycloneQaStatus").textContent;
+ clock+=300000;updateSnapshot({});
+ scheduled();
+ await awaitCondition(()=>requestCount>beforePoll&&state().includes("source-issued forecast")&&layers[1].entities.values.length===initialCount,"Five minute polling did not run");
+ // Network failure must remove expired/unverified geometry, never report all-clear.
+ responseStatus=503;
+ scheduled();
+ await awaitCondition(()=>layers[1].entities.values.length===0&&state().includes("Unable to verify"),"Unavailable source retained geometry");
+ assert(!state().includes("No current warnings"));
+ responseStatus=200;updateSnapshot({});
+ scheduled();
+ await awaitCondition(()=>layers[1].entities.values.length===initialCount&&state().includes("source-issued forecast"),"Automatic successful recovery failed");
+ // Retain ORIGINAL source issue/expiry; advance only the test clock.
+ clock=Math.max(...original.advices.map(a=>Date.parse(a.expiresUtc)),...original.products.map(p=>Date.parse(p.expiresUtc)))+1000;
+ updateSnapshot({});
+ scheduled();
+ await awaitCondition(()=>layers[1].entities.values.length===0&&nodes.get("internalCycloneSystems").children.length===0&&state().includes("Cyclone forecast feed unavailable"),"Expired source survived");
+ // Independently verified quiet state differs from a failed read.
+ updateSnapshot({status:"no-active-products",complete:true,products:[],adviceStatus:"no-active-products",adviceComplete:true,advices:[]});
+ await controller.refresh();
+ assert.equal(layers[1].entities.values.length,0);
+ assert.equal(nodes.get("internalCycloneSystems").children.length,0);
+ assert(state().includes("No current warnings"),"Verified quiet state not reported");
  controller.destroy();
+ assert.equal(scheduled,null,"Disabled cyclone polling kept running");
  assert.deepEqual(layers,[originalOtherLayer]);
  console.log(JSON.stringify({liveEndToEnd:"PASS",adviceProducts:data.advices.map(x=>x.productId),trackProducts:data.storms.map(x=>x.productId),
-  pairedSystems:rows.filter(x=>x.advice&&x.storm).length,visibleMapEntities:entities.length,issuedAreaRoles:areaRoles,unrelatedLayerUnchanged:true}));
-}finally{server.close();}
+  pairedSystems:rows.filter(x=>x.advice&&x.storm).length,visibleMapEntities:initialCount,issuedAreaRoles:areaRoles,autoRefreshIntervalMs:period,sourceFailureCleared:true,recovered:true,expiredSourceCleared:true,verifiedClear:true,unrelatedLayerUnchanged:true}));
+}finally{globalThis.setInterval=realSetInterval;globalThis.clearInterval=realClearInterval;server.close();}
