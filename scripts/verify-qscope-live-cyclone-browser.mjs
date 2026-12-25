@@ -232,6 +232,7 @@ try{
  await detail.waitFor({state:"visible"});
  assert((await detail.textContent()).includes("Forecast position"));
  assert((await detail.textContent()).includes("Position:"));
+ assert.equal(await detail.locator(".cyclone-full-advice:not(.cyclone-official-graphic)").getAttribute("open"),"","Forecast point exposes full current advice");
  await detail.getByRole("button",{name:"Close cyclone map details"}).click();
  if(!published){
   const cone=await locate("cone");
@@ -239,13 +240,85 @@ try{
   await map.mouse.click(cone.x,cone.y);
   await detail.waitFor({state:"visible"});
   assert((await detail.textContent()).includes("likely-tracks area"));
+  assert.equal(await detail.locator(".cyclone-full-advice:not(.cyclone-official-graphic)").getAttribute("open"),"","Native cone exposes full current advice");
   await detail.getByRole("button",{name:"Close cyclone map details"}).click();
+ }
+ // The raster is independently read from the actual Cesium imagery
+ // provider, not from the production hit-test mask. Find a filled grey
+ // interior and a transparent pixel in its bounding rectangle, excluding
+ // native warning polygons/fixes. Exercise real mouse clicks on both.
+ let realMetEyeClick=false,transparentMetEyeIgnored=false;
+ if(published&&snapshot.publishedTracks.length===1){
+  const locateRaster=filled=>map.evaluate(async filled=>{
+   const {viewer}=cycloneQA,scene=viewer.scene,rect=scene.canvas.getBoundingClientRect();
+   const provider=viewer.imageryLayers.get(0).imageryProvider;
+   const image=await provider.requestImage(0,0,0);
+   const canvas=document.createElement("canvas");canvas.width=image.width;canvas.height=image.height;
+   const c=canvas.getContext("2d",{willReadFrequently:true});c.drawImage(image,0,0);
+   const {width:w,height:h}=canvas,pixels=c.getImageData(0,0,w,h).data,r=provider.rectangle;
+   const owned=viewer.dataSources.get(1).entities.values;
+   const fixes=owned.filter(v=>v.position).map(v=>v.position.getValue(viewer.clock.currentTime));
+   const zones=owned.filter(v=>v.polygon&&/watch area|warning area/.test(v.name));
+   const contains=(v,pos)=>{
+    const hierarchy=v.polygon.hierarchy.getValue(viewer.clock.currentTime);
+    const ringContains=points=>{
+     const ring=points.map(p=>Cesium.Cartographic.fromCartesian(p));let inside=false;
+     for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const a=ring[i],b=ring[j];
+      if((a.latitude>pos.latitude)!==(b.latitude>pos.latitude)&&pos.longitude<(b.longitude-a.longitude)*(pos.latitude-a.latitude)/(b.latitude-a.latitude)+a.longitude)inside=!inside;
+     }
+     return inside;
+    };
+    return ringContains(hierarchy.positions)&&!(hierarchy.holes??[]).some(hole=>ringContains(hole.positions));
+   };
+   const matching=(x,y)=>{
+    const i=4*(y*w+x),red=pixels[i],green=pixels[i+1],blue=pixels[i+2],alpha=pixels[i+3];
+    return filled?alpha>0&&Math.max(red,green,blue)-Math.min(red,green,blue)<=30:alpha===0;
+   };
+   for(let y=4;y<h-4;y+=3)for(let x=4;x<w-4;x+=3){
+    // Real homogeneous grey fill, rather than a thin line or isolated label.
+    let valid=true;
+    for(let dy=-2;dy<=2&&valid;dy++)for(let dx=-2;dx<=2;dx++)if(!matching(x+dx,y+dy)){valid=false;break;}
+    if(!valid)continue;
+    const lon=r.west+(x+.5)/w*(r.east-r.west),lat=r.north-(y+.5)/h*(r.north-r.south);
+    const p=Cesium.Cartesian3.fromRadians(lon,lat),pos=Cesium.Cartographic.fromCartesian(p);
+    if(fixes.some(f=>Cesium.Cartesian3.distance(f,p)<20000)||zones.some(z=>contains(z,pos)))continue;
+    viewer.camera.setView({destination:Cesium.Cartesian3.fromRadians(lon,lat,100000),orientation:{heading:0,pitch:-Math.PI/2,roll:0}});
+    scene.render();
+    const xy=new Cesium.Cartesian2(Math.round(rect.width/2),Math.round(rect.height/2));
+    const globe=scene.globe.pick(viewer.camera.getPickRay(xy),scene)??viewer.camera.pickEllipsoid(xy);
+    if(!globe)continue;
+    const landed=Cesium.Cartographic.fromCartesian(globe);
+    if(zones.some(z=>contains(z,landed)))continue;
+    const px=Math.floor((landed.longitude-r.west)/(r.east-r.west)*w),py=Math.floor((r.north-landed.latitude)/(r.north-r.south)*h);
+    if(px<0||py<0||px>=w||py>=h||!matching(px,py))continue;
+    if(scene.drillPick(xy,12).some(hit=>owned.includes(hit.id??hit.primitive?.id)))continue;
+    return{x:Math.round(rect.x+xy.x),y:Math.round(rect.y+xy.y),rgba:Array.from(pixels.slice(4*(py*w+px),4*(py*w+px)+4))};
+   }
+   return null;
+  },filled);
+  const range=await locateRaster(true);
+  assert(range,"No actual grey interior pixel in official MetEye forecast image");
+  await map.mouse.click(range.x,range.y);
+  await detail.waitFor({state:"visible"});
+  assert((await detail.locator(":scope > strong").textContent()).includes("BoM MetEye forecast range"),"MetEye raster click selected wrong role");
+  assert((await detail.textContent()).includes("Possible cyclone centre locations"));
+  assert.equal(await detail.locator(".cyclone-full-advice:not(.cyclone-official-graphic)").getAttribute("open"),"","MetEye click exposes full current advice");
+  assert.equal(await detail.getByRole("link",{name:"BoM warning advice"}).getAttribute("href"),snapshot.advices[0].adviceUrl);
+  assert(await detail.getByRole("link",{name:"BoM forecast track map"}).isVisible());
+  realMetEyeClick=true;
+  await detail.getByRole("button",{name:"Close cyclone map details"}).click();
+  const blank=await locateRaster(false);
+  assert(blank,"No transparent control pixel inside MetEye image");
+  await map.mouse.click(blank.x,blank.y);
+  assert.equal(await detail.isVisible(),false,"Transparent MetEye pixel must not select cyclone");
+  transparentMetEyeIgnored=true;
  }
  await map.evaluate(()=>{const toggle=document.getElementById("internalCycloneLiveToggle");toggle.checked=false;toggle.dispatchEvent(new Event("change"));});
  assert.equal(await detail.isVisible(),false);
  assert.equal(await map.evaluate(()=>cycloneQA.viewer.imageryLayers.length),0,"Only the cyclone range layer was removed");
  await map.evaluate(()=>{const {viewer,ctrl,other}=cycloneQA;ctrl.destroy();if(viewer.dataSources.length!==1||viewer.dataSources.get(0)!==other)throw Error("Unrelated datasource changed");});
  assert.deepEqual(mapErrors,[],"Real Cesium render failures");
- console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,realPolygonClick:true,realForecastPointClick:true,nativeConeClick:!published,metEyeRange:published&&snapshot.publishedTracks.length===1,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
+ console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,realPolygonClick:true,realForecastPointClick:true,nativeConeClick:!published,metEyeRange:published&&snapshot.publishedTracks.length===1,realMetEyeClick,transparentMetEyeIgnored,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
 }finally{await browser?.close();server.close();}
 
