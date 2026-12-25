@@ -57,3 +57,6 @@
 #power .power-lga-ranking h3{margin:0;color:var(--muted);font-size:.77em;text-transform:uppercase;line-height:1.15}
 #powerLgaRows .barline{font-size:.82em}
 #powerLgaStatus{font-size:.68em;line-height:1.2}
+
+
+#cycloneRows .storm a{color:#a6edff;text-decoration:underline;overflow-wrap:anywhere;font-size:.82em} #cycloneRows .storm{overflow-wrap:anywhere}

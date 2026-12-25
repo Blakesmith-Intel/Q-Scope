@@ -39,7 +39,7 @@ export function parseCurrentQldBoMWarningsIndex(html,{nowMs=Date.now()}={}){
  // Cyclone warning bulletins are different products from forecast GML.
  // Inspect only the SAME timestamp-verified current list, not navigation,
  // aviation bulletins, tropical cyclone outlooks or historical CAP entries.
- const cycloneRows=new Map();
+ const cycloneRows=new Map(),trackRows=new Map();
  let cycloneUncertain=false;
  for(const m of body.matchAll(/<a\s+[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)){
   const title=m[2].replace(/<[^>]*>/g," ").replace(/&(?:nbsp|amp);/gi," ").replace(/\s+/g," ").trim();
@@ -49,15 +49,20 @@ export function parseCurrentQldBoMWarningsIndex(html,{nowMs=Date.now()}={}){
   const named=/^(?:queensland\s+)?(?:tropical\s+)?cyclone\s+(?:advice|watch|warning)\b/i.test(title)||
    /^(?:watch|warning|advice)\s+(?:for|of)\s+(?:a\s+)?tropical\s+cyclone\b/i.test(title);
   const typed=/^\/warning\/(?:tropical-)?cyclone-(?:advice|watch|warning)\//i.test(url.pathname);
-  if(!named&&!typed)continue;
+  const trackNamed=/^(?:queensland\s+)?(?:tropical\s+)?cyclone\s+forecast\s+track\s+map\b/i.test(title);
+  if(!named&&!typed&&!trackNamed)continue;
   if(!["www.bom.gov.au","bom.gov.au"].includes(url.hostname)||!["http:","https:"].includes(url.protocol)||!title){
    cycloneUncertain=true;continue;
   }
   url.protocol="https:";url.hash="";
+  if(trackNamed){
+   trackRows.set(url.href,{headline:title.slice(0,240),url:url.href});
+   continue;
+  }
   cycloneRows.set(url.href,{headline:title.slice(0,240),url:url.href});
  }
  const cycloneWarnings={status:cycloneRows.size?"active":cycloneUncertain?"unavailable":"no-active",
-  checkedUtc:new Date(dateMs).toISOString(),headlines:[...cycloneRows.values()]};
+  checkedUtc:new Date(dateMs).toISOString(),headlines:[...cycloneRows.values()],trackMaps:[...trackRows.values()]};
  // All-clear is asserted only against THIS verified current-product listing,
  // never merely from the absence of a matching item in truncated WMO RSS.
  return {source:"Official BoM Queensland current warnings summary",
@@ -75,3 +80,4 @@ export async function fetchCurrentQldBoMWarningsIndex({fetchImpl=fetch,nowMs=Dat
  if(!index)throw Error("BoM Queensland current warnings index unverified, stale or incomplete");
  return index;
 }
+

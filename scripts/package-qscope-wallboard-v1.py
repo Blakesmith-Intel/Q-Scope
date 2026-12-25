@@ -6,7 +6,7 @@ import subprocess
 
 site=Path("_site")
 front=Path("frontend")
-for name in ("dashboard.html","src/qscope-wallboard-v1.css","src/qscope-wallboard-v1.js","src/qscope-wallboard-model-v1.js"):
+for name in ("dashboard.html","src/qscope-wallboard-v1.css","src/qscope-wallboard-v1.js","src/qscope-wallboard-model-v1.js","src/qscope-cyclone-operational-v1.js","src/internal-cyclone-feed-v1.js","src/official-cyclone-track-contract-v1.js"):
     dest=site/name
     dest.parent.mkdir(parents=True,exist_ok=True)
     copy2(front/name,dest)
@@ -138,3 +138,7 @@ console.log("All eight wallboard countdowns mounted; hidden clocks do not fetch"
 '''],check=True)
 with (site/"BUILD.txt").open("a") as f:
     f.write("\nQ-SCOPE OPERATIONS WALLBOARD V1 2026-11-20: eight source-backed panels, independent refresh clocks, bidirectional same-tab navigation; map logic unchanged.\n")
+
+
+# Update only the final accepted cyclone renderer, without changing map camera or other layers.
+subprocess.run(["python3","scripts/apply-qscope-live-cyclone-v1.py","--site","_site"],check=True)
