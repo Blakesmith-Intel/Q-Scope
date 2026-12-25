@@ -1,0 +1,43 @@
+name: Cyclone visual acceptance source audit (isolated)
+on:
+  push:
+    branches: [fix/cyclone-visual-acceptance-20261226]
+    paths:
+      - .github/workflows/cyclone-visual-source-audit-20261226.yml
+      - scripts/qscope-cyclone-gml-ftp-probe-v2.js
+      - wrangler.qscope-cyclone-gml-probe-v2.jsonc
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Current source metadata from production relay and original FTP
+        run: |
+          set -e
+          curl -fsSL --max-time 25 https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/bom-cyclone-products -o /tmp/cyclone-relay.json
+          curl -fsS --max-time 25 --proto '=ftp' ftp://ftp.bom.gov.au/anon/gen/fwo/IDQ20023.xml -o /tmp/current-advice.xml
+          curl -fsS --max-time 25 --proto '=ftp' ftp://ftp.bom.gov.au/anon/gen/fwo/IDQ65248.gml -o /tmp/current-gml.xml
+          python - <<'PY'
+          import json,xml.etree.ElementTree as E
+          d=json.load(open('/tmp/cyclone-relay.json'))
+          print('RELAY',json.dumps({'advice':d.get('adviceStatus'),'track':d.get('publishedTrackStatus'),'adviceMeta':[{'issue':a['issueUtc'],'expires':a['expiresUtc'],'status':a['warningAreaStatus'],'roles':[p['role'] for p in a['warningAreas']]} for a in d['advices']]}))
+          root=E.parse('/tmp/current-advice.xml').getroot()
+          print('ISSUE',root.findtext('./amoc/issue-time-utc'),'EXPIRY',root.findtext('./amoc/expiry-time'))
+          for h in root.findall('.//hazard'):
+           if h.attrib.get('type')=='TCW': print('TCW',h.attrib,[(c.attrib.get('type'),(c.text or '').strip()[:40],len((c.text or '').strip())) for c in h if c.attrib.get('type')=='warning_area_polygons'])
+          g=E.parse('/tmp/current-gml.xml').getroot()
+          print('GML', [(c.tag.split('}')[-1],next((z.text for z in c if z.tag.split('}')[-1]=='extent'),None)) for c in g if c.tag.split('}')[-1] in ['tcForecastArea','tcWatchArea','tcWarningArea','tcWindArea','tcTrack']])
+          PY
+          rm -f /tmp/cyclone-relay.json /tmp/current-advice.xml /tmp/current-gml.xml
+      - name: Upload fixed-slot preview only to existing relay
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: preview --config wrangler.qscope-cyclone-gml-probe-v2.jsonc --name qscope-cyclone-gml-v2
+      - name: Check existing Worker direct anonymous FTP transport
+        run: |
+          curl --retry 2 --max-time 30 -fsSL https://qscope-cyclone-gml-v2-stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/__cyclone-gml-probe
