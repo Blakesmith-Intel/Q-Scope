@@ -173,8 +173,8 @@ def update(s):
     }
   },Cesium.ScreenSpaceEventType.LEFT_CLICK);
   function options(){''')
-    s=once(s,'      mapStamp.remove();container.remove();}',
-      '      pickHandler.destroy();detail.remove();mapStamp.remove();container.remove();}')
+    s=once(s,'      mapStamp.remove();container.remove();',
+      '      pickHandler.destroy();detail.remove();mapStamp.remove();container.remove();')
     s=once(s,'cone: linked official BoM map");','cone: linked official BoM map")+"\\nSelect cyclone areas or track markers for advice";')
     return s
 
