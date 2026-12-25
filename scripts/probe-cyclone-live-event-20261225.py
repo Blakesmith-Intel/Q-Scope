@@ -41,6 +41,15 @@ def inspect(target):
             report["root"]=root.tag
             report["elementNames"]=sorted({e.tag.split("}")[-1] for e in root.iter()})[:120]
             report["fieldTypes"]=sorted({e.get("type") for e in root.iter() if e.get("type")})[:80]
+            if filename=="IDQ20023.xml":
+                def structure(e,p=""):
+                    key=e.tag.split("}")[-1]+("["+e.get("type")+"]" if e.get("type") else "")
+                    path=p+"/"+key
+                    yield (path, sorted(e.attrib.keys()), len(" ".join(e.itertext()).strip()), len(e))
+                    for child in e:yield from structure(child,path)
+                report["structure"]=list(dict.fromkeys((p,tuple(a),n,c) for p,a,n,c in structure(root)))[:110]
+                report["identity"]={e.tag.split("}")[-1]:e.text for e in root.iter() if e.tag.split("}")[-1] in {"identifier","issue-time-utc","expiry-time","status","incident-id"} and not len(e)}
+                report["detailsLabels"]=[re.sub(r"\s+"," "," ".join(e.itertext()).strip().split(":",1)[0])[:60] for e in root.iter() if e.tag=="p" and ":" in "".join(e.itertext()) and re.match(r"^(Intensity|Location|Movement)", "".join(e.itertext()).strip(),re.I)]
         except ET.ParseError:report["xml"]="invalid"
     if filename.endswith(".gml") and "tcData" in report.get("root",""):
         try:
