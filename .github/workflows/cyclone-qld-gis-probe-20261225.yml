@@ -1,0 +1,19 @@
+name: Cyclone public GIS transport probe (isolated)
+on:
+  push:
+    branches: [fix/cyclone-live-ingestion-20261225]
+    paths:
+      - 'scripts/probe-qscope-cyclone-qld-gis-20261225.py'
+      - '.github/workflows/cyclone-qld-gis-probe-20261225.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect public state and QDMA cyclone services (read-only)
+        run: python3 scripts/probe-qscope-cyclone-qld-gis-20261225.py
