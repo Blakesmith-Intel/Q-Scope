@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {parseCurrentQldBoMWarningsIndex} from "../../relay/bom-warning-qld-current-index-v1.js";
-import {validateLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks} from "../src/qscope-cyclone-operational-v1.js";
+import {validateLiveCycloneSnapshot,reconcileCycloneProducts,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks} from "../src/qscope-cyclone-operational-v1.js";
 const nowMs=Date.parse("2026-12-25T09:00:00Z"),now=new Date(nowMs).toISOString();
 const issue="2026-12-25T08:00:00Z",expires="2026-12-25T14:00:00Z",systemId="SYNTHETIC-TEST";
 const page=links=>"<html>Queensland Warnings Summary"+"x".repeat(1200)+"<ul><li>Warnings current:</li>"+links+
@@ -37,4 +37,14 @@ assert(card.children.some(n=>n.textContent==="Watch zone: Synthetic"));
 assert.equal(card.children.filter(n=>n.tag==="a").length,2);
 assert.equal(renderCycloneIndexLinks(doc,index,["IDQ20023","IDQ65002"]).length,0);
 assert.equal(renderCycloneIndexLinks(doc,index).length,2);
+// Independently verified current products survive an index heartbeat failure or
+// an incomplete detail check, but never survive original expiry / verified clear.
+const failed={adviceStatus:"unavailable",trackStatus:"unavailable",advices:[],storms:[]};
+const retained=reconcileCycloneProducts(parsed,failed,{nowMs});
+assert.equal(retained.advices.length,1);
+assert.equal(retained.storms.length,1);
+assert.equal(cycloneSystemRows(retained,{nowMs:Date.parse(expires)+1}).length,0);
+assert.equal(reconcileCycloneProducts(parsed,{...failed,adviceStatus:"no-active-products",trackStatus:"no-active-products"},{nowMs}).advices.length,0);
+assert.equal(reconcileCycloneProducts(parsed,{...failed,adviceStatus:"no-active-products",trackStatus:"no-active-products"},{nowMs}).storms.length,0);
 console.log("PASS cyclone-only product discovery, association, advisory/track isolation, expiry, geometry and dashboard card");
+

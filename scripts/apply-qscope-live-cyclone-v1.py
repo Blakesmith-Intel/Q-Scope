@@ -10,7 +10,7 @@ def once(s,a,b):
 
 def update(s):
     s=once(s,'import {validateInternalCycloneSnapshot}\n from "./internal-cyclone-feed-v1.js";',
-      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261225-cyclone-v4";')
+      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-v5";')
     s=once(s,'let visibleIds=new Set(),previousIds=new Set();',
       'let visibleIds=new Set(),previousIds=new Set(),liveData=null;')
     s=once(s,'visibleIds.clear();previousIds.clear();systemCards.replaceChildren();',
@@ -66,6 +66,39 @@ def update(s):
       status.textContent=warningText+" · "+trackText+
         (parsed.adviceStatus==="partial"||parsed.trackStatus==="active-partial"?" · Partial source coverage":"");
 '''+s[b:]
+    # Dark/contrasting connector on street and terrain maps, visible current
+    # location, category-coded forecast markers, actual AEST date/time labels.
+    s=once(s,'const forecast=Cesium.Color.fromCssColorString("#fff1e4");',
+      'const forecast=Cesium.Color.fromCssColorString("#233b83");')
+    s=once(s,'const observed=Cesium.Color.fromCssColorString("#9dc0d0");',
+      'const observed=Cesium.Color.fromCssColorString("#15c5da");\n'
+      '  const categoryTint=c=>Cesium.Color.fromCssColorString(({0:"#69d9ec",1:"#ffdf55",2:"#ffab46",3:"#ff674c",4:"#df58b9",5:"#a96af4"})[c]??"#ffffff");\n'
+      '  const shortFix=t=>new Date(t).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";')
+    s=once(s,'Cesium.Color.fromCssColorString("#e87529"):f.role==="watch_area"?Cesium.Color.fromCssColorString("#ffc369")',
+      'Cesium.Color.fromCssColorString("#e52e3f"):f.role==="watch_area"?Cesium.Color.fromCssColorString("#e5a021")')
+    s=once(s,'material:tint.withAlpha(zone?.23:f.areaKey==="72"?.20:.10),',
+      'material:tint.withAlpha(zone?.38:f.areaKey==="72"?.20:.10),')
+    s=once(s,'material:tint,width:2,clampToGround:true',
+      'material:tint,width:zone?3:2,clampToGround:true')
+    s=once(s,'width:future?4:2,clampToGround:true,',
+      'width:future?5:3,clampToGround:true,')
+    s=once(s,'point:{pixelSize:future?10:6,color:future?forecast:observed,',
+      'point:{pixelSize:future?13:17,color:future?categoryTint(f.category):observed,')
+    s=once(s,'...(future?{label:{\n            text:(f.leadHours!=null?"+"+f.leadHours+"h":"Forecast")+\n              (f.category==null?"":f.category===0?" TL":" C"+f.category),',
+      '...{label:{\n            text:(future?(f.leadHours!=null?"+"+f.leadHours+"h":"Forecast"):(s.cycloneName+" • current"))+\n              (f.category==null?"":f.category===0?" TL":" C"+f.category)+(f.validUtc?"\\n"+shortFix(f.validUtc):""),')
+    s=once(s,'disableDepthTestDistance:Number.POSITIVE_INFINITY}}:{})',
+      'disableDepthTestDistance:Number.POSITIVE_INFINITY}}')
+    s=once(s,'font:"bold 12px system-ui",fillColor:Cesium.Color.WHITE,',
+      'font:"bold 13px system-ui",fillColor:Cesium.Color.WHITE,')
+    s=once(s,'disableDepthTestDistance:Number.POSITIVE_INFINITY}}','disableDepthTestDistance:Number.POSITIVE_INFINITY}}')
+    s=once(s,'pointer-events:none;font-size:11px;border:1px solid',
+      'pointer-events:none;white-space:pre-line;font-size:11px;border:1px solid')
+    s=once(s,'" of "+storms.length+" cyclone systems shown · NOT standalone official warnings";',
+      '" of "+storms.length+" cyclone systems shown\\n"+\n'
+      '      "Cyan: current / tropical low · Yellow: C1 · Orange: C2 · Red: C3 · Pink: C4 · Purple: C5\\n"+\n'
+      '      (displayed.some(s=>s.features.some(f=>f.role==="watch_area"))?"Amber: BoM cyclone watch · ":"")+\n'
+      '      (displayed.some(s=>s.features.some(f=>f.role==="warning_area"))?"Red area: BoM cyclone warning · ":"")+\n'
+      '      (displayed.some(s=>s.features.some(f=>f.role==="uncertainty_area"))?"Shaded likely-tracks area: source-issued":"Dashed: published forecast fixes · cone: linked official BoM map");')
     return s
 
 def apply(site,front):
@@ -77,7 +110,7 @@ def apply(site,front):
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261225-v4'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v5'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 
