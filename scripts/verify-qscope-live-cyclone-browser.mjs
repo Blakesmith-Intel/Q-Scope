@@ -48,7 +48,7 @@ try{
  browser=await chromium.launch({args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
  const context=await browser.newContext({viewport:{width:1440,height:900},hasTouch:true});
  let index={status:"active",checkedUtc:new Date().toISOString(),headlines:snapshot.advices.map(a=>({headline:"Tropical Cyclone Advice",url:a.adviceUrl})),trackMaps:snapshot.advices.map(a=>({headline:"Tropical Cyclone Forecast Track Map – Qld",url:a.trackMapUrl}))};
- let sourceIndexUnavailable=false,sourceDetailUnavailable=false;
+ let sourceIndexUnavailable=false,sourceDetailUnavailable=false,metEyeUnavailable=false;
  await context.route("**/*",route=>{
   const url=route.request().url();
   if(url.startsWith(origin))return route.continue();
@@ -64,6 +64,7 @@ try{
    return route.fulfill({status:200,contentType:types[extname(file)]||"application/octet-stream",body:bytes,headers:{"Access-Control-Allow-Origin":"*"}});
   })();
   if(url.includes("/bom-cyclone-meteye-tile"))return (async()=>{
+   if(metEyeUnavailable)return route.fulfill({status:503,contentType:"application/json",body:"{}"});
    // Actual current BoM source tiles through the exact candidate relay
    // function. No synthetic map imagery and no deployment.
    const response=await relayCycloneMetEye(new Request(url),"https://blakesmith-intel.github.io",()=>new Headers({"Access-Control-Allow-Origin":"*"}),{fetchImpl:fetchMetEyeInCI});
@@ -159,6 +160,16 @@ try{
   try{await map.waitForFunction(()=>document.getElementById("internalLiveCycloneMapStamp")?.textContent.includes("grey: BoM MetEye forecast range"),{},{timeout:30000});}
   catch(error){throw Error("Live MetEye overlay failed: "+await map.locator("#internalLiveCycloneMapStamp").getAttribute("data-met-eye"));}
   assert.equal(await map.evaluate(()=>cycloneQA.viewer.imageryLayers.length),1,"Actual source raster range mounted");
+  assert(await map.evaluate(()=>{
+   const {viewer}=cycloneQA,points=viewer.dataSources.getByName("Original BoM cyclone forecast · source verified")[0].entities.values.filter(e=>e.point&&e.label);
+   return points.length>=2&&points.every(e=>e.show&&e.point.show?.getValue(viewer.clock.currentTime)!==false&&e.label.show?.getValue(viewer.clock.currentTime)===false);
+  }),"MetEye original labels remain; duplicate Q-Scope labels must be hidden without hiding points");
+  assert((await map.locator("#internalLiveCycloneMapStamp").textContent()).includes("BoM image labels: UTC"));
+ }else{
+  assert(await map.evaluate(()=>{
+   const {viewer}=cycloneQA,points=viewer.dataSources.getByName("Original BoM cyclone forecast · source verified")[0].entities.values.filter(e=>e.point&&e.label);
+   return points.length>=2&&points.every(e=>e.label.show?.getValue(viewer.clock.currentTime)===true&&!e.label.text.getValue(viewer.clock.currentTime).includes("\n"));
+  }),"Native labels remain visible and single-line");
  }
  // Exercise actual screen picks on a filled area, not a direct JS callback.
  // Use geographic interior samples from the source geometry, then verify
@@ -253,6 +264,8 @@ try{
  await detail.waitFor({state:"visible"});
  assert((await detail.textContent()).includes("Forecast position"));
  assert((await detail.textContent()).includes("Position:"));
+ assert((await detail.textContent()).includes("AEST"));
+ assert((await detail.textContent()).includes("Forecast lead:"));
  assert.equal(await detail.locator(".cyclone-full-advice:not(.cyclone-official-graphic)").getAttribute("open"),"","Forecast point exposes full current advice");
  await detail.getByRole("button",{name:"Close cyclone map details"}).click();
  if(!published){
@@ -375,6 +388,18 @@ try{
   await map.mouse.click(blank.x,blank.y);
   assert.equal(await detail.isVisible(),false,"Transparent MetEye pixel must not select cyclone");
   transparentMetEyeIgnored=true;
+  // If the public raster becomes unavailable, the normal native point
+  // labels must return; no warning or track data is removed.
+  await map.evaluate(()=>{const t=document.getElementById("internalCycloneLiveToggle");t.checked=false;t.dispatchEvent(new Event("change"));});
+  metEyeUnavailable=true;
+  await map.evaluate(()=>{const t=document.getElementById("internalCycloneLiveToggle");t.checked=true;t.dispatchEvent(new Event("change"));});
+  await map.waitForFunction(()=>{
+   const stamp=document.getElementById("internalLiveCycloneMapStamp");
+   const {viewer}=cycloneQA,points=viewer.dataSources.getByName("Original BoM cyclone forecast · source verified")[0].entities.values.filter(e=>e.point&&e.label);
+   return stamp?.dataset.metEye?.includes("HTTP 503")&&points.length>=2&&points.every(e=>e.label.show?.getValue(viewer.clock.currentTime)===true&&!e.label.text.getValue(viewer.clock.currentTime).includes("\n"));
+  },{},{timeout:30000});
+  assert.equal(await map.evaluate(()=>cycloneQA.viewer.imageryLayers.length),0);
+  metEyeUnavailable=false;
  }
  await map.evaluate(()=>{const toggle=document.getElementById("internalCycloneLiveToggle");toggle.checked=false;toggle.dispatchEvent(new Event("change"));});
  assert.equal(await detail.isVisible(),false);
@@ -408,6 +433,10 @@ try{
   await operational.locator("#internalCycloneLiveToggle").check();
   try{await operational.waitForFunction(()=>document.getElementById("internalLiveCycloneMapStamp")?.textContent.includes("grey: BoM MetEye forecast range"),{},{timeout:30000});}
   catch(e){throw Error("Operational MetEye not mounted: "+await operational.locator("#internalLiveCycloneMapStamp").getAttribute("data-met-eye")+" / "+JSON.stringify(operationalErrors));}
+  assert(await operational.evaluate(()=>{
+   const {viewer}=cycloneQA,points=viewer.dataSources.getByName("Original BoM cyclone forecast · source verified")[0].entities.values.filter(e=>e.point&&e.label);
+   return points.length>=2&&points.every(e=>e.show&&e.point.show?.getValue(viewer.clock.currentTime)!==false&&e.label.show?.getValue(viewer.clock.currentTime)===false);
+  }),"Actual production map must have no duplicate Q-Scope text on the MetEye image");
   const operationalDetail=operational.locator("#qscopeCycloneMapDetail");
   const expectCurrentAdvice=async role=>{
    try{await operationalDetail.waitFor({state:"visible",timeout:5000});}
@@ -499,6 +528,6 @@ try{
   assert.equal(await operationalDetail.isVisible(),false);
   await operational.close();
  }
- console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,realPolygonClick:true,realForecastPointClick:true,nativeConeClick:!published,metEyeRange:published&&snapshot.publishedTracks.length===1,realMetEyeClick,transparentMetEyeIgnored,operationalPointerClick,operationalForecastPoint,operationalZone,operationalTouch,operationalDragIgnored,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
+ console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,realPolygonClick:true,realForecastPointClick:true,nativeConeClick:!published,metEyeRange:published&&snapshot.publishedTracks.length===1,realMetEyeClick,transparentMetEyeIgnored,operationalPointerClick,operationalForecastPoint,operationalZone,operationalTouch,operationalDragIgnored,cycloneLabelPresentation:"PASS",fallbackLabelRestoration:published&&snapshot.publishedTracks.length===1,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
 }finally{await browser?.close();server.close();}
 
