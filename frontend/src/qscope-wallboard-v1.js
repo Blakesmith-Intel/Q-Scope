@@ -287,7 +287,7 @@ function renderCyclones(){
   }
   rows.replaceChildren(...(cards.length||links.length?[...cards,...links]:[empty]));
  }
- const partial=cycloneFetchFailed||!cycloneData||cycloneData.adviceStatus!=="active"||cycloneData.trackStatus!=="active"||systems.some(x=>!x.advice||!x.storm||x.advice.warningAreaStatus!=="verified");
+ const partial=cycloneFetchFailed||!cycloneData||cycloneData.adviceStatus!=="active"||cycloneData.trackStatus!=="active"||systems.some(x=>!x.advice||!x.storm||(x.advice.warningAreaStatus!=="verified"&&!x.storm.features.some(f=>["watch_area","warning_area"].includes(f.role))));
  health("cycloneStatus",clear?"ok":systems.length?partial?"warning":"ok":"warning",
   clear?"BoM confirmed no current cyclone products":cycloneFetchFailed?"Latest check failed · unexpired verified products retained":systems.length?partial?"BoM cyclone products · partial source coverage":"BoM current cyclone products":"Cyclone details not verified",cycloneCheckedAt);
 }
