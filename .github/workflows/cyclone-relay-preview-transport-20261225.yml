@@ -1,0 +1,52 @@
+name: Verify cyclone HTTPS from isolated existing-relay preview
+on:
+  push:
+    branches: [fix/cyclone-live-ingestion-20261225]
+    paths:
+      - scripts/qscope-cyclone-transport-preview-v1.js
+      - wrangler.qscope-cyclone-transport-preview.jsonc
+      - .github/workflows/cyclone-relay-preview-transport-20261225.yml
+permissions:
+  contents: read
+jobs:
+  probe-preview:
+    if: github.ref == 'refs/heads/fix/cyclone-live-ingestion-20261225'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate restricted metadata-only preview
+        run: node --check scripts/qscope-cyclone-transport-preview-v1.js
+      - name: Upload preview version only under existing relay (never deploy)
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: preview --config wrangler.qscope-cyclone-transport-preview.jsonc --name qscope-cyclone-transport-pr387
+      - name: Compare current upstream product reachability
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const base='https://qscope-cyclone-transport-pr387-stormtracker-bom-relay.stormtracker-bom-relay.workers.dev';
+          let found;
+          for(let i=0;i<5;i++){
+            try{
+              const r=await fetch(base+'/__qscope-cyclone-transport',{signal:AbortSignal.timeout(25000)});
+              if(r.ok){const j=await r.json();if(j.preview===true){found=j;break;}}
+            }catch{}
+            await new Promise(r=>setTimeout(r,3000));
+          }
+          assert(found,'Isolated Cloudflare preview unavailable');
+          console.log('CYCLONE_CLOUDFLARE_METADATA',JSON.stringify(found));
+          const refusal=await fetch(base+'/__qscope-cyclone-transport?url=https://example.com');
+          assert.equal(refusal.status,404);
+          const production=await fetch('https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/bom-official-warning-editions');
+          assert(production.ok);
+          assert.equal((await production.json()).schema,'QScopeBoMWarningEditionsV1');
+          console.log('PRODUCTION_WARNING_HEARTBEAT_UNCHANGED');
+          NODE
