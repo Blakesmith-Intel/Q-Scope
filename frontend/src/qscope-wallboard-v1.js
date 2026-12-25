@@ -11,7 +11,7 @@ import {SIGNIFICANT_RAINFALL_RELAY,SIGNIFICANT_RAINFALL_REFRESH_MS} from "./cont
 import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observations-operational-v1.js";
 import {WIND_OBS_REFRESH_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
-import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks,cycloneMapCode} from "./qscope-cyclone-operational-v1.js?v=20261225-cyclone-v2";
+import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks,cycloneMapCode} from "./qscope-cyclone-operational-v1.js?v=20261225-cyclone-v3";
 import {summarisePower,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
@@ -282,7 +282,7 @@ function renderCyclones(){
   health("cycloneStatus","ok","BoM",cycloneCheckedAt);return;
  }
  const systems=cycloneSystemRows(cycloneData,{index:cycloneState,nowMs:now()});
- const matched=systems.flatMap(({advice:a})=>a?[a.productId,cycloneMapCode(a)]:[]);
+ const matched=systems.flatMap(({advice:a,storm:s})=>[...(a?[a.productId]:[]),...(s?.trackMapUrl?[s.productId]:a&&s?[cycloneMapCode(a)]:[])]);
  const cards=systems.map(x=>renderCycloneSystemCard(document,x));
  const links=renderCycloneIndexLinks(document,cycloneState,matched);
  rows.replaceChildren(...(cycloneState.status==="no-active"?[el("div","No current warnings","cyclone-clear")]:[]),...cards,...links);

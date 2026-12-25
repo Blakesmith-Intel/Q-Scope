@@ -15,6 +15,35 @@ function safeBomLink(url){
 }
 const text=(s,n)=>typeof s==="string"&&s.length<=n?s:null;
 const validId=s=>typeof s==="string"&&/^[A-Za-z0-9_.-]{1,80}$/.test(s);
+// Native table forecast: exact Bureau positions and issue times. The
+// connecting polyline is a Q-Scope display aid, not an original GML path,
+// forecast uncertainty cone, or watch/warning polygon.
+function validatePublishedTrack(p,nowMs){
+ const issue=parsedTime(p?.issueUtc),expires=parsedTime(p?.expiresUtc),base=parsedTime(p?.analysisUtc);
+ const mapId=p?.productId;
+ if(!Object.values(ADVICE_MAP).includes(mapId)||!validId(p.systemId)||!text(p.name,120)||!p.name||
+   !Number.isFinite(issue)||!Number.isFinite(expires)||!Number.isFinite(base)||base>issue||issue>nowMs+300000||
+   expires<=nowMs||expires<=issue||expires-issue>172800000||issue-base>86400000||
+   p.sourceUrl!=="https://www.bom.gov.au/fwo/"+mapId+".xml"||
+   p.trackMapUrl!=="https://www.bom.gov.au/warning/tropical-cyclone-forecast-track-map/"+mapId||
+   !/^[a-f0-9]{64}$/.test(p.sourceSha256??"")||
+   !Array.isArray(p.fixes)||p.fixes.length<2||p.fixes.length>12)return null;
+ const features=[];let last=-1;
+ for(const f of p.fixes){
+  if(![0,6,12,18,24,36,48,60,72,96,120].includes(f.leadHours)||f.leadHours<=last||
+   (last<0&&f.leadHours!==0)||parsedTime(f.validUtc)!==base+f.leadHours*3600000||
+   !Number.isFinite(f.latitude)||!Number.isFinite(f.longitude)||Math.abs(f.latitude)>90||Math.abs(f.longitude)>180||
+   !Number.isInteger(f.category)||f.category<0||f.category>5||!text(f.categoryLabel,40)||
+   !Number.isFinite(f.accuracyKm)||f.accuracyKm<0||f.accuracyKm>2000)return null;
+  last=f.leadHours;
+  features.push({role:f.leadHours===0?"observed_fix":"forecast_fix",geometry:{type:"Point",coordinates:[f.longitude,f.latitude]},
+   validUtc:f.validUtc,leadHours:f.leadHours,category:f.category,categoryLabel:f.categoryLabel,accuracyKm:f.accuracyKm,areaKey:null});
+ }
+ features.push({role:"forecast_track",geometry:{type:"LineString",coordinates:features.map(f=>f.geometry.coordinates)},
+  geometrySource:"published-fix-connector",areaKey:null,validUtc:null,leadHours:null,category:null});
+ return {systemId:p.systemId,cycloneName:p.name,productId:mapId,issueUtc:p.issueUtc,expiresUtc:p.expiresUtc,
+   sourceUrl:p.sourceUrl,trackMapUrl:p.trackMapUrl,geometrySource:"published-forecast-fixes",features};
+}
 export function validateLiveCycloneSnapshot(snapshot,{nowMs=Date.now()}={}){
  const blank={adviceStatus:"unavailable",trackStatus:"unavailable",advices:[],storms:[]};
  const generated=parsedTime(snapshot?.generatedUtc);
@@ -60,7 +89,22 @@ export function validateLiveCycloneSnapshot(snapshot,{nowMs=Date.now()}={}){
   }
   return {...s,features:[...s.features,...areas]};
  });
- return {adviceStatus,trackStatus,advices,storms};
+ // Keep all-or-nothing GML validation separate from the verified public
+ // point table. A failed polygon source must never discard current fixes.
+ if("publishedTracks" in snapshot){
+  let bad=!Array.isArray(snapshot.publishedTracks)||snapshot.publishedTracks.length>3;
+  const used=new Set(storms.map(s=>s.systemId));
+  for(const row of bad?[]:snapshot.publishedTracks){
+   const p=validatePublishedTrack(row,nowMs);
+   if(!p){bad=true;continue;}
+   if(used.has(p.systemId))continue; // Prefer verified original GML when present.
+   storms.push(p);used.add(p.systemId);
+  }
+  if(storms.length)trackStatus=bad||!snapshot.publishedTrackComplete||original.status==="active-partial"?"active-partial":"active";
+  else if(snapshot.publishedTrackStatus==="no-active-products"&&snapshot.publishedTrackComplete&&!bad)trackStatus="no-active-products";
+  else trackStatus="unavailable";
+ }
+ return {adviceStatus,trackStatus,advices,storms,polygonStatus:storms.some(s=>s.features.some(f=>["uncertainty_area","warning_area","watch_area"].includes(f.role)))?"available":"unavailable"};
 }
 export async function fetchLiveCycloneSnapshot(fetchRef=fetch,{nowMs=Date.now(),signal=AbortSignal.timeout(15000)}={}){
  const response=await fetchRef(CYCLONE_MANIFEST_PATH,{method:"GET",credentials:"omit",redirect:"error",cache:"no-store",headers:{Accept:"application/json"},signal});
@@ -102,10 +146,14 @@ export function renderCycloneSystemCard(documentRef,row){
   info("Next advice",a.nextAdvice);
   // Actions and all additional text are available on the original advice.
   link("Original BoM advice",a.adviceUrl);
-  link(a.trackMapUrl===OFFICIAL_CYCLONE_PAGE?"Official BoM cyclone maps":"Official forecast track map",a.trackMapUrl);
- }else info("Advice","No matching verified current advice");
+  const mapLink=s?.trackMapUrl??(s?a.trackMapUrl:OFFICIAL_CYCLONE_PAGE);
+  link(mapLink===OFFICIAL_CYCLONE_PAGE?"Official BoM cyclone maps":"Official forecast track map",mapLink);
+ }else {info("Advice","No matching verified current advice");if(s?.trackMapUrl)link("Official forecast track map",s.trackMapUrl);}
  if(s){
   info("BoM issued forecast",stamp(s.issueUtc));
+  if(s.geometrySource==="published-forecast-fixes"){
+   info("Track",s.features.filter(f=>f.role.endsWith("_fix")).length+" published fixes; official warning/cone polygons not available on Q-Scope map");
+  }
   const fix=s.features.filter(f=>f.role==="observed_fix").sort((a,b)=>Date.parse(b.validUtc)-Date.parse(a.validUtc))[0];
   if(fix&&!a){const [lon,lat]=fix.geometry.coordinates;info("Observed position",(fix.category?"Category "+fix.category+" · ":"")+Math.abs(lat).toFixed(1)+"° "+(lat<0?"S":"N")+", "+Math.abs(lon).toFixed(1)+"° "+(lon<0?"W":"E"));}
  }else info("Track","Issued forecast geometry unavailable");
@@ -117,7 +165,10 @@ export function renderCycloneIndexLinks(documentRef,index,matchedCodes=[]){
  for(const w of [...(index?.headlines??[]),...(index?.trackMaps??[])]){
   const parsed=get(w);if(!parsed||matchedCodes.includes(parsed.code))continue;
   const div=documentRef.createElement("div");div.className="storm";
-  const a=documentRef.createElement("a");a.href=parsed.url;a.target="_blank";a.rel="noopener noreferrer";
+  const a=documentRef.createElement("a");
+  a.href=Object.hasOwn(ADVICE_MAP,parsed.code)?"https://www.bom.gov.au/warning/tropical-cyclone-advice/"+parsed.code:
+   Object.values(ADVICE_MAP).includes(parsed.code)?"https://www.bom.gov.au/warning/tropical-cyclone-forecast-track-map/"+parsed.code:parsed.url;
+  a.target="_blank";a.rel="noopener noreferrer";
   a.textContent=text(w.headline,240)??(trackCodes.has(parsed.code)?"Official BoM forecast track map":"Official BoM cyclone advice");
   const note=documentRef.createElement("span");note.textContent=trackCodes.has(parsed.code)?"Track map listed by BoM; geometry not yet verified":"Active advice listed by BoM; bulletin details not yet verified";
   div.append(a,note);out.push(div);

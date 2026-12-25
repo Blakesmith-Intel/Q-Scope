@@ -8,7 +8,8 @@ import {readFile} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
 const root=process.cwd(),raw=await readFile(process.argv[2]),snapshot=JSON.parse(raw);
-assert(snapshot.advices.length&&snapshot.products.length);
+const published=Boolean(snapshot.publishedTracks?.length);
+assert(snapshot.advices.length&&(snapshot.products.length||published));
 const types={".js":"text/javascript",".json":"application/json",".css":"text/css",".html":"text/html",".wasm":"application/wasm",".png":"image/png",".svg":"image/svg+xml"};
 const server=createServer(async(req,res)=>{
  try{
@@ -54,6 +55,7 @@ try{
  const map=await context.newPage(),mapErrors=[];map.on("pageerror",e=>mapErrors.push(e.message));
  await map.goto(origin+"/_site/cyclone-harness.html");
  await map.waitForFunction(()=>window.Cesium?.Viewer);
+ await map.evaluate(v=>{window.expectedPublishedTrack=v;},published);
  await map.evaluate(async()=>{
   const {createInternalCycloneLiveQA}=await import("/_site/src/internal-cyclone-live-qa-v1.js");
   const viewer=new Cesium.Viewer("mapPanel",{baseLayer:false,terrainProvider:new Cesium.EllipsoidTerrainProvider(),animation:false,timeline:false,geocoder:false,homeButton:false,sceneModePicker:false,baseLayerPicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,skyBox:false,skyAtmosphere:false});
@@ -69,8 +71,13 @@ try{
   const {viewer}=cycloneQA;
   const ds=viewer.dataSources.get(1);const entities=ds.entities.values;
   if(!entities.some(e=>e.name.includes("forecast_fix")))throw Error("No forecast fixes");
-  if(!entities.some(e=>e.name.includes("likely-tracks area")))throw Error("No uncertainty areas");
-  if(!entities.some(e=>e.name.includes("watch area")||e.name.includes("warning area")))throw Error("No official warning/watch polygons");
+  if(window.expectedPublishedTrack){
+   if(!entities.some(e=>e.name.includes("connected published forecast fixes")))throw Error("No published fix connector");
+   if(entities.some(e=>e.polygon))throw Error("Forecast points were incorrectly drawn as an official polygon");
+  }else{
+   if(!entities.some(e=>e.name.includes("likely-tracks area")))throw Error("No uncertainty areas");
+   if(!entities.some(e=>e.name.includes("watch area")||e.name.includes("warning area")))throw Error("No official warning/watch polygons");
+  }
   const targets=entities.filter(e=>e.position);
   if(!targets.length)throw Error("No tracked positions");
   // Explicit harness focus only, not a change to deployed camera logic.
@@ -82,6 +89,6 @@ try{
  assert.equal(await map.locator("#internalLiveCycloneMapStamp").isVisible(),true);
  await map.evaluate(()=>{const {viewer,ctrl,other}=cycloneQA;ctrl.destroy();if(viewer.dataSources.length!==1||viewer.dataSources.get(0)!==other)throw Error("Unrelated datasource changed");});
  assert.deepEqual(mapErrors,[],"Real Cesium render failures");
- console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,visibleMapEntities:count,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
+ console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
 }finally{await browser?.close();server.close();}
 

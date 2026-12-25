@@ -73,7 +73,8 @@ export default{
   const rows=await Promise.all(Object.entries(TARGETS).map(async([name,url])=>[name,await inspect(name,url)]));
   const snap=await currentCycloneSnapshot();
   const adviceValidation={status:snap.adviceStatus,complete:snap.adviceComplete,systems:snap.advices.map(a=>({id:a.systemId,code:a.productId,issueUtc:a.issueUtc,expiresUtc:a.expiresUtc,sha256:a.sourceSha256,detailFields:["intensity","movement","location","warningZone","watchZone","impacts","recommendedAction"].filter(k=>Boolean(a[k]?.length))}))};
-  return Response.json({adviceValidation,preview:true,version:"official-track-shape-v4",checkedUtc:new Date().toISOString(),products:Object.fromEntries(rows)},{headers:{"Cache-Control":"no-store"}});
+  const trackValidation={status:snap.publishedTrackStatus,complete:snap.publishedTrackComplete,systems:snap.publishedTracks.map(t=>({id:t.systemId,code:t.productId,issueUtc:t.issueUtc,expiresUtc:t.expiresUtc,sha256:t.sourceSha256,fixCount:t.fixes.length,horizonHours:t.fixes.at(-1).leadHours,matchedAdvice:snap.advices.some(a=>a.systemId===t.systemId)}))};
+  return Response.json({adviceValidation,trackValidation,preview:true,version:"official-track-live-pair-v5",checkedUtc:new Date().toISOString(),products:Object.fromEntries(rows)},{headers:{"Cache-Control":"no-store"}});
  }
 }
 

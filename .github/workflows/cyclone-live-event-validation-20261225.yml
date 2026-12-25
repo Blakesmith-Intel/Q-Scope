@@ -25,9 +25,7 @@ jobs:
           private="$(mktemp -d)"
           trap 'rm -rf "$private"' EXIT
           python3 scripts/qscope-cyclone-live-ingest-v1.py --out-dir "$private" --require-active-pair
-          while read -r code; do
-            curl --silent --show-error --fail --proto '=ftp' --max-time 30 --max-filesize 200000 "ftp://ftp.bom.gov.au/anon/gen/fwo/${code}.xml" --output "$private/${code}.xml"
-          done < <(python3 -c 'import json,sys; print("\n".join(x["productId"] for x in json.load(open(sys.argv[1]))["advices"]))' "$private/cyclones.json")
+          python3 scripts/fetch-qscope-cyclone-xml-qa.py "$private"
           node frontend/tests/run-qscope-cyclone-advice-relay-v1-tests.mjs
           node scripts/test-qscope-cyclone-advice-live.mjs "$private"
           # Only the accepted cyclone renderer is patched for this test;
@@ -49,4 +47,5 @@ jobs:
           node --check "$private/module/internal-cyclone-live-qa-v1.js"
           node frontend/tests/run-qscope-live-cyclone-v1-tests.mjs
           node scripts/test-qscope-live-cyclone-e2e.mjs "$private/cyclones.json" "$private/module/internal-cyclone-live-qa-v1.js"
+          node scripts/test-qscope-live-cyclone-e2e.mjs "$private/relay-cyclones.json" "$private/module/internal-cyclone-live-qa-v1.js"
 

@@ -10,7 +10,7 @@ def once(s,a,b):
 
 def update(s):
     s=once(s,'import {validateInternalCycloneSnapshot}\n from "./internal-cyclone-feed-v1.js";',
-      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261225-cyclone-v2";')
+      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261225-cyclone-v3";')
     s=once(s,'let visibleIds=new Set(),previousIds=new Set();',
       'let visibleIds=new Set(),previousIds=new Set(),liveData=null;')
     s=once(s,'visibleIds.clear();previousIds.clear();systemCards.replaceChildren();',
@@ -25,6 +25,15 @@ def update(s):
       'material:tint.withAlpha(zone?.23:f.areaKey==="72"?.20:.10),')
     s=once(s,'name:s.cycloneName+" original forecast uncertainty edge",',
       'name:s.cycloneName+" original "+(zone?f.role.replace("_"," ")+" edge":"forecast uncertainty edge"),')
+    # The line between fixes is a display aid, not original GML or a polygon.
+    s=once(s,'name:s.cycloneName+" · "+f.role,\n          description:provenance,polyline:{',
+      'name:s.cycloneName+" · "+(f.geometrySource==="published-fix-connector"?"connected published forecast fixes":f.role),\n          description:provenance+(f.geometrySource==="published-fix-connector"?" · Q-Scope connections between BoM fixes; not an official path polygon":""),polyline:{')
+    s=once(s,'description:provenance+" · fix "+fmt(f.validUtc),',
+      'description:provenance+" · fix "+fmt(f.validUtc)+(f.accuracyKm!=null?" · BoM position accuracy "+f.accuracyKm+" km":"")+(f.categoryLabel?" · "+f.categoryLabel:""),')
+    s=once(s,'material:future?forecast:observed.withAlpha(.7)}});',
+      'material:f.geometrySource==="published-fix-connector"&&Cesium.PolylineDashMaterialProperty?new Cesium.PolylineDashMaterialProperty({color:forecast,dashLength:16}):future?forecast:observed.withAlpha(.7)}});')
+    s=once(s,'(f.category==null?"":" C"+f.category),',
+      '(f.category==null?"":f.category===0?" TL":" C"+f.category),')
     s=once(s,'''    for(const s of storms){
       const card=el("section");''','''    const all=cycloneSystemRows(liveData,{nowMs:now().getTime()});
     for(const item of all){
@@ -60,7 +69,7 @@ def apply(site,front):
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261225-v2'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261225-v3'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 

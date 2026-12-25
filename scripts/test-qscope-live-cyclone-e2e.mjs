@@ -9,6 +9,7 @@ import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard} from
 const file=process.argv[2], mapModule=process.argv[3];
 assert(file&&mapModule);
 const raw=readFileSync(file,"utf8"),original=JSON.parse(raw);
+const published=Boolean(original.publishedTracks?.length);
 let body=raw,requestCount=0,responseStatus=200;
 let clock=Date.now();
 const updateSnapshot=overrides=>{body=JSON.stringify({...original,generatedUtc:new Date(clock).toISOString(),...overrides});};
@@ -43,7 +44,7 @@ try{
  const data=await fetchLiveCycloneSnapshot(fetchRef);
  const rows=cycloneSystemRows(data);
  assert(data.advices.length>0,"No genuinely issued advice");
- assert(data.storms.length>0,"No genuinely issued GML forecast");
+ assert(data.storms.length>0,"No genuinely issued forecast");
  assert(rows.some(x=>x.advice&&x.storm),"No exact matching original disturbance ID");
  const paired=rows.find(x=>x.advice&&x.storm);
  assert(paired.advice.intensity&&paired.advice.location&&paired.advice.movement,"Advice needs actual operational detail");
@@ -65,7 +66,9 @@ try{
  assert.equal(period,300000);assert.equal(typeof scheduled,"function");
  const entities=layers[1].entities.values;
  assert(entities.some(x=>x.name.includes("forecast_fix")));
- assert(entities.some(x=>x.name.includes("likely-tracks area")));
+ if(published){
+  assert(entities.some(x=>x.name.includes("connected published forecast fixes")));assert(!entities.some(x=>x.polygon));
+ }else assert(entities.some(x=>x.name.includes("likely-tracks area")));
  const areaRoles=paired.storm.features.filter(x=>["watch_area","warning_area"].includes(x.role)).map(x=>x.role);
  for(const role of areaRoles)assert(entities.some(x=>x.name.includes(role.replace("_"," "))),role);
  assert.equal(nodes.get("internalCycloneSystems").children.length,rows.length);
@@ -84,12 +87,12 @@ try{
  scheduled();
  await awaitCondition(()=>layers[1].entities.values.length===initialCount&&state().includes("source-issued forecast"),"Automatic successful recovery failed");
  // Retain ORIGINAL source issue/expiry; advance only the test clock.
- clock=Math.max(...original.advices.map(a=>Date.parse(a.expiresUtc)),...original.products.map(p=>Date.parse(p.expiresUtc)))+1000;
+ clock=Math.max(...original.advices.map(a=>Date.parse(a.expiresUtc)),...original.products.map(p=>Date.parse(p.expiresUtc)),...(original.publishedTracks??[]).map(p=>Date.parse(p.expiresUtc)))+1000;
  updateSnapshot({});
  scheduled();
  await awaitCondition(()=>layers[1].entities.values.length===0&&nodes.get("internalCycloneSystems").children.length===0&&state().includes("Cyclone forecast feed unavailable"),"Expired source survived");
  // Independently verified quiet state differs from a failed read.
- updateSnapshot({status:"no-active-products",complete:true,products:[],adviceStatus:"no-active-products",adviceComplete:true,advices:[]});
+ updateSnapshot({status:"no-active-products",complete:true,products:[],adviceStatus:"no-active-products",adviceComplete:true,advices:[],...(published?{publishedTrackStatus:"no-active-products",publishedTrackComplete:true,publishedTracks:[]}: {})});
  await controller.refresh();
  assert.equal(layers[1].entities.values.length,0);
  assert.equal(nodes.get("internalCycloneSystems").children.length,0);
@@ -98,6 +101,6 @@ try{
  assert.equal(scheduled,null,"Disabled cyclone polling kept running");
  assert.deepEqual(layers,[originalOtherLayer]);
  console.log(JSON.stringify({liveEndToEnd:"PASS",adviceProducts:data.advices.map(x=>x.productId),trackProducts:data.storms.map(x=>x.productId),
-  pairedSystems:rows.filter(x=>x.advice&&x.storm).length,visibleMapEntities:initialCount,issuedAreaRoles:areaRoles,autoRefreshIntervalMs:period,sourceFailureCleared:true,recovered:true,expiredSourceCleared:true,verifiedClear:true,unrelatedLayerUnchanged:true}));
+  pairedSystems:rows.filter(x=>x.advice&&x.storm).length,visibleMapEntities:initialCount,issuedAreaRoles:areaRoles,source:published?"BoM track-map XML":"BoM GML",autoRefreshIntervalMs:period,sourceFailureCleared:true,recovered:true,expiredSourceCleared:true,verifiedClear:true,unrelatedLayerUnchanged:true}));
 }finally{globalThis.setInterval=realSetInterval;globalThis.clearInterval=realClearInterval;server.close();}
 

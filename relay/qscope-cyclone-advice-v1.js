@@ -4,8 +4,10 @@ import {fetchCurrentQldBoMWarningsIndex} from "./bom-warning-qld-current-index-v
 const MAP=Object.freeze({IDQ20023:"IDQ65002",IDQ20026:"IDQ65004",IDQ20029:"IDQ65224"});
 const CODES=Object.keys(MAP);
 const SOURCE="https://www.bom.gov.au/fwo/";
-const MAP_PAGE="https://www.bom.gov.au/weather-and-climate/specialised-forecasts-and-observations/tropical-cyclone";
-const MAX=200000,MAX_NODES=12000;
+const MAP_PAGE="https://www.bom.gov.au/warning/tropical-cyclone-forecast-track-map/";
+const ADVICE_PAGE="https://www.bom.gov.au/warning/tropical-cyclone-advice/";
+const MAP_CODES=Object.values(MAP);
+const MAX=200000,MAX_TRACK=3000000,MAX_NODES=12000;
 const codeFromUrl=url=>String(url??"").match(/IDQ\d{5}/i)?.[0]?.toUpperCase();
 const clean=s=>String(s??"").replace(/\s+/g," ").trim();
 function unescapeXml(s){
@@ -19,8 +21,8 @@ function unescapeXml(s){
 }
 // Narrow XML reader for the original BoM product schema. No entity
 // declarations, namespace rewriting, remote resources or HTML interpretation.
-function readXml(xml){
- if(typeof xml!=="string"||xml.length<150||xml.length>MAX||/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error("Invalid BoM advice XML");
+function readXml(xml,maxBytes=MAX){
+ if(typeof xml!=="string"||xml.length<150||xml.length>maxBytes||/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error("Invalid BoM advice XML");
  const top={name:"#",children:[],parts:[]},stack=[top];
  let end=0,count=0;
  const re=/<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\/?[A-Za-z_][\w:.-]*(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*\/?>|[^<]+/g;
@@ -85,36 +87,103 @@ export async function decodeBoMCycloneAdvice(code,raw,{nowMs=Date.now()}={}){
   cancelledZone:clip(field(period,"cancellation_zones"),1000),intensity:clip(intensity,800),location:clip(location,800),movement:clip(movement,800),
   details:details.slice(0,12).map(s=>clip(s)),impacts:list("impact_body"),recommendedAction:list("community_alert"),
   sourceUrl:SOURCE+code+".xml",sourceSha256:await sha256(raw),
-  adviceUrl:SOURCE+code+".html",trackMapProduct:MAP[code],trackMapUrl:MAP_PAGE};
+  adviceUrl:ADVICE_PAGE+code,trackMapProduct:MAP[code],trackMapUrl:MAP_PAGE+MAP[code]};
 }
-async function fetchAdvice(code,{nowMs,fetchImpl}){
+// BoM publishes exact forecast fixes in the official track-map XML itself.
+// Field formats were verified against the live IDQ65002 edition: ISO local
+// datetimes with explicit UTC offsets, N/S/E/W coordinates, categories,
+// position accuracy km. The large embedded image is not republished.
+const LEADS=[0,6,12,18,24,36,48,60,72,96,120];
+function localIso(value){
+ if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value)||!Number.isFinite(Date.parse(value)))throw Error("Invalid local forecast timestamp");
+ return new Date(value).toISOString();
+}
+function coordinate(value,axis){
+ const m=/^(\d+(?:\.\d+)?)\s*°?\s*([NSEW])$/i.exec(value);
+ if(!m||!(axis==="lat"?"NS":"EW").includes(m[2].toUpperCase()))throw Error("Invalid original forecast hemisphere");
+ const x=Number(m[1]);if(x>(axis==="lat"?90:180))throw Error("Out-of-range forecast coordinate");
+ return /[SW]/i.test(m[2])?-x:x;
+}
+export async function decodeBoMCycloneTrackMap(code,raw,{nowMs=Date.now()}={}){
+ if(!MAP_CODES.includes(code)||!(raw instanceof Uint8Array)||raw.length>MAX_TRACK)throw Error("Unsupported official track map slot");
+ const root=readXml(new TextDecoder("utf-8",{fatal:true}).decode(raw),MAX_TRACK);
+ if(root.name!=="product")throw Error("Invalid original track map XML");
+ const amoc=one(root,"amoc"),warning=one(root,"warning"),info=one(warning,"warning-info");
+ if(txt(one(amoc,"identifier"))!==code||txt(one(amoc,"status"))!=="O"||!txt(one(one(amoc,"source"),"sender")).includes("Bureau of Meteorology"))throw Error("Wrong official track map identity");
+ const issueUtc=iso(txt(one(amoc,"issue-time-utc"))),expiresUtc=iso(txt(one(amoc,"expiry-time")));
+ const issue=Date.parse(issueUtc),expires=Date.parse(expiresUtc);
+ if(issue>nowMs+300000||expires<=issue||expires-issue>172800000)throw Error("Invalid official track map validity");
+ if(expires<=nowMs)return null;
+ const periods=kids(warning,"area").filter(a=>a.attrs.type==="region").flatMap(a=>kids(a,"forecast-period"));
+ if(periods.length!==1)throw Error("Ambiguous track map period");
+ const period=periods[0],systemId=txt(one(amoc,"incident-id"));
+ if(!/^[A-Za-z0-9_.-]{1,80}$/.test(systemId)||systemId!==field(period,"disturbance_id"))throw Error("Track incident mismatch");
+ const title=field(info,"warning_title");
+ if(!/cyclone.*forecast track map/i.test(title))throw Error("Wrong track map title");
+ if(/\b(?:final|cancelled|cancellation)\b/i.test(title))return null;
+ const issuedLocal=localIso(field(period,"issue_time"));
+ if(Math.abs(Date.parse(issuedLocal)-issue)>5*60000)throw Error("Track map source issue conflict");
+ const analysisUtc=localIso(field(period,"date_plus0")),base=Date.parse(analysisUtc);
+ if(base>issue||issue-base>86400000)throw Error("Invalid analysis base");
+ const fixes=[];
+ for(const leadHours of LEADS){
+  const fields=["date","category_name","latitude","longitude","position_acc_km"].map(k=>field(period,k+"_plus"+leadHours));
+  if(fields.every(x=>!x))continue;
+  if(fields.some(x=>!x))throw Error("Incomplete original forecast fix");
+  const [dt,categoryLabel,lat,lon,acc]=fields,validUtc=localIso(dt);
+  if(Date.parse(validUtc)!==base+leadHours*3600000)throw Error("Forecast lead time mismatch");
+  const cat=/^(?:category\s+)?([1-5])$/i.exec(categoryLabel);
+  const category=cat?Number(cat[1]):/^(?:tropical low|ex-tropical cyclone|tropical disturbance)$/i.test(categoryLabel)?0:null;
+  if(category===null||!/^\d+(?:\.\d+)?$/.test(acc)||Number(acc)>2000)throw Error("Unknown category or position accuracy");
+  fixes.push({leadHours,validUtc,category,categoryLabel,latitude:coordinate(lat,"lat"),longitude:coordinate(lon,"lon"),accuracyKm:Number(acc)});
+ }
+ if(fixes.length<2||fixes[0].leadHours!==0)throw Error("No current with forecast positions");
+ const named=field(period,"cyclone_name"),dist=field(period,"dist_type"),suffix=systemId.split("_").at(-1);
+ return {productId:code,systemId,name:(named||[dist,suffix].filter(Boolean).join(" ")).slice(0,120),issueUtc,expiresUtc,analysisUtc,
+  sourceUrl:SOURCE+code+".xml",sourceSha256:await sha256(raw),trackMapUrl:MAP_PAGE+code,fixes};
+}
+async function fetchOriginal(code,{nowMs,fetchImpl},max,decode){
  const r=await fetchImpl(SOURCE+code+".xml",{headers:{Accept:"application/xml,text/xml"},signal:AbortSignal.timeout(8500),redirect:"manual",cf:{cacheEverything:true,cacheTtl:75}});
- if(!r.ok||r.redirected)throw Error("Original advice HTTP "+r.status);
+ if(!r.ok||r.redirected)throw Error("Original cyclone XML HTTP "+r.status);
  const size=Number(r.headers.get("content-length")||0);
- if(size>MAX)throw Error("Oversized advice");
+ if(size>max)throw Error("Oversized cyclone source");
  const reader=r.body.getReader();let n=0;const arr=[];
- try{while(true){const {value,done}=await reader.read();if(done)break;n+=value.length;if(n>MAX){await reader.cancel();throw Error("Oversized advice");}arr.push(value);}}
+ try{while(true){const {value,done}=await reader.read();if(done)break;n+=value.length;if(n>max){await reader.cancel();throw Error("Oversized cyclone source");}arr.push(value);}}
  finally{reader.releaseLock();}
  const raw=new Uint8Array(n);let off=0;for(const v of arr){raw.set(v,off);off+=v.length;}
- return decodeBoMCycloneAdvice(code,raw,{nowMs});
+ return decode(code,raw,{nowMs});
 }
 export async function currentCycloneSnapshot({nowMs=Date.now(),fetchImpl=fetch,indexFetcher=fetchCurrentQldBoMWarningsIndex}={}){
  let index=null;
- try{const i=await indexFetcher({nowMs,fetchImpl});if(i?.verified&&i.cycloneWarnings)index=i.cycloneWarnings;}catch{}
+ try{const i=await indexFetcher({nowMs,fetchImpl:(url,opts)=>fetchImpl(url,{...opts,signal:AbortSignal.timeout(4000)})});if(i?.verified&&i.cycloneWarnings)index=i.cycloneWarnings;}catch{}
  const listed=index?.status==="active"?[...new Set(index.headlines.map(w=>codeFromUrl(w.url)))]:[];
  const codes=index?.status==="active"?listed.filter(c=>CODES.includes(c)):index?.status==="no-active"?[]:CODES;
- const results=await Promise.allSettled(codes.map(c=>fetchAdvice(c,{nowMs,fetchImpl})));
- const advices=[],systems=new Set();
+ const listedMaps=[...new Set((index?.trackMaps??[]).map(w=>codeFromUrl(w.url)))];
+ const mapCodes=index&&["active","no-active"].includes(index.status)?
+  [...new Set([...listedMaps.filter(c=>MAP_CODES.includes(c)),...codes.map(c=>MAP[c])])]:MAP_CODES;
+ const [results,mapResults]=await Promise.all([
+  Promise.allSettled(codes.map(c=>fetchOriginal(c,{nowMs,fetchImpl},MAX,decodeBoMCycloneAdvice))),
+  Promise.allSettled(mapCodes.map(c=>fetchOriginal(c,{nowMs,fetchImpl},MAX_TRACK,decodeBoMCycloneTrackMap)))
+ ]);
+ const advices=[],publishedTracks=[],systems=new Set(),mapSystems=new Set();
  let complete=index?.status==="no-active"||index?.status==="active"&&listed.length===codes.length&&codes.length>0;
+ let mapComplete=Boolean(index&&["active","no-active"].includes(index.status)&&listedMaps.every(c=>MAP_CODES.includes(c)));
  for(const r of results){
   if(r.status!=="fulfilled"||!r.value||systems.has(r.value.systemId)){complete=false;continue;}
   advices.push(r.value);systems.add(r.value.systemId);
  }
+ for(const r of mapResults){
+  if(r.status!=="fulfilled"||!r.value||mapSystems.has(r.value.systemId)){mapComplete=false;continue;}
+  publishedTracks.push(r.value);mapSystems.add(r.value.systemId);
+ }
+ if(advices.some(a=>!mapSystems.has(a.systemId)))mapComplete=false;
+ const clear=index?.status==="no-active"&&!index.trackMaps?.length;
  return {schema:"stormtracker-internal-cyclone-source-v1",generatedUtc:new Date(nowMs).toISOString(),
   adviceStatus:advices.length?"active":complete?"no-active-products":"source-unavailable",adviceComplete:Boolean(complete),advices,
-  // A textual advice is not a verified vector forecast. Map work is independent.
-  status:index?.status==="no-active"&&!index.trackMaps?.length?"no-active-products":"source-unavailable",
-  complete:index?.status==="no-active"&&!index.trackMaps?.length,products:[]};
+  // Source-issued positions and map identities; not vector warning polygons.
+  publishedTrackStatus:publishedTracks.length?"active":mapComplete&&clear?"no-active-products":"source-unavailable",
+  publishedTrackComplete:mapComplete,publishedTracks,
+  status:clear?"no-active-products":"source-unavailable",complete:clear,products:[]};
 }
 export async function relayCycloneAdvice(request,origin,corsHeaders,options={}){
  const headers=corsHeaders(origin);headers.set("Content-Type","application/json; charset=utf-8");headers.set("Cache-Control","no-store");

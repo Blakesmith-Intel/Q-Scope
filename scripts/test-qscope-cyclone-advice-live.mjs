@@ -1,26 +1,45 @@
 // Actual source byte parity against previously validated independent decoder.
-// No raw files, warning text or coordinates printed or persisted as artifacts.
+// No raw files, warning text or coordinates printed/persisted as artifacts.
 import assert from "node:assert/strict";
-import {readFile} from "node:fs/promises";
-import {decodeBoMCycloneAdvice,currentCycloneSnapshot} from "../relay/qscope-cyclone-advice-v1.js";
-import {validateLiveCycloneSnapshot} from "../frontend/src/qscope-cyclone-operational-v1.js";
+import {readFile,writeFile} from "node:fs/promises";
+import {decodeBoMCycloneAdvice,decodeBoMCycloneTrackMap,currentCycloneSnapshot} from "../relay/qscope-cyclone-advice-v1.js";
+import {validateLiveCycloneSnapshot,cycloneSystemRows} from "../frontend/src/qscope-cyclone-operational-v1.js";
 const dir=process.argv[2],reference=JSON.parse(await readFile(dir+"/cyclones.json","utf8"));
 assert(reference.advices.length,"Active original advice needed");
-const sources=new Map();
+const maps={IDQ20023:"IDQ65002",IDQ20026:"IDQ65004",IDQ20029:"IDQ65224"},sources=new Map();
+let match=0;
 for(const old of reference.advices){
  const raw=new Uint8Array(await readFile(dir+"/"+old.productId+".xml"));
  const parsed=await decodeBoMCycloneAdvice(old.productId,raw);
- // Hash catches a race where the Bureau issued an update mid-validation.
- // Match identity, issue and core fields when same original edition.
  assert(parsed&&parsed.systemId===old.systemId);
  if(parsed.sourceSha256===old.sourceSha256){
   for(const k of ["issueUtc","expiresUtc"])assert.equal(Date.parse(parsed[k]),Date.parse(old[k]),k);
   for(const k of ["intensity","location","movement","warningZone","watchZone","headline","adviceNumber"])assert.equal(parsed[k],old[k],k);
  }else assert(Date.parse(parsed.issueUtc)>=Date.parse(old.issueUtc),"Source rolled backwards");
  sources.set(old.productId,raw);
+ const mapCode=maps[old.productId],mapRaw=new Uint8Array(await readFile(dir+"/"+mapCode+".xml"));
+ const map=await decodeBoMCycloneTrackMap(mapCode,mapRaw);
+ assert(map&&map.systemId===parsed.systemId,"Map must match original incident");
+ const gml=reference.products.find(x=>x.systemId===map.systemId);
+ assert(gml,"Original GML independent check missing");
+ // The public table is 72 h while GML can extend to 120 h. Compare all
+ // overlapping source fixes from the SAME forecast base to source precision.
+ if(Date.parse(gml.forecast.properties.forecastBaseUtc)===Date.parse(map.analysisUtc)){
+  for(const f of map.fixes){
+   const other=gml.forecast.features.find(t=>t.properties.role===(f.leadHours?"forecast_fix":"observed_fix")&&Date.parse(t.properties.validUtc)===Date.parse(f.validUtc));
+   assert(other,"Published fix absent from original same-base GML");
+   assert(Math.abs(f.latitude-other.geometry.coordinates[1])<=0.051 && Math.abs(f.longitude-other.geometry.coordinates[0])<=0.051,"Published fix differs from original same-base GML");
+   match++;
+  }
+ }
+ sources.set(mapCode,mapRaw);
 }
 const indexFetcher=async()=>({verified:true,cycloneWarnings:{status:"active",headlines:reference.advices.map(a=>({url:a.adviceUrl})),trackMaps:reference.advices.map(a=>({url:a.trackMapUrl}))}});
 const snap=await currentCycloneSnapshot({indexFetcher,fetchImpl:async url=>new Response(sources.get(url.match(/(IDQ\d{5})\.xml$/)[1]))});
 const checked=validateLiveCycloneSnapshot(snap);
-assert.equal(checked.adviceStatus,"active");assert.equal(checked.advices.length,reference.advices.length);assert.equal(checked.trackStatus,"unavailable");
-console.log(JSON.stringify({cycloneRelayOriginalAdvice:"PASS",verifiedSystems:checked.advices.length,independentTrackStatus:checked.trackStatus}));
+assert.equal(checked.adviceStatus,"active");assert.equal(checked.advices.length,reference.advices.length);assert.equal(checked.trackStatus,"active");
+assert.equal(checked.polygonStatus,"unavailable");
+assert(cycloneSystemRows(checked).every(row=>row.advice&&row.storm),"Consolidated exact incident pairing");
+assert(match>0,"Need at least one independent same-base original forecast fix comparison");
+await writeFile(dir+"/relay-cyclones.json",JSON.stringify(snap),{mode:0o600});
+console.log(JSON.stringify({cycloneRelayOriginalAdvice:"PASS",verifiedSystems:checked.advices.length,trackFixesComparedAgainstGml:match,forecastFixes:checked.storms.flatMap(s=>s.features.filter(f=>f.role.endsWith("_fix"))).length,trackStatus:checked.trackStatus,polygonStatus:checked.polygonStatus}));
