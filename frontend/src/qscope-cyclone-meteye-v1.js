@@ -75,13 +75,21 @@ export function createCycloneMetEyeOverlay({Cesium,viewer,documentRef=document,f
       for(let off=0;off<plan.tiles.length;off+=4){
         await Promise.all(plan.tiles.slice(off,off+4).map(async t=>{
           const r=await fetchRef(t.url,{credentials:"omit",signal,cache:"default"});
-          if(!r.ok||r.redirected||!String(r.headers.get("content-type")).includes("image/png"))throw Error("BoM MetEye imagery unavailable");
+          if(!r.ok||r.redirected||!String(r.headers.get("content-type")).includes("image/png"))throw Error("BoM MetEye imagery unavailable (HTTP "+r.status+")");
           const blob=await r.blob();
           if(blob.size>2_000_000)throw Error("Oversized MetEye tile");
           const image=await createImageBitmap(blob);
           try{
             if(image.width!==TILE||image.height!==TILE)throw Error("Unexpected MetEye tile dimensions");
             ctx.drawImage(image,t.x*TILE,t.y*TILE);
+            const modified=Date.parse(r.headers.get("last-modified")??"");
+            if(!Number.isFinite(modified)||modified<Date.parse(storm.issueUtc)-20*60000||modified>now().getTime()+300000){
+              // MapCache may reuse its canonical empty tile indefinitely.
+              // An old, entirely transparent tile conveys no warning data.
+              // Reject ANY nonempty tile without a current source tile time.
+              const pixels=ctx.getImageData(t.x*TILE,t.y*TILE,TILE,TILE).data;
+              for(let i=3;i<pixels.length;i+=4)if(pixels[i]!==0)throw Error("MetEye visible tile time unverified");
+            }
           }finally{image.close();}
         }));
       }

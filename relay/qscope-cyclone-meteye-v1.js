@@ -25,19 +25,18 @@ export async function relayCycloneMetEye(request,origin,corsHeaders,{fetchImpl=f
  if(!parsed)return fail("Invalid cyclone tile",400);
  try{
   const r=await fetchImpl(parsed.target,{redirect:"manual",signal:AbortSignal.timeout(8000),headers:{Accept:"image/png"},cf:{cacheEverything:true,cacheTtl:75}});
-  if(!r.ok||r.redirected||!String(r.headers.get("content-type")).includes("image/png")||Number(r.headers.get("content-length")||0)>MAX)throw Error("Source unavailable");
+  if(!r.ok||r.redirected||!String(r.headers.get("content-type")).includes("image/png")||Number(r.headers.get("content-length")||0)>MAX)throw Error("Source HTTP "+r.status);
   // Last-Modified is the tile time, not the forecast issuance time. Reject
   // evidently older cached images, and independently compare the rendered
   // source against the current published fixes in the browser.
   const modified=Date.parse(r.headers.get("last-modified")??"");
-  if(!Number.isFinite(modified)||modified<parsed.issueMs-20*60000||modified>nowMs+300000)throw Error("MetEye tile time unverified");
   const bytes=new Uint8Array(await r.arrayBuffer());
   if(bytes.length<24||bytes.length>MAX||bytes[0]!==137||bytes[1]!==80||bytes[2]!==78||bytes[3]!==71||bytes[4]!==13||bytes[5]!==10||bytes[6]!==26||bytes[7]!==10)throw Error("Wrong image");
   const dv=new DataView(bytes.buffer);
   if(dv.getUint32(16)!==SIZE||dv.getUint32(20)!==SIZE)throw Error("Wrong source dimensions");
   headers.set("Content-Type","image/png");
   headers.set("Cache-Control","private,max-age=75");
-  headers.set("Last-Modified",new Date(modified).toUTCString());
+  if(Number.isFinite(modified))headers.set("Last-Modified",new Date(modified).toUTCString());
   return new Response(bytes,{headers});
- }catch{return fail("Current BoM MetEye tile unavailable",503);}
+ }catch(error){return fail("Current BoM MetEye tile unavailable: "+String(error?.message??error).slice(0,90),503);}
 }

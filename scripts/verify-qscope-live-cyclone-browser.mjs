@@ -8,6 +8,21 @@ import {readFile} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
 import {relayCycloneMetEye} from "../relay/qscope-cyclone-meteye-v1.js";
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
+// Use the direct HTTPS client already proven by the source audit in CI.
+// Only the transport is injected; real BoM bytes and original headers feed
+// the exact production relay validation and real browser composition.
+const fetchMetEyeInCI=async url=>{
+ const {stdout}=await promisify(execFile)("python3",["-c",`
+import urllib.request,sys,base64,json
+with urllib.request.urlopen(urllib.request.Request(sys.argv[1],headers={"Accept":"image/png"}),timeout=12) as r:
+ print(json.dumps({"status":r.status,"url":r.geturl(),"headers":dict(r.headers),"body":base64.b64encode(r.read(2000001)).decode()}))
+`,url],{maxBuffer:3_000_000,timeout:15000});
+ const parsed=JSON.parse(stdout);
+ if(parsed.url!==url)throw Error("Unexpected BoM redirect");
+ return new Response(Buffer.from(parsed.body,"base64"),{status:parsed.status,headers:parsed.headers});
+};
 const root=process.cwd(),raw=await readFile(process.argv[2]),snapshot=JSON.parse(raw);
 const published=Boolean(snapshot.publishedTracks?.length);
 assert(snapshot.advices.length&&(snapshot.products.length||published));
@@ -40,7 +55,8 @@ try{
   if(url.includes("/bom-cyclone-meteye-tile"))return (async()=>{
    // Actual current BoM source tiles through the exact candidate relay
    // function. No synthetic map imagery and no deployment.
-   const response=await relayCycloneMetEye(new Request(url),"https://blakesmith-intel.github.io",()=>new Headers({"Access-Control-Allow-Origin":"*"}));
+   const response=await relayCycloneMetEye(new Request(url),"https://blakesmith-intel.github.io",()=>new Headers({"Access-Control-Allow-Origin":"*"}),{fetchImpl:fetchMetEyeInCI});
+   if(!response.ok)console.log("METEYE_RELAY_DIAGNOSTIC",response.status,await response.clone().text());
    return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
   })();
   if(url.includes("/bom-cyclone-products"))return route.fulfill({status:sourceDetailUnavailable?503:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*"},body:raw});
