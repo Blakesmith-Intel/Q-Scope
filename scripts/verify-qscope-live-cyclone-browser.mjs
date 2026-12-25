@@ -297,10 +297,35 @@ try{
    }
    return null;
   },filled);
+  // Observe only, without dispatching or replacing any production click
+  // handler. On failure, report the actual event and source pixel read.
+  await map.evaluate(()=>{
+   window.metEyeClickReads=[];window.metEyeClickEvents=[];
+   const read=CanvasRenderingContext2D.prototype.getImageData;
+   CanvasRenderingContext2D.prototype.getImageData=function(x,y,w,h,...rest){
+    const data=read.call(this,x,y,w,h,...rest);
+    if(w===1&&h===1)metEyeClickReads.push({x,y,rgba:Array.from(data.data),w:this.canvas.width,h:this.canvas.height});
+    return data;
+   };
+   document.addEventListener("click",event=>{
+    const {viewer}=cycloneQA,scene=viewer.scene,rect=scene.canvas.getBoundingClientRect();
+    const xy=new Cesium.Cartesian2(event.clientX-rect.x,event.clientY-rect.y);
+    const p=scene.globe.pick(viewer.camera.getPickRay(xy),scene)??viewer.camera.pickEllipsoid(xy);
+    const c=p&&Cesium.Cartographic.fromCartesian(p);
+    metEyeClickEvents.push({target:event.target?.tagName,lon:c&&Cesium.Math.toDegrees(c.longitude),lat:c&&Cesium.Math.toDegrees(c.latitude),x:xy.x,y:xy.y});
+   },true);
+  });
   const range=await locateRaster(true);
   assert(range,"No actual grey interior pixel in official MetEye forecast image");
   await map.mouse.click(range.x,range.y);
-  await detail.waitFor({state:"visible"});
+  try{await detail.waitFor({state:"visible",timeout:5000});}
+  catch(error){
+   const diagnostics=await map.evaluate(()=>{
+    const layer=cycloneQA.viewer.imageryLayers.get(0);
+    return {reads:metEyeClickReads,events:metEyeClickEvents,show:layer.show,alpha:layer.alpha,rect:layer.imageryProvider.rectangle,stamp:document.getElementById("internalLiveCycloneMapStamp").textContent};
+   });
+   throw Error("MetEye real click failed: "+JSON.stringify({range,diagnostics,mapErrors}));
+  }
   assert((await detail.locator(":scope > strong").textContent()).includes("BoM MetEye forecast range"),"MetEye raster click selected wrong role");
   assert((await detail.textContent()).includes("Possible cyclone centre locations"));
   assert.equal(await detail.locator(".cyclone-full-advice:not(.cyclone-official-graphic)").getAttribute("open"),"","MetEye click exposes full current advice");
