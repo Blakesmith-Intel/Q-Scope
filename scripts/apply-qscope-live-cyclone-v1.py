@@ -10,7 +10,7 @@ def once(s,a,b):
 
 def update(s):
     s=once(s,'import {validateInternalCycloneSnapshot}\n from "./internal-cyclone-feed-v1.js";',
-      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-v5";')
+      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-v5";\nimport {createCycloneMetEyeOverlay} from "./qscope-cyclone-meteye-v1.js?v=20261226-v1";')
     s=once(s,'let visibleIds=new Set(),previousIds=new Set();',
       'let visibleIds=new Set(),previousIds=new Set(),liveData=null;')
     s=once(s,'visibleIds.clear();previousIds.clear();systemCards.replaceChildren();',
@@ -99,18 +99,155 @@ def update(s):
       '      (displayed.some(s=>s.features.some(f=>f.role==="watch_area"))?"Amber: BoM cyclone watch · ":"")+\n'
       '      (displayed.some(s=>s.features.some(f=>f.role==="warning_area"))?"Red area: BoM cyclone warning · ":"")+\n'
       '      (displayed.some(s=>s.features.some(f=>f.role==="uncertainty_area"))?"Shaded likely-tracks area: source-issued":"Dashed: published forecast fixes · cone: linked official BoM map");')
+    # The operational Cesium viewer disables its InfoBox. Use a separate
+    # cyclone-only picking handler and never replace existing map handlers.
+    s=once(s,'  const layer=new Cesium.CustomDataSource', '''  const detail=el("section");
+  detail.id="qscopeCycloneMapDetail";
+  detail.setAttribute("role","region");
+  detail.setAttribute("aria-label","Cyclone map details");
+  detail.hidden=true;
+  detail.style.cssText="position:absolute;z-index:35;right:12px;top:100px;width:min(420px,calc(100% - 24px));max-height:min(72vh,calc(100% - 120px));overflow:auto;overscroll-behavior:contain;padding:12px;box-sizing:border-box;background:#102e3df5;color:#f1f8fa;border:1px solid #80bfc9;border-radius:8px;box-shadow:0 5px 20px #0008;line-height:1.45;font-size:13px";
+  const close=el("button","Close");
+  close.type="button";
+  close.setAttribute("aria-label","Close cyclone map details");
+  close.style.cssText="float:right;margin:0 0 6px 8px;padding:5px 10px;background:#274f5e;border:1px solid #80bfc9;color:#fff;border-radius:4px;cursor:pointer";
+  const pickedTitle=el("strong");
+  pickedTitle.style.cssText="display:block;font-size:16px;margin:4px 0 8px";
+  const pickedBody=el("div");
+  detail.append(close,pickedTitle,pickedBody);
+  mapPanel.appendChild(detail);
+  function closeDetail(){detail.hidden=true;pickedBody.replaceChildren();}
+  close.addEventListener("click",closeDetail);
+  detail.addEventListener("keydown",event=>{if(event.key==="Escape")closeDetail();});
+  const pickData=new WeakMap(),pickAreas=[];
+  const layer=new Cesium.CustomDataSource''')
+    s=once(s,'  function clearEntities(){\n    layer.entities.removeAll();',
+      '  function clearEntities(){\n    closeDetail();pickAreas.length=0;layer.entities.removeAll();')
+    s=once(s,'    for(const f of s.features){\n      if(f.expiresUtc',
+      '''    for(const f of s.features){
+      const add=entity=>{const e=layer.entities.add(entity);pickData.set(e,{s,f});return e;};
+      if(["watch_area","warning_area","uncertainty_area"].includes(f.role))pickAreas.push({s,f});
+      if(f.expiresUtc''')
+    # Bind every rendered entity to its source role and cyclone identity.
+    s=s.replace('layer.entities.add({','add({')
+    s=once(s,'  function options(){', '''  function showPicked({s,f}){
+    const row=cycloneSystemRows(liveData,{nowMs:now().getTime()}).find(r=>r.systemId===s.systemId);
+    if(!row||!visibleIds.has(s.systemId)||!toggle.checked||
+       Date.parse(s.expiresUtc)<=now().getTime()||
+       (f.expiresUtc&&Date.parse(f.expiresUtc)<=now().getTime()))return;
+    const role={
+      watch_area:"CYCLONE WATCH AREA",warning_area:"CYCLONE WARNING AREA",
+      uncertainty_area:"BoM "+f.areaKey+"h likely-tracks area",
+      forecast_fix:"Forecast position",observed_fix:"Current / observed position",
+      forecast_track:"Forecast track",observed_track:"Observed track"
+    }[f.role]??"Cyclone forecast";
+    pickedTitle.textContent=role+" · "+s.cycloneName;
+    pickedBody.replaceChildren();
+    const note=(label,value)=>{if(value){const p=el("p",label+": "+value);p.style.cssText="margin:5px 0";pickedBody.append(p);}};
+    if(f.validUtc)note("Valid",fmt(f.validUtc));
+    if(f.geometry.type==="Point"){
+      const [lon,lat]=f.geometry.coordinates;
+      note("Position",Math.abs(lat).toFixed(2)+"° "+(lat<0?"S":"N")+", "+Math.abs(lon).toFixed(2)+"° "+(lon<0?"W":"E"));
+      note("Intensity",f.categoryLabel??(f.category===0?"Tropical low":f.category==null?null:"Category "+f.category));
+      if(f.accuracyKm!=null)note("Estimated position accuracy",f.accuracyKm+" km");
+    }
+    if(f.role==="uncertainty_area")note("Meaning","Possible cyclone centre locations, not the extent of hazardous weather");
+    if(["watch_area","warning_area"].includes(f.role))
+      note("Issued",fmt(f.sourceIssueUtc??row.advice?.issueUtc??s.issueUtc));
+    const card=renderCycloneSystemCard(documentRef,row);
+    card.style.cssText="display:grid;gap:5px;padding:8px 0;border-top:1px solid #527783";
+    for(const summary of card.querySelectorAll("a,summary"))summary.style.cssText="color:#9cdefb;cursor:pointer";
+    const warning=card.querySelector(".cyclone-full-advice:not(.cyclone-official-graphic)");
+    if(warning&&["watch_area","warning_area"].includes(f.role))warning.open=true;
+    pickedBody.append(card);
+    detail.hidden=false;
+  }
+  const pickHandler=new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+  function ringContains(ring,lon,lat){
+    let inside=false;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const [xi,yi]=ring[i],[xj,yj]=ring[j];
+      if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)inside=!inside;
+    }
+    return inside;
+  }
+  function areaContains(geometry,lon,lat){
+    const parts=geometry.type==="Polygon"?[geometry.coordinates]:geometry.coordinates;
+    return parts.some(rings=>ringContains(rings[0],lon,lat)&&!rings.slice(1).some(r=>ringContains(r,lon,lat)));
+  }
+  pickHandler.setInputAction(movement=>{
+    if(!toggle.checked||destroyed)return;
+    // Select only our own data source; unrelated layer handlers remain intact.
+    const hits=viewer.scene.drillPick(movement.position,12);
+    let lineOrArea=null;
+    for(const hit of hits){
+      const e=hit.id??hit.primitive?.id;
+      const data=pickData.get(e);
+      if(!data||!layer.entities.contains(e))continue;
+      if(data.f.role.endsWith("_fix")){
+        // A line or classification pick can overlap a nearby forecast label.
+        // Only give the fix precedence at its actual on-screen marker.
+        const position=e.position?.getValue(viewer.clock.currentTime);
+        const pixel=position&&Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene,position);
+        if(pixel&&Cesium.Cartesian2.distance(pixel,movement.position)<=11){showPicked(data);return;}
+        continue;
+      }
+      lineOrArea??=data;
+    }
+    // Ground classification primitives can be absent from Cesium's pick
+    // buffer. Test the clicked globe position against the original actual
+    // polygon rings; give current warning/watch areas precedence over cone.
+    const cart=viewer.scene.globe.pick(viewer.camera.getPickRay(movement.position),viewer.scene)
+      ??viewer.camera.pickEllipsoid(movement.position);
+    if(cart){
+      const p=Cesium.Cartographic.fromCartesian(cart),lon=Cesium.Math.toDegrees(p.longitude),lat=Cesium.Math.toDegrees(p.latitude);
+      const areas=pickAreas.filter(x=>(!x.f.expiresUtc||Date.parse(x.f.expiresUtc)>now().getTime())&&areaContains(x.f.geometry,lon,lat));
+      const zone=areas.find(x=>x.f.role==="warning_area")??areas.find(x=>x.f.role==="watch_area")??areas.find(x=>x.f.role==="uncertainty_area");
+      if(zone){showPicked(zone);return;}
+    }
+    if(lineOrArea)showPicked(lineOrArea);
+  },Cesium.ScreenSpaceEventType.LEFT_CLICK);
+  function options(){''')
+    s=once(s,'      mapStamp.remove();container.remove();',
+      '      pickHandler.destroy();detail.remove();mapStamp.remove();container.remove();')
+    s=once(s,'cone: linked official BoM map");','cone: linked official BoM map")+"\\nSelect cyclone areas or track markers for advice";')
+    s=once(s,'  function clearEntities(){',
+      '''  let baseStamp="";
+  const metEye=createCycloneMetEyeOverlay({Cesium,viewer,documentRef,fetchRef,now,onStatus:(available,reason)=>{
+    if(mapStamp.hidden||!toggle.checked)return;
+    mapStamp.dataset.metEye=available?"available":reason??"unavailable";
+    mapStamp.textContent=available?baseStamp.replace("cone: linked official BoM map","grey: BoM MetEye forecast range (independently updated)"):baseStamp;
+  }});
+  function clearEntities(){''')
+    s=once(s,'    if(!toggle.checked)return;\n    const displayed=',
+      '    if(!toggle.checked){metEye.clear();return;}\n    const displayed=')
+    s=once(s,'    if(!displayed.length){\n      focus.disabled=',
+      '    if(!displayed.length){\n      metEye.clear();focus.disabled=')
+    s=once(s,'    mapStamp.hidden=false;focus.disabled=false;',
+      '''    baseStamp=mapStamp.textContent;
+    mapStamp.hidden=false;focus.disabled=false;
+    // Original vector cone has priority. MetEye is a national raster; do not
+    // attach a national image to an ambiguous multi-system selection.
+    if(storms.length===1&&displayed.length===1&&displayed[0].geometrySource==="published-forecast-fixes"&&
+       !displayed[0].features.some(f=>f.role==="uncertainty_area")){
+      void metEye.update(displayed[0]).then(ok=>{
+        if(ok&&!mapStamp.hidden&&toggle.checked)mapStamp.textContent=baseStamp.replace("cone: linked official BoM map","grey: BoM MetEye forecast range (independently updated)");
+      });
+    }else metEye.clear();''')
+    s=once(s,'    focus.disabled=true;clearEntities();','    focus.disabled=true;metEye.clear();clearEntities();')
+    s=once(s,'      pickHandler.destroy();detail.remove();','      metEye.destroy();pickHandler.destroy();detail.remove();')
     return s
 
 def apply(site,front):
     target=site/"src/internal-cyclone-live-qa-v1.js"
     target.write_text(update(target.read_text(encoding="utf-8")),encoding="utf-8")
-    for n in ("qscope-cyclone-operational-v1.js","internal-cyclone-feed-v1.js","official-cyclone-track-contract-v1.js"):
+    for n in ("qscope-cyclone-operational-v1.js","internal-cyclone-feed-v1.js","official-cyclone-track-contract-v1.js","qscope-cyclone-meteye-v1.js"):
         copy2(front/"src"/n,site/"src"/n)
     # Only change the already accepted cyclone module import cache key.
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v5'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v6'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 
