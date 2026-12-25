@@ -11,7 +11,7 @@ import {SIGNIFICANT_RAINFALL_RELAY,SIGNIFICANT_RAINFALL_REFRESH_MS} from "./cont
 import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observations-operational-v1.js";
 import {WIND_OBS_REFRESH_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
-import {validateInternalCycloneSnapshot} from "./internal-cyclone-feed-v1.js";
+import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks,cycloneMapCode} from "./qscope-cyclone-operational-v1.js?v=20261225-cyclone-v4";
 import {summarisePower,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
@@ -269,55 +269,45 @@ task("warnings",WARNING_EDITION_POLL_MS,["warningStatus","cycloneStatus"],async(
 // Official warning state is independent of GML forecasts. Reuse the
 // existing Queensland warning-index check; do not poll unavailable maps
 // while the official warning listing is clear.
-let cycloneCheckedAt=0,cycloneState=null,cycloneTracks=[],cycloneTrackAt=0,cycloneTrackBusy=false,cycloneGeneration=0;
+let cycloneCheckedAt=0,cycloneState=null,cycloneData=null,cycloneTrackAt=0,cycloneTrackBusy=false,cycloneGeneration=0,cycloneKey="";
 function renderCyclones(){
  const rows=$("cycloneRows");
  if(!cycloneState){
   rows.replaceChildren(el("div","Warning status unavailable","empty"));
   health("cycloneStatus","error","BoM warning status unavailable");return;
  }
- if(cycloneState.status==="no-active"){
+ const hasMaps=Boolean(cycloneState.trackMaps?.length);
+ if(cycloneState.status==="no-active"&&!hasMaps){
   rows.replaceChildren(el("div","No current warnings","cyclone-clear"));
   health("cycloneStatus","ok","BoM",cycloneCheckedAt);return;
  }
- const notices=cycloneState.headlines.map(w=>{
-  const c=el("div",null,"storm");
-  c.append(el("strong",w.headline));return c;
- });
- const tracks=cycloneTracks.filter(t=>Date.parse(t.expiresUtc)>now()).map(s=>{
-  const c=el("div",null,"storm");
-  c.append(el("strong",s.cycloneName),el("span","BoM forecast · issued "+stamp(Date.parse(s.issueUtc))));
-  const fix=s.features.filter(f=>f.role==="observed_fix").sort((a,b)=>Date.parse(b.validUtc)-Date.parse(a.validUtc))[0];
-  if(fix){const [lon,lat]=fix.geometry.coordinates;c.append(el("span",(fix.category?"Category "+fix.category+" · ":"")+Math.abs(lat).toFixed(1)+"° "+(lat<0?"S":"N")+", "+lon.toFixed(1)+"° E"));}
-  return c;
- });
- rows.replaceChildren(...notices,...tracks);
- health("cycloneStatus","ok","BoM current warnings",cycloneCheckedAt);
+ const systems=cycloneSystemRows(cycloneData,{index:cycloneState,nowMs:now()});
+ const matched=systems.flatMap(({advice:a,storm:s})=>[...(a?[a.productId]:[]),...(s?.trackMapUrl?[s.productId]:a&&s&&s.geometrySource!=="advice-polygons-only"?[cycloneMapCode(a)]:[])]);
+ const cards=systems.map(x=>renderCycloneSystemCard(document,x));
+ const links=renderCycloneIndexLinks(document,cycloneState,matched);
+ rows.replaceChildren(...(cycloneState.status==="no-active"?[el("div","No current warnings","cyclone-clear")]:[]),...cards,...links);
+ const unmatchedAdvice=cycloneState.headlines.some(w=>!matched.includes(String(w.url??"").match(/IDQ\d{5}/)?.[0]));
+ const partial=(!cycloneData||unmatchedAdvice||cycloneData.adviceStatus==="partial"||cycloneData.trackStatus==="active-partial"||cycloneData.trackStatus==="unavailable"||
+  (hasMaps&&!systems.some(x=>x.storm)));
+ health("cycloneStatus",partial?"warning":"ok",partial?"BoM warning index verified · details/track incomplete":"BoM current cyclone products",cycloneCheckedAt);
 }
 function updateCycloneWarnings(value){
- const at=Date.parse(value?.checkedUtc), valid=Number.isFinite(at)&&at<=now()+300000&&now()-at<=20*60000;
+ const at=Date.parse(value?.checkedUtc),valid=Number.isFinite(at)&&at<=now()+300000&&now()-at<=20*60000;
  const heads=Array.isArray(value?.headlines)?value.headlines:null;
  const state=valid&&heads&&((value.status==="no-active"&&heads.length===0)||
   (value.status==="active"&&heads.length&&heads.every(w=>typeof w?.headline==="string"&&w.headline.trim())))?value:null;
- if(!state||state.status!=="active"){
-  cycloneGeneration++;cycloneTracks=[];cycloneTrackAt=0;
- }else if(cycloneState?.status!=="active"){
-  cycloneGeneration++;cycloneTracks=[];cycloneTrackAt=0;
- }
+ const key=state?JSON.stringify([state.status,state.headlines,state.trackMaps??[]]):"";
+ if(key!==cycloneKey){cycloneGeneration++;cycloneData=null;cycloneTrackAt=0;cycloneKey=key;}
  cycloneState=state;
  if(state)cycloneCheckedAt=at;
  renderCyclones();
- if(state?.status==="active"&&!cycloneTrackBusy&&(!cycloneTrackAt||now()-cycloneTrackAt>=5*60000)){
+ if(state&&(state.status==="active"||state.trackMaps?.length)&&!cycloneTrackBusy&&(!cycloneTrackAt||now()-cycloneTrackAt>=5*60000)){
   cycloneTrackBusy=true;cycloneTrackAt=now();
   const generation=cycloneGeneration;
-  // Optional existing issued forecast source; a failed or empty GML result
-  // must never erase an independently verified active warning.
-  void json("/internal/cyclones.json",18000).then(data=>{
-   const d=validateInternalCycloneSnapshot(data,{nowUtc:new Date().toISOString()});
-   if(generation===cycloneGeneration&&cycloneState?.status==="active"){
-    cycloneTracks=d.storms??[];renderCyclones();
-   }
-  }).catch(()=>{}).finally(()=>{cycloneTrackBusy=false;});
+  void fetchLiveCycloneSnapshot(fetch,{nowMs:now()}).then(data=>{
+   if(generation===cycloneGeneration&&cycloneState){cycloneData=data;renderCyclones();}
+  }).catch(()=>{if(generation===cycloneGeneration){cycloneData=null;renderCyclones();}})
+  .finally(()=>{cycloneTrackBusy=false;});
  }
 }
 
@@ -325,3 +315,5 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();});
 const clock=setInterval(tick,1000);
 window.addEventListener("pagehide",()=>{clearInterval(clock);floodLayer.stop();},{once:true});
 tick();
+
+

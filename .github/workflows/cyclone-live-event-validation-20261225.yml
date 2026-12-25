@@ -1,0 +1,51 @@
+name: Cyclone live event transport validation (isolated)
+on:
+  push:
+    branches: [fix/cyclone-live-ingestion-20261225]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Verify current official BoM product transport
+        run: python3 scripts/probe-cyclone-live-event-20261225.py
+      - name: Validate original live advice and GML in an ephemeral private manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          private="$(mktemp -d)"
+          trap 'rm -rf "$private"' EXIT
+          python3 scripts/qscope-cyclone-live-ingest-v1.py --out-dir "$private" --require-active-pair
+          python3 scripts/fetch-qscope-cyclone-xml-qa.py "$private"
+          node frontend/tests/run-qscope-cyclone-advice-relay-v1-tests.mjs
+          node scripts/test-qscope-cyclone-advice-live.mjs "$private"
+          # Only the accepted cyclone renderer is patched for this test;
+          # no production build or deploy, and no data artifact upload.
+          mkdir -p "$private/module"
+          cp frontend/src/{qscope-cyclone-operational-v1,internal-cyclone-feed-v1,official-cyclone-track-contract-v1,cyclone-camera-focus-v1}.js "$private/module/"
+          printf '{"type":"module"}' > "$private/module/package.json"
+          python3 - "$private/module/internal-cyclone-live-qa-v1.js" <<'PY'
+          import importlib.util,sys
+          from pathlib import Path
+          def load(file):
+              s=importlib.util.spec_from_file_location("patch",file)
+              m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
+          old=load("scripts/apply-cyclone-multi-systems-v1.py")
+          new=load("scripts/apply-qscope-live-cyclone-v1.py")
+          source=Path("frontend/src/internal-cyclone-live-qa-v1.js").read_text()
+          Path(sys.argv[1]).write_text(new.update(old.update(source)))
+          PY
+          node --check "$private/module/internal-cyclone-live-qa-v1.js"
+          node frontend/tests/run-qscope-live-cyclone-v1-tests.mjs
+          node scripts/test-qscope-live-cyclone-e2e.mjs "$private/cyclones.json" "$private/module/internal-cyclone-live-qa-v1.js"
+          node scripts/test-qscope-live-cyclone-e2e.mjs "$private/relay-cyclones.json" "$private/module/internal-cyclone-live-qa-v1.js"
+

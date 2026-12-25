@@ -1678,6 +1678,10 @@ async function dispatchRelayRequest(request,env,ctx){
     if (incoming.pathname === "/road-ownership-report") {
       return relayRoadOwnershipReports(request,origin,corsHeaders,errorResponse);
     }
+    if (incoming.pathname === "/bom-cyclone-products") {
+      const cyclone=await import("./qscope-cyclone-advice-v1.js");
+      return cyclone.relayCycloneAdvice(request,origin,corsHeaders);
+    }
     if (incoming.pathname === "/bom-official-warning-editions") {
       return relayOfficialBoMWarningEditions(request,origin,corsHeaders);
     }
@@ -1799,3 +1803,4 @@ export default {
       ()=>dispatchRelayRequest(request,env,ctx));
   }
 };
+
