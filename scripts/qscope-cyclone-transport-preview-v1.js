@@ -1,6 +1,7 @@
 // Isolated, metadata-only network test. Never serve source bytes or coordinates.
 // No arbitrary URLs, request parameters, source proxy or production routing.
 const TARGETS=Object.freeze({
+ newCyclonePage:"https://www.bom.gov.au/weather-and-climate/specialised-forecasts-and-observations/tropical-cyclone",
  advicePage:"https://www.bom.gov.au/cgi-bin/wrap_fwo.pl?IDQ20023.html",
  trackPage:"https://www.bom.gov.au/products/IDQ65002.shtml",
  adviceHtml:"https://www.bom.gov.au/fwo/IDQ20023.html",
@@ -14,8 +15,16 @@ const TARGETS=Object.freeze({
 const MAX=3000000;
 async function inspect(name,url){
  try{
-  const r=await fetch(url,{headers:{Accept:(name==="warningIndex"||/Page$|Html$/.test(name))?"text/html":"application/xml,text/xml"},redirect:"manual",signal:AbortSignal.timeout(12000),cf:{cacheEverything:true,cacheTtl:75}});
-  const m={status:r.status,cors:r.headers.get("access-control-allow-origin"),contentType:r.headers.get("content-type")};
+  let r;const redirects=[];
+  for(let hop=0;hop<4;hop++){
+  r=await fetch(url,{headers:{Accept:(name==="warningIndex"||/Page$|Html$/.test(name))?"text/html":"application/xml,text/xml"},redirect:"manual",signal:AbortSignal.timeout(12000),cf:{cacheEverything:true,cacheTtl:75}});
+  if(![301,302,303,307,308].includes(r.status))break;
+  const next=new URL(r.headers.get("location"),url);
+  redirects.push(next.href);
+  if(next.protocol!=="https:"||!["www.bom.gov.au","bom.gov.au"].includes(next.hostname)||next.username||next.password||next.port)break;
+  url=next.href;
+  }
+  const m={finalUrl:url,redirects,status:r.status,cors:r.headers.get("access-control-allow-origin"),contentType:r.headers.get("content-type")};
   if(!r.ok)return m;
   const reader=r.body.getReader();let length=0,chunks=[];
   try{while(true){const {value,done}=await reader.read();if(done)break;length+=value.length;if(length>MAX){await reader.cancel();return {...m,error:"oversized"};}chunks.push(value);}}
@@ -29,6 +38,8 @@ async function inspect(name,url){
   m.originalCap=/<(?:\w+:)?alert\b/.test(text)&&/IDQ24500/.test(text)&&/bom\.gov\.au/i.test(text);
   m.currentIndex=/IDQ20023/.test(text)&&/IDQ65002/.test(text);
   if(/Page$|Html$/.test(name)){
+   m.publicLinks=Array.from(text.matchAll(/(?:href|src)=["']([^"']+)["']/gi),x=>x[1]).filter(x=>/cyclon|IDQ65002|IDQ20023|\.gml|\.geojson|\.kml|\.png|\.svg|MapServer|FeatureServer/i.test(x)).slice(0,50).map(x=>x.slice(0,500));
+   m.scripts=Array.from(text.matchAll(/<script[^>]+src=["']([^"']+)["']/gi),x=>x[1]).slice(-18);
    m.adviceFields=["Warning zone","Watch zone","Intensity","Location","Movement"].filter(k=>new RegExp(k,"i").test(text));
    m.mapStructure={trackMap:/Forecast Track Map/i.test(text),image:/<img\b[^>]*IDQ65002/i.test(text),featureDataLink:/(?:\.gml|\.geojson|\.kml)(?:[?"\x27\s<]|$)/i.test(text)};
   }
@@ -41,6 +52,7 @@ export default{
   const u=new URL(request.url);
   if(u.pathname!=="/__qscope-cyclone-transport"||u.search||request.method!=="GET")return new Response("Not found",{status:404});
   const rows=await Promise.all(Object.entries(TARGETS).map(async([name,url])=>[name,await inspect(name,url)]));
-  return Response.json({preview:true,checkedUtc:new Date().toISOString(),products:Object.fromEntries(rows)},{headers:{"Cache-Control":"no-store"}});
+  return Response.json({preview:true,version:"official-links-v2",checkedUtc:new Date().toISOString(),products:Object.fromEntries(rows)},{headers:{"Cache-Control":"no-store"}});
  }
 }
+
