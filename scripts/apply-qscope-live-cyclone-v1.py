@@ -99,14 +99,14 @@ def update(s):
       '      (displayed.some(s=>s.features.some(f=>f.role==="watch_area"))?"Amber: BoM cyclone watch · ":"")+\n'
       '      (displayed.some(s=>s.features.some(f=>f.role==="warning_area"))?"Red area: BoM cyclone warning · ":"")+\n'
       '      (displayed.some(s=>s.features.some(f=>f.role==="uncertainty_area"))?"Shaded likely-tracks area: source-issued":"Dashed: published forecast fixes · cone: linked official BoM map");')
-    # The operational Cesium viewer disables its InfoBox. Use a separate
-    # cyclone-only picking handler and never replace existing map handlers.
+    # The operational Cesium viewer disables its InfoBox and its custom
+    # camera captures pointers. Use a cyclone-only ancestor tap observer.
     s=once(s,'  const layer=new Cesium.CustomDataSource', '''  const detail=el("section");
   detail.id="qscopeCycloneMapDetail";
   detail.setAttribute("role","region");
   detail.setAttribute("aria-label","Cyclone map details");
   detail.hidden=true;
-  detail.style.cssText="position:absolute;z-index:35;right:12px;top:100px;width:min(420px,calc(100% - 24px));max-height:min(72vh,calc(100% - 120px));overflow:auto;overscroll-behavior:contain;padding:12px;box-sizing:border-box;background:#102e3df5;color:#f1f8fa;border:1px solid #80bfc9;border-radius:8px;box-shadow:0 5px 20px #0008;line-height:1.45;font-size:13px";
+  detail.style.cssText="position:absolute;z-index:calc(var(--stormtracker-control-z,35) + 1);pointer-events:auto;right:12px;top:100px;width:min(420px,calc(100% - 24px));max-height:min(72vh,calc(100% - 120px));overflow:auto;overscroll-behavior:contain;padding:12px;box-sizing:border-box;background:#102e3df5;color:#f1f8fa;border:1px solid #80bfc9;border-radius:8px;box-shadow:0 5px 20px #0008;line-height:1.45;font-size:13px";
   const close=el("button","Close");
   close.type="button";
   close.setAttribute("aria-label","Close cyclone map details");
@@ -164,7 +164,6 @@ def update(s):
     pickedBody.append(card);
     detail.hidden=false;
   }
-  const pickHandler=new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
   function ringContains(ring,lon,lat){
     let inside=false;
     for(let i=0,j=ring.length-1;i<ring.length;j=i++){
@@ -177,7 +176,8 @@ def update(s):
     const parts=geometry.type==="Polygon"?[geometry.coordinates]:geometry.coordinates;
     return parts.some(rings=>ringContains(rings[0],lon,lat)&&!rings.slice(1).some(r=>ringContains(r,lon,lat)));
   }
-  pickHandler.setInputAction(movement=>{
+  function pickCycloneAt(position){
+    const movement={position};
     if(!toggle.checked||destroyed)return;
     // Select only our own data source; unrelated layer handlers remain intact.
     const hits=viewer.scene.drillPick(movement.position,12);
@@ -215,10 +215,52 @@ def update(s):
       if(storm&&visibleIds.has(storm.systemId)){showPicked({s:storm,f:{role:"meteye_range"}});return;}
     }
     if(lineOrArea)showPicked(lineOrArea);
-  },Cesium.ScreenSpaceEventType.LEFT_CLICK);
+  }
+  // Q-Scope owns pointer gestures in capture phase on #cesiumContainer.
+  // Observe the ancestor BEFORE those existing handlers consume events. The
+  // camera/measurement/other map handlers keep their existing behaviour.
+  // Only a stationary primary pointer on the actual map canvas selects;
+  // never select on drag, pinch, cancellation, or a map/UI control.
+  const pickCanvas=viewer.scene.canvas,pointerIds=new Set();
+  let tap=null;
+  const pointerOptions={capture:true,passive:true};
+  function pointerDown(event){
+    if(pointerIds.size){tap=null;if(event.target===pickCanvas)pointerIds.add(event.pointerId);return;}
+    if(!toggle.checked||destroyed||event.target!==pickCanvas||event.button!==0||
+       event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||
+       documentRef.getElementById("measureToggle")?.checked)return;
+    pointerIds.add(event.pointerId);
+    tap={id:event.pointerId,x:event.clientX,y:event.clientY};
+  }
+  function pointerMove(event){
+    if(tap?.id===event.pointerId&&Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>=4)tap=null;
+  }
+  function cancelPointer(event){
+    pointerIds.delete(event.pointerId);
+    if(tap?.id===event.pointerId)tap=null;
+  }
+  function pointerUp(event){
+    const candidate=tap;
+    cancelPointer(event);
+    if(!candidate||candidate.id!==event.pointerId||
+       Math.hypot(event.clientX-candidate.x,event.clientY-candidate.y)>=4||
+       documentRef.getElementById("measureToggle")?.checked)return;
+    const rect=pickCanvas.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;
+    if(x<0||y<0||x>=rect.width||y>=rect.height)return;
+    // Run after the existing gesture's release; no preventDefault, no
+    // stopPropagation, no changes to Q-Scope's stateful camera controller.
+    queueMicrotask(()=>pickCycloneAt(new Cesium.Cartesian2(x,y)));
+  }
+  const pickListeners=[["pointerdown",pointerDown],["pointermove",pointerMove],
+    ["pointerup",pointerUp],["pointercancel",cancelPointer],["lostpointercapture",cancelPointer]];
+  for(const [event,handler] of pickListeners)mapPanel.addEventListener(event,handler,pointerOptions);
+  function destroyPicking(){
+    tap=null;pointerIds.clear();
+    for(const [event,handler] of pickListeners)mapPanel.removeEventListener(event,handler,true);
+  }
   function options(){''')
     s=once(s,'      mapStamp.remove();container.remove();',
-      '      pickHandler.destroy();detail.remove();mapStamp.remove();container.remove();')
+      '      destroyPicking();detail.remove();mapStamp.remove();container.remove();')
     s=once(s,'cone: linked official BoM map");','cone: linked official BoM map")+"\\nSelect cyclone areas or track markers for advice";')
     s=once(s,'  function clearEntities(){',
       '''  let baseStamp="";
@@ -244,7 +286,7 @@ def update(s):
       });
     }else metEye.clear();''')
     s=once(s,'    focus.disabled=true;clearEntities();','    focus.disabled=true;metEye.clear();clearEntities();')
-    s=once(s,'      pickHandler.destroy();detail.remove();','      metEye.destroy();pickHandler.destroy();detail.remove();')
+    s=once(s,'      destroyPicking();detail.remove();','      metEye.destroy();destroyPicking();detail.remove();')
     return s
 
 def apply(site,front):
@@ -252,11 +294,18 @@ def apply(site,front):
     target.write_text(update(target.read_text(encoding="utf-8")),encoding="utf-8")
     for n in ("qscope-cyclone-operational-v1.js","internal-cyclone-feed-v1.js","official-cyclone-track-contract-v1.js","qscope-cyclone-meteye-v1.js"):
         copy2(front/"src"/n,site/"src"/n)
-    # Only change the already accepted cyclone module import cache key.
+    # Update the cyclone import plus its operational host entry-point cache
+    # key so an existing browser cannot reuse the host's previous import.
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v7'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v8'),encoding="utf-8")
+    page=site/"live3d-operational-v9.html"
+    page.write_text(once(page.read_text(encoding="utf-8"),'./src/live3d-operational-v9.js?v=',
+       './src/live3d-operational-v9.js?v=cyclone-pointer-20261226-v8-'),encoding="utf-8")
+    index=site/"index.html"
+    index.write_text(once(index.read_text(encoding="utf-8"),'live3d-operational-v9.html?v=',
+       'live3d-operational-v9.html?v=cyclone-pointer-20261226-v8-'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 
