@@ -283,9 +283,16 @@ try{
     const lon=r.west+(x+.5)/w*(r.east-r.west),lat=r.north-(y+.5)/h*(r.north-r.south);
     const p=Cesium.Cartesian3.fromRadians(lon,lat),pos=Cesium.Cartographic.fromCartesian(p);
     if(fixes.some(f=>Cesium.Cartesian3.distance(f,p)<20000)||zones.some(z=>contains(z,pos)))continue;
+    viewer.camera.cancelFlight();
     viewer.camera.setView({destination:Cesium.Cartesian3.fromRadians(lon,lat,100000),orientation:{heading:0,pitch:-Math.PI/2,roll:0}});
+    // Let the actual Cesium camera and terrain settle before projecting
+    // the independently chosen source pixel back into the real viewport.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     scene.render();
-    const xy=new Cesium.Cartesian2(Math.round(rect.width/2),Math.round(rect.height/2));
+    const projected=Cesium.SceneTransforms.worldToWindowCoordinates(scene,p);
+    if(!projected)continue;
+    const xy=new Cesium.Cartesian2(Math.round(projected.x),Math.round(projected.y));
+    if(xy.x<20||xy.y<20||xy.x>rect.width-20||xy.y>rect.height-20)continue;
     const globe=scene.globe.pick(viewer.camera.getPickRay(xy),scene)??viewer.camera.pickEllipsoid(xy);
     if(!globe)continue;
     const landed=Cesium.Cartographic.fromCartesian(globe);
@@ -293,7 +300,7 @@ try{
     const px=Math.floor((landed.longitude-r.west)/(r.east-r.west)*w),py=Math.floor((r.north-landed.latitude)/(r.north-r.south)*h);
     if(px<0||py<0||px>=w||py>=h||!matching(px,py))continue;
     if(scene.drillPick(xy,12).some(hit=>owned.includes(hit.id??hit.primitive?.id)))continue;
-    return{x:Math.round(rect.x+xy.x),y:Math.round(rect.y+xy.y),rgba:Array.from(pixels.slice(4*(py*w+px),4*(py*w+px)+4))};
+    return{x:Math.round(rect.x+xy.x),y:Math.round(rect.y+xy.y),px,py,w,h,lon:Cesium.Math.toDegrees(landed.longitude),lat:Cesium.Math.toDegrees(landed.latitude),rgba:Array.from(pixels.slice(4*(py*w+px),4*(py*w+px)+4))};
    }
    return null;
   },filled);
