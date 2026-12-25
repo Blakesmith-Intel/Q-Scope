@@ -206,8 +206,9 @@ def update(s):
     s=once(s,'cone: linked official BoM map");','cone: linked official BoM map")+"\\nSelect cyclone areas or track markers for advice";')
     s=once(s,'  function clearEntities(){',
       '''  let baseStamp="";
-  const metEye=createCycloneMetEyeOverlay({Cesium,viewer,documentRef,fetchRef,now,onStatus:available=>{
+  const metEye=createCycloneMetEyeOverlay({Cesium,viewer,documentRef,fetchRef,now,onStatus:(available,reason)=>{
     if(mapStamp.hidden||!toggle.checked)return;
+    mapStamp.dataset.metEye=available?"available":reason??"unavailable";
     mapStamp.textContent=available?baseStamp.replace("cone: linked official BoM map","grey: BoM MetEye forecast range (independently updated)"):baseStamp;
   }});
   function clearEntities(){''')

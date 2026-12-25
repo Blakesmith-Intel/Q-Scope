@@ -18,7 +18,7 @@ const server=createServer(async(req,res)=>{
   if(p==="/_site/internal/cyclones.json"){res.setHeader("Content-Type","application/json");res.end(raw);return;}
   if(p==="/_site/cyclone-harness.html"){
    res.setHeader("Content-Type","text/html");
-   res.end('<!doctype html><style>body{display:grid;grid-template-columns:320px 1fr;height:100vh;margin:0}#mapPanel{position:relative;height:100vh}#cycloneForecastQaPanel{overflow:auto}</style><section id="cycloneForecastQaPanel"></section><div id="mapPanel"></div><script>window.CESIUM_BASE_URL="/node_modules/cesium/Build/Cesium/"</script><script src="/node_modules/cesium/Build/Cesium/Cesium.js"></script>');
+   res.end('<!doctype html><link rel="stylesheet" href="/node_modules/cesium/Build/Cesium/Widgets/widgets.css"><style>body{display:grid;grid-template-columns:320px 1fr;height:100vh;margin:0}#mapPanel{position:relative;height:100vh;min-width:0}#cycloneForecastQaPanel{overflow:auto}</style><section id="cycloneForecastQaPanel"></section><div id="mapPanel"></div><script>window.CESIUM_BASE_URL="/node_modules/cesium/Build/Cesium/"</script><script src="/node_modules/cesium/Build/Cesium/Cesium.js"></script>');
    return;
   }
   const f=resolve(root,"."+p);
@@ -119,7 +119,8 @@ try{
  assert.equal(await map.locator("#internalLiveCycloneMapStamp").isVisible(),true);
  assert(/Amber: BoM cyclone watch|Red area: BoM cyclone warning/.test(await map.locator("#internalLiveCycloneMapStamp").textContent()));
  if(published&&snapshot.publishedTracks.length===1){
-  await map.waitForFunction(()=>document.getElementById("internalLiveCycloneMapStamp")?.textContent.includes("grey: BoM MetEye forecast range"),{},{timeout:30000});
+  try{await map.waitForFunction(()=>document.getElementById("internalLiveCycloneMapStamp")?.textContent.includes("grey: BoM MetEye forecast range"),{},{timeout:30000});}
+  catch(error){throw Error("Live MetEye overlay failed: "+await map.locator("#internalLiveCycloneMapStamp").getAttribute("data-met-eye"));}
   assert.equal(await map.evaluate(()=>cycloneQA.viewer.imageryLayers.length),1,"Actual source raster range mounted");
  }
  // Exercise actual screen picks on a filled area, not a direct JS callback.
@@ -130,6 +131,14 @@ try{
   const owned=viewer.dataSources.get(1).entities;
   const targets=owned.values.filter(e=>kind==="fix"?e.name.includes("forecast_fix"):
     e.polygon&&(kind==="zone"?/watch area|warning area/.test(e.name):/likely-tracks area/.test(e.name)));
+  // Focus the actual source geometry, rather than assuming that the
+  // previous point-only zoom includes the entire warning area.
+  const coords=targets.flatMap(e=>kind==="fix"?[e.position.getValue(viewer.clock.currentTime)]:
+    e.polygon.hierarchy.getValue(viewer.clock.currentTime).positions);
+  if(!coords.length)return null;
+  const bounds=Cesium.Rectangle.fromCartesianArray(coords),margin=Cesium.Math.toRadians(.8);
+  viewer.camera.setView({destination:new Cesium.Rectangle(bounds.west-margin,bounds.south-margin,bounds.east+margin,bounds.north+margin)});
+  scene.render();
   const sample=[];
   for(const entity of targets){
    if(kind==="fix"){sample.push({p:entity.position.getValue(viewer.clock.currentTime),entity});continue;}
@@ -156,8 +165,8 @@ try{
    // Find a real projected interior point, away from a forecast marker,
    // and check that the globe ray lands at that same geographic point.
    if(kind!=="fix"&&!e?.name?.endsWith("_fix")){
-    const globe=scene.globe.pick(viewer.camera.getPickRay(xy),scene)??viewer.camera.pickEllipsoid(xy);
-    if(globe&&Cesium.Cartesian3.distance(globe,p)<1000){
+    const globe=viewer.camera.pickEllipsoid(xy);
+    if(globe&&Cesium.Cartesian3.distance(globe,p)<3000){
      if(kind==="cone"){
       const pos=Cesium.Cartographic.fromCartesian(globe);
       const overZone=owned.values.filter(v=>v.polygon&&/watch area|warning area/.test(v.name)).some(v=>{

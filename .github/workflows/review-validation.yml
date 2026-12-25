@@ -154,10 +154,10 @@ jobs:
           python3 scripts/qscope-cyclone-live-ingest-v1.py --out-dir "$private" --require-active-pair
           npm install --no-save --package-lock=false cesium@1.145.0 playwright@1.56.1
           npx playwright install --with-deps chromium
-          node scripts/verify-qscope-live-cyclone-browser.mjs "$private/cyclones.json"
           python3 scripts/fetch-qscope-cyclone-xml-qa.py "$private"
           node scripts/test-qscope-cyclone-advice-live.mjs "$private"
           node scripts/verify-qscope-live-cyclone-browser.mjs "$private/relay-cyclones.json"
+          node scripts/verify-qscope-live-cyclone-browser.mjs "$private/cyclones.json"
       - name: Verify actual pinned Cesium WebGL radar texture and pixel continuity
         if: github.head_ref == 'fix/radar-texture-handover-20261212'
         timeout-minutes: 8
