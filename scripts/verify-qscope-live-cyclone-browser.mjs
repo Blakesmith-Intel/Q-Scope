@@ -1,0 +1,85 @@
+// Real packaged dashboard and real Cesium cyclone renderer, with active BoM
+// original data in a loopback-only ephemeral file. No screenshots or source
+// payloads uploaded. The independent warning index is replayed from confirmed
+// catalogue identities because CI HTTPS index transport is blocked.
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile} from "node:fs/promises";
+import {resolve,extname} from "node:path";
+import {chromium} from "playwright";
+const root=process.cwd(),raw=await readFile(process.argv[2]),snapshot=JSON.parse(raw);
+assert(snapshot.advices.length&&snapshot.products.length);
+const types={".js":"text/javascript",".json":"application/json",".css":"text/css",".html":"text/html",".wasm":"application/wasm",".png":"image/png",".svg":"image/svg+xml"};
+const server=createServer(async(req,res)=>{
+ try{
+  const p=new URL(req.url,"http://localhost").pathname;
+  if(p==="/_site/internal/cyclones.json"){res.setHeader("Content-Type","application/json");res.end(raw);return;}
+  if(p==="/_site/cyclone-harness.html"){
+   res.setHeader("Content-Type","text/html");
+   res.end('<!doctype html><style>body{display:grid;grid-template-columns:320px 1fr;height:100vh;margin:0}#mapPanel{position:relative;height:100vh}#cycloneForecastQaPanel{overflow:auto}</style><section id="cycloneForecastQaPanel"></section><div id="mapPanel"></div><script>window.CESIUM_BASE_URL="/node_modules/cesium/Build/Cesium/"</script><script src="/node_modules/cesium/Build/Cesium/Cesium.js"></script>');
+   return;
+  }
+  const f=resolve(root,"."+p);
+  if(!f.startsWith(root+"/_site/")&&!f.startsWith(root+"/node_modules/cesium/Build/Cesium/"))throw Error("Not served");
+  res.setHeader("Content-Type",types[extname(f)]||"application/octet-stream");res.end(await readFile(f));
+ }catch{res.statusCode=404;res.end();}
+});
+await new Promise(r=>server.listen(0,"127.0.0.1",r));
+const origin="http://127.0.0.1:"+server.address().port;
+let browser;
+try{
+ browser=await chromium.launch({args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const index={status:"active",checkedUtc:new Date().toISOString(),headlines:snapshot.advices.map(a=>({headline:"Tropical Cyclone Advice",url:a.adviceUrl})),trackMaps:snapshot.advices.map(a=>({headline:"Tropical Cyclone Forecast Track Map – Qld",url:a.trackMapUrl}))};
+ await context.route("**/*",route=>{
+  const url=route.request().url();
+  if(url.startsWith(origin))return route.continue();
+  if(url.includes("/bom-official-warning-polygons"))return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({schema:"StormTrackerOfficialBoMWarningPolygonsV1",status:"no-verified-current-polygons",warnings:[],stormCells:[],products:{},cycloneWarnings:index})});
+  // No unrelated external network, no production writes.
+  return route.fulfill({status:503,contentType:"application/json",body:"{}"});
+ });
+ const board=await context.newPage(),errors=[];board.on("pageerror",e=>errors.push(e.message));
+ await board.goto(origin+"/_site/dashboard.html");
+ await board.waitForFunction(()=>document.querySelector("#cycloneRows .storm")?.textContent.includes("Intensity:"));
+ const card=board.locator("#cycloneRows .storm");
+ assert.equal(await card.count(),snapshot.advices.length);
+ assert((await card.first().textContent()).includes("Next advice:"));
+ assert.equal(await card.first().locator("a").count(),2);
+ assert.equal(await board.locator(".panel").count(),8);
+ assert.equal(await board.locator("#cycloneStatus .health").getAttribute("data-kind"),"ok");
+ await board.setViewportSize({width:390,height:844});
+ assert(await card.first().isVisible());
+ assert.deepEqual(errors,[],"Packaged wallboard JS failures");
+ const map=await context.newPage(),mapErrors=[];map.on("pageerror",e=>mapErrors.push(e.message));
+ await map.goto(origin+"/_site/cyclone-harness.html");
+ await map.waitForFunction(()=>window.Cesium?.Viewer);
+ await map.evaluate(async()=>{
+  const {createInternalCycloneLiveQA}=await import("/_site/src/internal-cyclone-live-qa-v1.js");
+  const viewer=new Cesium.Viewer("mapPanel",{baseLayer:false,terrainProvider:new Cesium.EllipsoidTerrainProvider(),animation:false,timeline:false,geocoder:false,homeButton:false,sceneModePicker:false,baseLayerPicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,skyBox:false,skyAtmosphere:false});
+  viewer.scene.globe.baseColor=Cesium.Color.DIMGRAY;
+  const other=new Cesium.CustomDataSource("Unrelated layer");await viewer.dataSources.add(other);
+  const ctrl=createInternalCycloneLiveQA({Cesium,viewer,cameraController:null});
+  window.cycloneQA={viewer,ctrl,other};
+  const toggle=document.getElementById("internalCycloneLiveToggle");
+  toggle.checked=true;toggle.dispatchEvent(new Event("change"));
+ });
+ await map.waitForFunction(()=>document.querySelector("#internalCycloneSystems")?.textContent.includes("Intensity:"));
+ const count=await map.evaluate(async()=>{
+  const {viewer}=cycloneQA;
+  const ds=viewer.dataSources.get(1);const entities=ds.entities.values;
+  if(!entities.some(e=>e.name.includes("forecast_fix")))throw Error("No forecast fixes");
+  if(!entities.some(e=>e.name.includes("likely-tracks area")))throw Error("No uncertainty areas");
+  if(!entities.some(e=>e.name.includes("watch area")||e.name.includes("warning area")))throw Error("No official warning/watch polygons");
+  const targets=entities.filter(e=>e.position);
+  if(!targets.length)throw Error("No tracked positions");
+  // Explicit harness focus only, not a change to deployed camera logic.
+  await viewer.zoomTo(targets);
+  viewer.scene.render();
+  return entities.length;
+ });
+ assert(count>0);
+ assert.equal(await map.locator("#internalLiveCycloneMapStamp").isVisible(),true);
+ await map.evaluate(()=>{const {viewer,ctrl,other}=cycloneQA;ctrl.destroy();if(viewer.dataSources.length!==1||viewer.dataSources.get(0)!==other)throw Error("Unrelated datasource changed");});
+ assert.deepEqual(mapErrors,[],"Real Cesium render failures");
+ console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,visibleMapEntities:count,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
+}finally{await browser?.close();server.close();}
