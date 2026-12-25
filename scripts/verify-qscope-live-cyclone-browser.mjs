@@ -111,8 +111,69 @@ try{
  assert(count>0);
  assert.equal(await map.locator("#internalLiveCycloneMapStamp").isVisible(),true);
  assert(/Amber: BoM cyclone watch|Red area: BoM cyclone warning/.test(await map.locator("#internalLiveCycloneMapStamp").textContent()));
+ // Exercise actual screen picks on a filled area, not a direct JS callback.
+ // Use geographic interior samples from the source geometry, then verify
+ // Cesium's pick buffer before clicking the corresponding viewport pixel.
+ const locate=async kind=>map.evaluate(kind=>{
+  const {viewer}=cycloneQA,scene=viewer.scene,canvas=scene.canvas,rect=canvas.getBoundingClientRect();
+  const owned=viewer.dataSources.get(1).entities;
+  const targets=owned.values.filter(e=>kind==="fix"?e.name.includes("forecast_fix"):
+    e.polygon&&(kind==="zone"?/watch area|warning area/.test(e.name):/likely-tracks area/.test(e.name)));
+  const sample=[];
+  for(const entity of targets){
+   if(kind==="fix"){sample.push(entity.position.getValue(viewer.clock.currentTime));continue;}
+   const vertices=entity.polygon.hierarchy.getValue(viewer.clock.currentTime).positions.map(v=>Cesium.Cartographic.fromCartesian(v));
+   const xs=vertices.map(v=>v.longitude),ys=vertices.map(v=>v.latitude);
+   for(let iy=1;iy<16;iy++)for(let ix=1;ix<16;ix++){
+    const x=Math.min(...xs)+(Math.max(...xs)-Math.min(...xs))*ix/16;
+    const y=Math.min(...ys)+(Math.max(...ys)-Math.min(...ys))*iy/16;
+    // Ray crossing rejects outside positions before GPU picking.
+    let inside=false;
+    for(let i=0,j=vertices.length-1;i<vertices.length;j=i++){
+     if((ys[i]>y)!==(ys[j]>y)&&x<(xs[j]-xs[i])*(y-ys[i])/(ys[j]-ys[i])+xs[i])inside=!inside;
+    }
+    if(inside)sample.push(Cesium.Cartesian3.fromRadians(x,y));
+   }
+  }
+  for(const p of sample){
+   const xy=Cesium.SceneTransforms.worldToWindowCoordinates(scene,p);
+   if(!xy||xy.x<10||xy.y<10||xy.x>rect.width-10||xy.y>rect.height-10)continue;
+   const hits=scene.drillPick(xy,12);
+   const e=hits.map(h=>h.id??h.primitive?.id).find(e=>owned.values.includes(e));
+   if(targets.includes(e))return{x:rect.x+xy.x,y:rect.y+xy.y};
+  }
+  return null;
+ },kind);
+ const detail=map.locator("#qscopeCycloneMapDetail");
+ const zone=await locate("zone");
+ assert(zone,"No actual pickable watch/warning polygon interior");
+ await map.mouse.click(zone.x,zone.y);
+ await detail.waitFor({state:"visible"});
+ assert(/CYCLONE (WATCH|WARNING) AREA/.test(await detail.textContent()));
+ assert((await detail.textContent()).includes("Intensity:"));
+ assert.equal(await detail.locator(".cyclone-full-advice:not(.cyclone-official-graphic)").getAttribute("open"),"");
+ assert(await detail.getByRole("link",{name:"BoM warning advice"}).isVisible());
+ await detail.getByRole("button",{name:"Close cyclone map details"}).click();
+ await detail.waitFor({state:"hidden"});
+ const fix=await locate("fix");
+ assert(fix,"No pickable forecast point");
+ await map.mouse.click(fix.x,fix.y);
+ await detail.waitFor({state:"visible"});
+ assert((await detail.textContent()).includes("Forecast position"));
+ assert((await detail.textContent()).includes("Position:"));
+ await detail.getByRole("button",{name:"Close cyclone map details"}).click();
+ if(!published){
+  const cone=await locate("cone");
+  assert(cone,"No actual pickable native likely-tracks area");
+  await map.mouse.click(cone.x,cone.y);
+  await detail.waitFor({state:"visible"});
+  assert((await detail.textContent()).includes("likely-tracks area"));
+  await detail.getByRole("button",{name:"Close cyclone map details"}).click();
+ }
+ await map.evaluate(()=>{const toggle=document.getElementById("internalCycloneLiveToggle");toggle.checked=false;toggle.dispatchEvent(new Event("change"));});
+ assert.equal(await detail.isVisible(),false);
  await map.evaluate(()=>{const {viewer,ctrl,other}=cycloneQA;ctrl.destroy();if(viewer.dataSources.length!==1||viewer.dataSources.get(0)!==other)throw Error("Unrelated datasource changed");});
  assert.deepEqual(mapErrors,[],"Real Cesium render failures");
- console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
+ console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,realPolygonClick:true,realForecastPointClick:true,nativeConeClick:!published,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
 }finally{await browser?.close();server.close();}
 

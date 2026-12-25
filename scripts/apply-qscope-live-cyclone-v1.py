@@ -99,6 +99,83 @@ def update(s):
       '      (displayed.some(s=>s.features.some(f=>f.role==="watch_area"))?"Amber: BoM cyclone watch · ":"")+\n'
       '      (displayed.some(s=>s.features.some(f=>f.role==="warning_area"))?"Red area: BoM cyclone warning · ":"")+\n'
       '      (displayed.some(s=>s.features.some(f=>f.role==="uncertainty_area"))?"Shaded likely-tracks area: source-issued":"Dashed: published forecast fixes · cone: linked official BoM map");')
+    # The operational Cesium viewer disables its InfoBox. Use a separate
+    # cyclone-only picking handler and never replace existing map handlers.
+    s=once(s,'  const layer=new Cesium.CustomDataSource', '''  const detail=el("section");
+  detail.id="qscopeCycloneMapDetail";
+  detail.setAttribute("role","region");
+  detail.setAttribute("aria-label","Cyclone map details");
+  detail.hidden=true;
+  detail.style.cssText="position:absolute;z-index:35;right:12px;top:100px;width:min(420px,calc(100% - 24px));max-height:min(72vh,calc(100% - 120px));overflow:auto;overscroll-behavior:contain;padding:12px;box-sizing:border-box;background:#102e3df5;color:#f1f8fa;border:1px solid #80bfc9;border-radius:8px;box-shadow:0 5px 20px #0008;line-height:1.45;font-size:13px";
+  const close=el("button","Close");
+  close.type="button";
+  close.setAttribute("aria-label","Close cyclone map details");
+  close.style.cssText="float:right;margin:0 0 6px 8px;padding:5px 10px;background:#274f5e;border:1px solid #80bfc9;color:#fff;border-radius:4px;cursor:pointer";
+  const pickedTitle=el("strong");
+  pickedTitle.style.cssText="display:block;font-size:16px;margin:4px 0 8px";
+  const pickedBody=el("div");
+  detail.append(close,pickedTitle,pickedBody);
+  mapPanel.appendChild(detail);
+  function closeDetail(){detail.hidden=true;pickedBody.replaceChildren();}
+  close.addEventListener("click",closeDetail);
+  detail.addEventListener("keydown",event=>{if(event.key==="Escape")closeDetail();});
+  const pickData=new WeakMap();
+  const layer=new Cesium.CustomDataSource''')
+    s=once(s,'  function clearEntities(){\n    layer.entities.removeAll();',
+      '  function clearEntities(){\n    closeDetail();layer.entities.removeAll();')
+    s=once(s,'    for(const f of s.features){\n      if(f.expiresUtc',
+      '''    for(const f of s.features){
+      const add=entity=>{const e=layer.entities.add(entity);pickData.set(e,{s,f});return e;};
+      if(f.expiresUtc''')
+    # Bind every rendered entity to its source role and cyclone identity.
+    s=s.replace('layer.entities.add({','add({')
+    s=once(s,'  function options(){', '''  function showPicked({s,f}){
+    const row=cycloneSystemRows(liveData,{nowMs:now().getTime()}).find(r=>r.systemId===s.systemId);
+    if(!row||!visibleIds.has(s.systemId)||!toggle.checked||
+       Date.parse(s.expiresUtc)<=now().getTime()||
+       (f.expiresUtc&&Date.parse(f.expiresUtc)<=now().getTime()))return;
+    const role={
+      watch_area:"CYCLONE WATCH AREA",warning_area:"CYCLONE WARNING AREA",
+      uncertainty_area:"BoM "+f.areaKey+"h likely-tracks area",
+      forecast_fix:"Forecast position",observed_fix:"Current / observed position",
+      forecast_track:"Forecast track",observed_track:"Observed track"
+    }[f.role]??"Cyclone forecast";
+    pickedTitle.textContent=role+" · "+s.cycloneName;
+    pickedBody.replaceChildren();
+    const note=(label,value)=>{if(value){const p=el("p",label+": "+value);p.style.cssText="margin:5px 0";pickedBody.append(p);}};
+    if(f.validUtc)note("Valid",fmt(f.validUtc));
+    if(f.geometry.type==="Point"){
+      const [lon,lat]=f.geometry.coordinates;
+      note("Position",Math.abs(lat).toFixed(2)+"° "+(lat<0?"S":"N")+", "+Math.abs(lon).toFixed(2)+"° "+(lon<0?"W":"E"));
+      note("Intensity",f.categoryLabel??(f.category===0?"Tropical low":f.category==null?null:"Category "+f.category));
+      if(f.accuracyKm!=null)note("Estimated position accuracy",f.accuracyKm+" km");
+    }
+    if(f.role==="uncertainty_area")note("Meaning","Possible cyclone centre locations, not the extent of hazardous weather");
+    if(["watch_area","warning_area"].includes(f.role))
+      note("Issued",fmt(f.sourceIssueUtc??row.advice?.issueUtc??s.issueUtc));
+    const card=renderCycloneSystemCard(documentRef,row);
+    card.style.cssText="display:grid;gap:5px;padding:8px 0;border-top:1px solid #527783";
+    for(const summary of card.querySelectorAll("a,summary"))summary.style.cssText="color:#9cdefb;cursor:pointer";
+    const warning=card.querySelector(".cyclone-full-advice:not(.cyclone-official-graphic)");
+    if(warning&&["watch_area","warning_area"].includes(f.role))warning.open=true;
+    pickedBody.append(card);
+    detail.hidden=false;
+  }
+  const pickHandler=new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+  pickHandler.setInputAction(movement=>{
+    if(!toggle.checked||destroyed)return;
+    // Select only our own data source; unrelated layer handlers remain intact.
+    const hits=viewer.scene.drillPick(movement.position,12);
+    for(const hit of hits){
+      const e=hit.id??hit.primitive?.id;
+      const data=pickData.get(e);
+      if(data&&layer.entities.contains(e)){showPicked(data);break;}
+    }
+  },Cesium.ScreenSpaceEventType.LEFT_CLICK);
+  function options(){''')
+    s=once(s,'      mapStamp.remove();container.remove();}',
+      '      pickHandler.destroy();detail.remove();mapStamp.remove();container.remove();}')
+    s=once(s,'cone: linked official BoM map");','cone: linked official BoM map")+"\\nSelect cyclone areas or track markers for advice";')
     return s
 
 def apply(site,front):
@@ -110,7 +187,7 @@ def apply(site,front):
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v5'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v6'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 
