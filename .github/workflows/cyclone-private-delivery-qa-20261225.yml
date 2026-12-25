@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 10
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      QSCOPE_CYCLONE_KV_API_TOKEN: ${{ secrets.QSCOPE_CYCLONE_KV_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +41,8 @@ jobs:
           name="qsc-cy-pr387-$run"
           echo "QSCOPE_QA_PREVIEW=$name" >> "$GITHUB_ENV"
           echo "QSCOPE_CYCLONE_PREVIEW_URL=https://$name-stormtracker-bom-relay.stormtracker-bom-relay.workers.dev" >> "$GITHUB_ENV"
-          namespace="$(python3 scripts/qscope-cyclone-kv-delivery-v1.py create-test --run "$run")"
+          if [[ -z "$QSCOPE_CYCLONE_KV_API_TOKEN" ]]; then echo "Dedicated QSCOPE_CYCLONE_KV_API_TOKEN is not configured"; exit 2; fi
+          namespace="$(CLOUDFLARE_API_TOKEN="$QSCOPE_CYCLONE_KV_API_TOKEN" python3 scripts/qscope-cyclone-kv-delivery-v1.py create-test --run "$run")"
           echo "QSCOPE_QA_NAMESPACE=$namespace" >> "$GITHUB_ENV"
           token="$(openssl rand -hex 32)"
           digest="$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)"
@@ -69,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/qscope-cyclone-live-ingest-v1.py --out-dir "$QSCOPE_QA_DIR" --require-active-pair
-          python3 scripts/qscope-cyclone-kv-delivery-v1.py put --namespace "$QSCOPE_QA_NAMESPACE" --file "$QSCOPE_QA_DIR/cyclones.json"
+          CLOUDFLARE_API_TOKEN="$QSCOPE_CYCLONE_KV_API_TOKEN" python3 scripts/qscope-cyclone-kv-delivery-v1.py put --namespace "$QSCOPE_QA_NAMESPACE" --file "$QSCOPE_QA_DIR/cyclones.json"
       - name: Prove authorized end-to-end bytes and reject unauthorized reads
         run: node scripts/verify-qscope-cyclone-private-preview-v1.mjs "$QSCOPE_QA_DIR/cyclones.json"
       - name: Verify unchanged production warning heartbeat
@@ -90,7 +92,7 @@ jobs:
             npx --yes wrangler@4.177.0 preview delete --config .qscope-cyclone-qa-config.json --name "$QSCOPE_QA_PREVIEW" --skip-confirmation || failed=1
           fi
           if [[ -n "${QSCOPE_QA_NAMESPACE:-}" ]]; then
-            python3 scripts/qscope-cyclone-kv-delivery-v1.py delete-test --namespace "$QSCOPE_QA_NAMESPACE" --run "$QSCOPE_QA_RUN" || failed=1
+            CLOUDFLARE_API_TOKEN="$QSCOPE_CYCLONE_KV_API_TOKEN" python3 scripts/qscope-cyclone-kv-delivery-v1.py delete-test --namespace "$QSCOPE_QA_NAMESPACE" --run "$QSCOPE_QA_RUN" || failed=1
           fi
           if [[ -n "${QSCOPE_QA_DIR:-}" ]]; then rm -rf -- "$QSCOPE_QA_DIR"; fi
           rm -f .qscope-cyclone-qa-config.json

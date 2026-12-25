@@ -30,16 +30,29 @@ let browser;
 try{
  browser=await chromium.launch({args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
  const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const token="a".repeat(64);let protectedRequests=0;
+ // No actual credential in tests. User must explicitly unlock each tab.
+ const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Authorization, Accept","Access-Control-Allow-Methods":"GET, OPTIONS","Cache-Control":"no-store"};
  const index={status:"active",checkedUtc:new Date().toISOString(),headlines:snapshot.advices.map(a=>({headline:"Tropical Cyclone Advice",url:a.adviceUrl})),trackMaps:snapshot.advices.map(a=>({headline:"Tropical Cyclone Forecast Track Map – Qld",url:a.trackMapUrl}))};
  await context.route("**/*",route=>{
   const url=route.request().url();
   if(url.startsWith(origin))return route.continue();
+  if(url==="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/cyclone-private-snapshot"){
+   if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:cors});
+   protectedRequests++;
+   if(route.request().headers().authorization!=="Bearer "+token)return route.fulfill({status:401,headers:cors,contentType:"application/json",body:'{"error":"Access required"}'});
+   return route.fulfill({status:200,headers:cors,contentType:"application/json",body:raw});
+  }
   if(url.includes("/bom-official-warning-polygons"))return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({schema:"StormTrackerOfficialBoMWarningPolygonsV1",status:"no-verified-current-polygons",warnings:[],stormCells:[],products:{},cycloneWarnings:index})});
   // No unrelated external network, no production writes.
   return route.fulfill({status:503,contentType:"application/json",body:"{}"});
  });
  const board=await context.newPage(),errors=[];board.on("pageerror",e=>errors.push(e.message));
  await board.goto(origin+"/_site/dashboard.html");
+ await board.locator('input[aria-label="Cyclone access key"]').waitFor();
+ assert.equal(protectedRequests,0,"Locked wallboard fetched private payload");
+ await board.locator('input[aria-label="Cyclone access key"]').fill(token);
+ await board.getByRole("button",{name:"Unlock",exact:true}).click();
  await board.waitForFunction(()=>document.querySelector("#cycloneRows .storm")?.textContent.includes("Intensity:"));
  const card=board.locator("#cycloneRows .storm");
  assert.equal(await card.count(),snapshot.advices.length);
@@ -63,6 +76,9 @@ try{
   const toggle=document.getElementById("internalCycloneLiveToggle");
   toggle.checked=true;toggle.dispatchEvent(new Event("change"));
  });
+ await map.locator('input[aria-label="Cyclone access key"]').waitFor();
+ await map.locator('input[aria-label="Cyclone access key"]').fill(token);
+ await map.getByRole("button",{name:"Unlock",exact:true}).click();
  await map.waitForFunction(()=>document.querySelector("#internalCycloneSystems")?.textContent.includes("Intensity:"));
  const count=await map.evaluate(async()=>{
   const {viewer}=cycloneQA;
@@ -81,5 +97,5 @@ try{
  assert.equal(await map.locator("#internalLiveCycloneMapStamp").isVisible(),true);
  await map.evaluate(()=>{const {viewer,ctrl,other}=cycloneQA;ctrl.destroy();if(viewer.dataSources.length!==1||viewer.dataSources.get(0)!==other)throw Error("Unrelated datasource changed");});
  assert.deepEqual(mapErrors,[],"Real Cesium render failures");
- console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,visibleMapEntities:count,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
+ console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,visibleMapEntities:count,mobileCard:true,privateUnlockTested:true,protectedRequests,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
 }finally{await browser?.close();server.close();}

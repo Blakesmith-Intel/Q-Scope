@@ -11,7 +11,7 @@ import {SIGNIFICANT_RAINFALL_RELAY,SIGNIFICANT_RAINFALL_REFRESH_MS} from "./cont
 import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observations-operational-v1.js";
 import {WIND_OBS_REFRESH_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
-import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks} from "./qscope-cyclone-operational-v1.js?v=20261225-cyclone-v1";
+import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks,cycloneAccessToken,cycloneAccessRequired,createCycloneAccessControl} from "./qscope-cyclone-operational-v1.js?v=20261225-private-v2";
 import {summarisePower,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
@@ -269,7 +269,18 @@ task("warnings",WARNING_EDITION_POLL_MS,["warningStatus","cycloneStatus"],async(
 // Official warning state is independent of GML forecasts. Reuse the
 // existing Queensland warning-index check; do not poll unavailable maps
 // while the official warning listing is clear.
-let cycloneCheckedAt=0,cycloneState=null,cycloneData=null,cycloneTrackAt=0,cycloneTrackBusy=false,cycloneGeneration=0,cycloneKey="";
+let cycloneCheckedAt=0,cycloneState=null,cycloneData=null,cycloneTrackAt=0,cycloneTrackBusy=false,cycloneGeneration=0,cycloneKey="",cycloneAccessNode=null,cycloneAccessMode=null;
+function cycloneAccessNodeForState(){
+ const unlocked=Boolean(cycloneAccessToken());
+ if(!cycloneAccessNode||unlocked!==cycloneAccessMode){
+  cycloneAccessMode=unlocked;
+  cycloneAccessNode=createCycloneAccessControl(document,()=>{
+   cycloneGeneration++;cycloneTrackAt=0;cycloneData=null;cycloneAccessNode=null;
+   updateCycloneWarnings(cycloneState);
+  });
+ }
+ return cycloneAccessNode;
+}
 function renderCyclones(){
  const rows=$("cycloneRows");
  if(!cycloneState){
@@ -285,11 +296,11 @@ function renderCyclones(){
  const matched=systems.flatMap(({advice:a})=>a?[a.productId,a.trackMapUrl.match(/IDQ\d{5}/)?.[0]]:[]);
  const cards=systems.map(x=>renderCycloneSystemCard(document,x));
  const links=renderCycloneIndexLinks(document,cycloneState,matched);
- rows.replaceChildren(...(cycloneState.status==="no-active"?[el("div","No current warnings","cyclone-clear")]:[]),...cards,...links);
+ rows.replaceChildren(...(cycloneState.status==="no-active"?[el("div","No current warnings","cyclone-clear")]:[]),...cards,...links,cycloneAccessNodeForState());
  const unmatchedAdvice=cycloneState.headlines.some(w=>!matched.includes(String(w.url??"").match(/IDQ\d{5}/)?.[0]));
  const partial=(!cycloneData||unmatchedAdvice||cycloneData.adviceStatus==="partial"||cycloneData.trackStatus==="active-partial"||
   (hasMaps&&!systems.some(x=>x.storm)));
- health("cycloneStatus",partial?"warning":"ok",partial?"BoM warning index verified · details/track incomplete":"BoM current cyclone products",cycloneCheckedAt);
+ health("cycloneStatus",partial?"warning":"ok",!cycloneAccessToken()?"BoM warning index verified · unlock cyclone data":partial?"BoM warning index verified · details/track incomplete":"BoM current cyclone products",cycloneCheckedAt);
 }
 function updateCycloneWarnings(value){
  const at=Date.parse(value?.checkedUtc),valid=Number.isFinite(at)&&at<=now()+300000&&now()-at<=20*60000;
@@ -301,13 +312,13 @@ function updateCycloneWarnings(value){
  cycloneState=state;
  if(state)cycloneCheckedAt=at;
  renderCyclones();
- if(state&&(state.status==="active"||state.trackMaps?.length)&&!cycloneTrackBusy&&(!cycloneTrackAt||now()-cycloneTrackAt>=5*60000)){
+ if(state&&cycloneAccessToken()&&(state.status==="active"||state.trackMaps?.length)&&!cycloneTrackBusy&&(!cycloneTrackAt||now()-cycloneTrackAt>=5*60000)){
   cycloneTrackBusy=true;cycloneTrackAt=now();
   const generation=cycloneGeneration;
   void fetchLiveCycloneSnapshot(fetch,{nowMs:now()}).then(data=>{
    if(generation===cycloneGeneration&&cycloneState){cycloneData=data;renderCyclones();}
-  }).catch(()=>{if(generation===cycloneGeneration){cycloneData=null;renderCyclones();}})
-  .finally(()=>{cycloneTrackBusy=false;});
+  }).catch(error=>{if(generation===cycloneGeneration){cycloneData=null;if(cycloneAccessRequired(error))cycloneAccessNode=null;renderCyclones();}})
+  .finally(()=>{cycloneTrackBusy=false;if(generation!==cycloneGeneration&&cycloneAccessToken()&&cycloneState)updateCycloneWarnings(cycloneState);});
  }
 }
 

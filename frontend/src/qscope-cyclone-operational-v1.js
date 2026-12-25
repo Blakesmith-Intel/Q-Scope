@@ -3,7 +3,47 @@
 // Never use a track alone as evidence of an official warning.
 import {validateInternalCycloneSnapshot} from "./internal-cyclone-feed-v1.js";
 import {isOfficialCycloneGeometry} from "./official-cyclone-track-contract-v1.js";
-export const CYCLONE_MANIFEST_PATH="./internal/cyclones.json";
+export const CYCLONE_MANIFEST_PATH="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/cyclone-private-snapshot";
+const ACCESS_KEY="qscope.cyclone.operator.v1";
+const ACCESS_PATTERN=/^[A-Za-z0-9_-]{43,128}$/;
+let memoryToken="";
+export function cycloneAccessToken(){
+ try{const s=globalThis.sessionStorage?.getItem(ACCESS_KEY);if(ACCESS_PATTERN.test(s??""))return s;}catch{}
+ return memoryToken;
+}
+export function setCycloneAccessToken(value){
+ const token=String(value??"").trim();
+ if(!ACCESS_PATTERN.test(token))return false;
+ memoryToken=token;
+ try{globalThis.sessionStorage?.setItem(ACCESS_KEY,token);}catch{}
+ return true;
+}
+export function forgetCycloneAccessToken(){
+ memoryToken="";
+ try{globalThis.sessionStorage?.removeItem(ACCESS_KEY);}catch{}
+}
+export function cycloneAccessRequired(error){return error?.code==="CYCLONE_ACCESS_REQUIRED";}
+function accessError(){const e=Error("Private cyclone data requires operator access");e.code="CYCLONE_ACCESS_REQUIRED";return e;}
+export function createCycloneAccessControl(documentRef,onChange){
+ const root=documentRef.createElement("div");
+ root.className="cyclone-access";root.style.cssText="margin:6px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px";
+ if(cycloneAccessToken()){
+  const lock=documentRef.createElement("button");lock.type="button";lock.textContent="Lock cyclone data";
+  lock.addEventListener("click",()=>{forgetCycloneAccessToken();onChange();});
+  root.append(lock);return root;
+ }
+ const form=documentRef.createElement("form"),label=documentRef.createElement("label"),input=documentRef.createElement("input"),button=documentRef.createElement("button"),message=documentRef.createElement("span");
+ label.textContent="Cyclone access key";form.style.cssText="display:flex;flex-wrap:wrap;align-items:end;gap:6px";label.style.cssText="display:flex;flex-direction:column;gap:3px";input.style.cssText="width:12rem;max-width:100%;min-height:30px;padding:4px";
+ input.type="password";input.autocomplete="off";input.spellcheck=false;input.required=true;input.setAttribute("aria-label","Cyclone access key");input.maxLength=128;
+ button.type="submit";button.textContent="Unlock";
+ message.setAttribute("role","status");
+ form.addEventListener("submit",event=>{
+  event.preventDefault();
+  if(!setCycloneAccessToken(input.value)){message.textContent="Enter the issued access key.";return;}
+  input.value="";onChange();
+ });
+ label.append(input);form.append(label,button,message);root.append(form);return root;
+}
 const ADVICE_MAP={IDQ20023:"IDQ65002",IDQ20026:"IDQ65004",IDQ20029:"IDQ65224"};
 const trackCodes=new Set(["IDQ65002","IDQ65004","IDQ65224","IDQ65231","IDQ65253","IDQP0012"]);
 const parsedTime=x=>typeof x==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(x)?Date.parse(x):NaN;
@@ -62,7 +102,12 @@ export function validateLiveCycloneSnapshot(snapshot,{nowMs=Date.now()}={}){
  return {adviceStatus,trackStatus,advices,storms};
 }
 export async function fetchLiveCycloneSnapshot(fetchRef=fetch,{nowMs=Date.now(),signal=AbortSignal.timeout(15000)}={}){
- const response=await fetchRef(CYCLONE_MANIFEST_PATH,{method:"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"},signal});
+ const token=cycloneAccessToken();
+ if(!token)throw accessError();
+ // Cross-origin only to the fixed trusted relay; never include query tokens,
+ // cookies, arbitrary URLs, or forward a token after a redirect.
+ const response=await fetchRef(CYCLONE_MANIFEST_PATH,{method:"GET",credentials:"omit",cache:"no-store",redirect:"error",headers:{Accept:"application/json",Authorization:"Bearer "+token},signal});
+ if(response.status===401){if(cycloneAccessToken()===token)forgetCycloneAccessToken();throw accessError();}
  if(!response.ok||response.redirected||!String(response.headers.get("content-type")).includes("application/json"))throw Error("Live cyclone data feed unavailable");
  if(Number(response.headers.get("content-length")||0)>16000000)throw Error("Cyclone feed too large");
  const raw=await response.text();

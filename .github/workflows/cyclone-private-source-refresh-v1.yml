@@ -1,0 +1,47 @@
+name: Refresh private Q-Scope cyclone source cache
+on:
+  schedule:
+    - cron: '3-58/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qscope-cyclone-private-production-refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.QSCOPE_CYCLONE_KV_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Refresh original BoM FTP snapshot and expiring private KV (no public artifact)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          namespace="$(python3 - <<'PY'
+          import json,re
+          from pathlib import Path
+          d=json.loads(Path("relay/wrangler.jsonc").read_text())
+          items=[x["id"] for x in d.get("kv_namespaces",[]) if x.get("binding")=="QSCOPE_CYCLONE_KV"]
+          if len(items)!=1 or not re.fullmatch("[a-f0-9]{32}",items[0]):raise SystemExit("Private cyclone namespace not provisioned")
+          print(items[0])
+          PY
+          )"
+          private="$(mktemp -d)"
+          trap 'rm -rf "$private"' EXIT
+          status=0
+          python3 scripts/qscope-cyclone-live-ingest-v1.py --out-dir "$private" || status=$?
+          # The ingester returns 2 for incomplete sources but writes explicit
+          # source-unavailable/partial status. Publish that private snapshot
+          # rather than silently renewing the previous active warning.
+          if [[ "$status" != 0 && "$status" != 2 ]]; then exit "$status"; fi
+          test -s "$private/cyclones.json"
+          python3 scripts/qscope-cyclone-kv-delivery-v1.py put --namespace "$namespace" --file "$private/cyclones.json"
+          exit "$status"
