@@ -171,41 +171,47 @@ try{
     if(inside)sample.push({p:Cesium.Cartesian3.fromRadians(x,y),entity});
    }
   }
+  if(kind!=="fix"){
+   // Use a close-up, north-up camera over a geographic interior point.
+   // Narrow coastal polygons and broad cones need different test zooms.
+   // The operator still clicks an actual canvas pixel; no direct handler call.
+   const fixes=owned.values.filter(v=>v.position).map(v=>v.position.getValue(viewer.clock.currentTime));
+   const zones=owned.values.filter(v=>v.polygon&&/watch area|warning area/.test(v.name));
+   const contains=(v,pos)=>{
+    const h=v.polygon.hierarchy.getValue(viewer.clock.currentTime);
+    const ringContains=points=>{
+     const ring=points.map(p=>Cesium.Cartographic.fromCartesian(p));
+     let inside=false;
+     for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const a=ring[i],b=ring[j];
+      if((a.latitude>pos.latitude)!==(b.latitude>pos.latitude)&&pos.longitude<(b.longitude-a.longitude)*(pos.latitude-a.latitude)/(b.latitude-a.latitude)+a.longitude)inside=!inside;
+     }
+     return inside;
+    };
+    return ringContains(h.positions)&&!(h.holes??[]).some(hole=>ringContains(hole.positions));
+   };
+   for(const {p,entity} of sample){
+    const pos=Cesium.Cartographic.fromCartesian(p);
+    if(!contains(entity,pos)||fixes.some(f=>Cesium.Cartesian3.distance(f,p)<8000))continue;
+    if(kind==="cone"&&zones.some(z=>contains(z,pos)))continue;
+    viewer.camera.setView({destination:Cesium.Cartesian3.fromRadians(pos.longitude,pos.latitude,100000),
+      orientation:{heading:0,pitch:-Math.PI/2,roll:0}});
+    scene.render();
+    const xy=new Cesium.Cartesian2(Math.round(rect.width/2),Math.round(rect.height/2));
+    const globe=scene.globe.pick(viewer.camera.getPickRay(xy),scene)??viewer.camera.pickEllipsoid(xy);
+    if(!globe)continue;
+    const landed=Cesium.Cartographic.fromCartesian(globe);
+    if(!contains(entity,landed)||(kind==="cone"&&zones.some(z=>contains(z,landed))))continue;
+    return{x:Math.round(rect.x+xy.x),y:Math.round(rect.y+xy.y)};
+   }
+   return null;
+  }
   for(const {p,entity} of sample){
    const xy=Cesium.SceneTransforms.worldToWindowCoordinates(scene,p);
    if(!xy||xy.x<10||xy.y<10||xy.x>rect.width-10||xy.y>rect.height-10)continue;
    const hits=scene.drillPick(xy,12);
    const e=hits.map(h=>h.id??h.primitive?.id).find(e=>owned.values.includes(e));
    if(kind==="fix"&&targets.includes(e))return{x:rect.x+xy.x,y:rect.y+xy.y};
-   // A ground-classification polygon may not be in the pick buffer.
-   // Find a real projected interior point, away from a forecast marker,
-   // and check that the globe ray lands at that same geographic point.
-   if(kind!=="fix"&&!hits.some(h=>owned.values.includes(h.id??h.primitive?.id)&&(h.id??h.primitive?.id).name?.endsWith("_fix"))){
-    const rounded=new Cesium.Cartesian2(Math.round(rect.x+xy.x)-rect.x,Math.round(rect.y+xy.y)-rect.y);
-    const globe=scene.globe.pick(viewer.camera.getPickRay(rounded),scene)??viewer.camera.pickEllipsoid(rounded);
-    if(globe&&Cesium.Cartesian3.distance(globe,p)<3000){
-     const pos=Cesium.Cartographic.fromCartesian(globe);
-     const inRing=ring=>{
-       let inside=false;
-       for(let i=0,j=ring.length-1;i<ring.length;j=i++){
-        const a=ring[i],b=ring[j];
-        if((a.latitude>pos.latitude)!==(b.latitude>pos.latitude)&&pos.longitude<(b.longitude-a.longitude)*(pos.latitude-a.latitude)/(b.latitude-a.latitude)+a.longitude)inside=!inside;
-       }
-       return inside;
-     };
-     const includes=v=>{
-      const hier=v.polygon.hierarchy.getValue(viewer.clock.currentTime);
-      return inRing(hier.positions.map(p=>Cesium.Cartographic.fromCartesian(p)))&&
-       !(hier.holes??[]).some(h=>inRing(h.positions.map(p=>Cesium.Cartographic.fromCartesian(p))));
-     };
-     if(!includes(entity))continue;
-     if(kind==="cone"){
-      const overZone=owned.values.filter(v=>v.polygon&&/watch area|warning area/.test(v.name)).some(includes);
-      if(overZone)continue;
-     }
-     return{x:Math.round(rect.x+xy.x),y:Math.round(rect.y+xy.y)};
-    }
-   }
   }
   return null;
  },kind);
