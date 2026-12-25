@@ -60,3 +60,14 @@
 
 
 #cycloneRows .storm a{color:#a6edff;text-decoration:underline;overflow-wrap:anywhere;font-size:.82em} #cycloneRows .storm{overflow-wrap:anywhere}
+/* Cyclone-only operational card: always-visible source actions first. */
+#cycloneRows .cyclone-operational-summary{gap:.28em;padding:.62em}
+#cycloneRows .cyclone-advice-status{font-size:.78em;font-weight:800;color:#ffd078;letter-spacing:.055em}
+#cycloneRows .cyclone-operational-summary>a,#cycloneRows .storm>a{display:block;padding:.45em .6em;background:#0a2534;border:1px solid #39778b;border-radius:4px;font-weight:750;color:#c5f9ff;text-decoration:none}
+#cycloneRows .cyclone-full-advice{font-size:.82em;color:#c9e0e7}
+#cycloneRows .cyclone-full-advice summary{cursor:pointer;color:#a6edff;font-weight:700}
+#cycloneRows .cyclone-full-advice span{display:block;font-size:1em;margin:.32em 0}
+#cycloneRows .empty a{display:block;color:#a6edff;margin-top:.5em}
+
+#cycloneRows .cyclone-official-graphic{padding:.35em;background:#102c3d;border-radius:4px}
+#cycloneRows .cyclone-official-graphic img{max-width:100%;height:auto}

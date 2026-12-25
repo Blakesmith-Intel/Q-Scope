@@ -31,12 +31,15 @@ let browser;
 try{
  browser=await chromium.launch({args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
  const context=await browser.newContext({viewport:{width:1440,height:900}});
- const index={status:"active",checkedUtc:new Date().toISOString(),headlines:snapshot.advices.map(a=>({headline:"Tropical Cyclone Advice",url:a.adviceUrl})),trackMaps:snapshot.advices.map(a=>({headline:"Tropical Cyclone Forecast Track Map – Qld",url:a.trackMapUrl}))};
+ let index={status:"active",checkedUtc:new Date().toISOString(),headlines:snapshot.advices.map(a=>({headline:"Tropical Cyclone Advice",url:a.adviceUrl})),trackMaps:snapshot.advices.map(a=>({headline:"Tropical Cyclone Forecast Track Map – Qld",url:a.trackMapUrl}))};
+ let sourceIndexUnavailable=false,sourceDetailUnavailable=false;
  await context.route("**/*",route=>{
   const url=route.request().url();
   if(url.startsWith(origin))return route.continue();
-  if(url.includes("/bom-cyclone-products"))return route.fulfill({status:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*"},body:raw});
-  if(url.includes("/bom-official-warning-polygons"))return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({schema:"StormTrackerOfficialBoMWarningPolygonsV1",status:"no-verified-current-polygons",warnings:[],stormCells:[],products:{},cycloneWarnings:index})});
+  if(url.includes("/bom-cyclone-products"))return route.fulfill({status:sourceDetailUnavailable?503:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*"},body:raw});
+  if(url.includes("/bom-official-warning-polygons"))return route.fulfill({status:sourceIndexUnavailable?503:200,contentType:"application/json",body:JSON.stringify({schema:"StormTrackerOfficialBoMWarningPolygonsV1",status:"no-verified-current-polygons",warnings:[],stormCells:[],products:{},cycloneWarnings:index})});
+  if(url.includes("/bom-official-warning-editions"))return route.fulfill({status:sourceIndexUnavailable?503:200,contentType:"application/json",body:JSON.stringify({schema:"QScopeBoMWarningEditionsV1",cycloneWarnings:index,products:{},activeCodes:[]})});
+  if(url.includes("www.bom.gov.au/fwo/IDQ65001.png"))return route.fulfill({status:200,contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ncL8AAAAASUVORK5CYII=","base64")});
   // No unrelated external network, no production writes.
   return route.fulfill({status:503,contentType:"application/json",body:"{}"});
  });
@@ -46,13 +49,26 @@ try{
  const card=board.locator("#cycloneRows .storm");
  assert.equal(await card.count(),snapshot.advices.length);
  assert((await card.first().textContent()).includes("Next advice:"));
- assert.equal(await card.first().locator("a").count(),2);
+ assert.equal(await card.first().locator(":scope > a").count(),2);
+ assert(await card.first().locator(":scope > a").first().isVisible());
  if(published){
   assert((await card.first().textContent()).includes("published fixes"));
-  assert.equal(await card.first().locator("a").last().getAttribute("href"),snapshot.publishedTracks[0].trackMapUrl);
+  assert.equal(await card.first().locator(":scope > a").last().getAttribute("href"),snapshot.publishedTracks[0].trackMapUrl);
  }
  assert.equal(await board.locator(".panel").count(),8);
  assert.equal(await board.locator("#cycloneStatus .health").getAttribute("data-kind"),"ok");
+ // Reload with warning-index failure: cyclone source must still independently populate.
+ sourceIndexUnavailable=true;
+ await board.reload();
+ await board.waitForFunction(()=>document.querySelector("#cycloneRows .storm")?.textContent.includes("Intensity:"));
+ assert.equal(await card.count(),snapshot.advices.length);
+ sourceIndexUnavailable=false;
+ // The original graphic is a direct official BoM image, not a proxy/recreated cone.
+ if(await card.first().locator(".cyclone-official-graphic").count()){
+  await card.first().locator(".cyclone-official-graphic summary").click();
+  await board.waitForFunction(()=>document.querySelector(".cyclone-official-graphic img")?.src.includes("bom.gov.au/fwo/IDQ65001.png"));
+ }
+ assert(await card.first().locator(":scope > a").first().isVisible());
  await board.setViewportSize({width:390,height:844});
  assert(await card.first().isVisible());
  assert.deepEqual(errors,[],"Packaged wallboard JS failures");
@@ -75,6 +91,8 @@ try{
   const {viewer}=cycloneQA;
   const ds=viewer.dataSources.get(1);const entities=ds.entities.values;
   if(!entities.some(e=>e.name.includes("forecast_fix")))throw Error("No forecast fixes");
+  if(!entities.some(e=>e.name.includes("forecast_fix")&&e.label?.text?.getValue()?.includes("AEST")))throw Error("No actual forecast date/time labels");
+  if(!entities.some(e=>e.name.includes("observed_fix")&&e.label?.text?.getValue()?.includes("current")))throw Error("Missing highlighted observed position");
   if(window.expectedPublishedTrack){
    if(!entities.some(e=>e.name.includes("connected published forecast fixes")))throw Error("No published fix connector");
    if(entities.some(e=>e.name.includes("likely-tracks area")))throw Error("Forecast points were incorrectly drawn as an official cone");
@@ -92,6 +110,7 @@ try{
  });
  assert(count>0);
  assert.equal(await map.locator("#internalLiveCycloneMapStamp").isVisible(),true);
+ assert(/Amber: BoM cyclone watch|Red area: BoM cyclone warning/.test(await map.locator("#internalLiveCycloneMapStamp").textContent()));
  await map.evaluate(()=>{const {viewer,ctrl,other}=cycloneQA;ctrl.destroy();if(viewer.dataSources.length!==1||viewer.dataSources.get(0)!==other)throw Error("Unrelated datasource changed");});
  assert.deepEqual(mapErrors,[],"Real Cesium render failures");
  console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));

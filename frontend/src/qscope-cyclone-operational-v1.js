@@ -145,10 +145,34 @@ export async function fetchLiveCycloneSnapshot(fetchRef=fetch,{nowMs=Date.now(),
  return validateLiveCycloneSnapshot(JSON.parse(raw),{nowMs});
 }
 export const cycloneMapCode=advice=>advice?.trackMapProduct??codeFromUrl(advice?.trackMapUrl);
+// The index heartbeat is not authority for invalidating a verified current
+// bulletin. Retain only unexpired products if an upstream read fails; a
+// verified clear or a new source edition takes precedence.
+export function reconcileCycloneProducts(previous,incoming,{nowMs=Date.now()}={}){
+ const current=x=>Date.parse(x?.expiresUtc)>nowMs;
+ const advice=(incoming.adviceStatus==="unavailable"?previous?.advices??[]:incoming.advices).filter(current);
+ const fresh=new Map(incoming.storms.filter(current).map(s=>[s.systemId,s]));
+ if(incoming.trackStatus==="unavailable")for(const old of previous?.storms??[]){
+  if(!current(old)||old.geometrySource==="advice-polygons-only")continue;
+  const replacement=fresh.get(old.systemId);
+  if(!replacement||replacement.geometrySource==="advice-polygons-only")fresh.set(old.systemId,old);
+ }
+ const storms=[...fresh.values()].map(s=>{
+  const a=advice.find(a=>a.systemId===s.systemId);
+  const retained=s.features.filter(f=>!f.expiresUtc||Date.parse(f.expiresUtc)>nowMs);
+  // A current verified/partly verified advice edition supersedes prior advice
+  // polygons (including explicit empty warning areas), but does not replace GML cones.
+  const areas=a?.warningAreas?.filter(f=>!f.expiresUtc||Date.parse(f.expiresUtc)>nowMs)??[];
+  const replacedRoles=new Set(areas.map(f=>f.role));
+  const keep=f=>a?.warningAreaStatus==="verified"?!["watch_area","warning_area"].includes(f.role):!replacedRoles.has(f.role);
+  return {...s,features:a&&a.warningAreaStatus!=="unavailable"?[...retained.filter(keep),...areas]:retained};
+ });
+ return {...incoming,advices:advice,storms};
+}
 export function cycloneSystemRows(data,{index=null,nowMs=Date.now()}={}){
  const allowed=index?new Set((index.headlines??[]).map(w=>codeFromUrl(w.url)).filter(Boolean)):null;
  const advices=(data?.advices??[]).filter(a=>Date.parse(a.expiresUtc)>nowMs&&(!allowed||allowed.has(a.productId)));
- const storms=(data?.storms??[]).filter(s=>Date.parse(s.expiresUtc)>nowMs);
+ const storms=(data?.storms??[]).filter(s=>Date.parse(s.expiresUtc)>nowMs).map(s=>({...s,features:s.features.filter(f=>!f.expiresUtc||Date.parse(f.expiresUtc)>nowMs)})).filter(s=>s.features.length);
  const rows=new Map();
  for(const a of advices)rows.set(a.systemId,{systemId:a.systemId,advice:a,storm:null});
  for(const s of storms){
@@ -160,39 +184,66 @@ export function cycloneSystemRows(data,{index=null,nowMs=Date.now()}={}){
 const stamp=t=>new Date(t).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";
 export function renderCycloneSystemCard(documentRef,row){
  const el=(tag,v)=>{const n=documentRef.createElement(tag);if(v!=null)n.textContent=v;return n;};
- const node=el("div");node.className="storm";node.dataset.systemId=row.systemId;
+ const node=el("div");node.className="storm cyclone-operational-summary";node.dataset.systemId=row.systemId;
  const a=row.advice,s=row.storm;
  const title=a?.name||s?.cycloneName||row.systemId;
  node.append(el("strong",title));
- const info=(label,value)=>{if(value)node.append(el("span",label+": "+value));};
+ const info=(label,value,parent=node)=>{if(value)parent.append(el("span",label+": "+value));};
  const link=(label,url)=>{const safe=safeBomLink(url);if(!safe)return;const x=el("a",label);x.href=safe;x.target="_blank";x.rel="noopener noreferrer";node.append(x);};
+ const fixes=(s?.features??[]).filter(f=>f.role==="forecast_fix"&&Number.isInteger(f.category)&&f.validUtc);
+ const peak=fixes.reduce((best,f)=>!best||f.category>best.category?f:best,null);
+ const current=(s?.features??[]).filter(f=>f.role==="observed_fix"&&f.validUtc).sort((a,b)=>Date.parse(b.validUtc)-Date.parse(a.validUtc))[0];
+ const categories=f=>f.category===0?"Tropical low":f.category==null?"Unclassified":"Category "+f.category;
  if(a){
-  info("BoM advice",a.adviceNumber||a.productId);
-  info("Issued",stamp(a.issueUtc));info("Headline",a.headline);
-  info("Intensity",a.intensity);info("Location",a.location);info("Movement",a.movement);
+  const status=el("b",!/^(?:none\.?|nil|no warning)$/i.test(a.warningZone?.trim())&&a.warningZone?"CYCLONE WARNING":!/^(?:none\.?|nil|no watch)$/i.test(a.watchZone?.trim())&&a.watchZone?"CYCLONE WATCH":"CYCLONE ADVICE");
+  status.className="cyclone-advice-status";node.append(status);
+  info("Issued",stamp(a.issueUtc));
+ }else info("Advice","Current bulletin not verified");
+ // Put useful actions ahead of the long advisory text. Both are direct official links.
+ if(a)link("BoM warning advice",a.adviceUrl);
+ const mapLink=s?.trackMapUrl??a?.trackMapUrl;
+ if(mapLink)link("BoM forecast track map",mapLink);
+ // Verified official QLD track-page HTML links IDQ65002 to image IDQ65001.
+ // No image proxy, georeferencing or republishing: display directly from BoM
+ // only when the operator expands it. Its live edition may update separately.
+ if((s?.productId==="IDQ65002"||cycloneMapCode(a)==="IDQ65002")&&mapLink){
+  const graphic=el("details");graphic.className="cyclone-full-advice cyclone-official-graphic";
+  graphic.append(el("summary","View full official track graphic"));
+  const imageUrl="https://www.bom.gov.au/fwo/IDQ65001.png";
+  const anchor=el("a");anchor.href=imageUrl;anchor.target="_blank";anchor.rel="noopener noreferrer";
+  const img=el("img");img.alt="Current BoM official track graphic (including likely track area and wind extents when issued)";
+  img.style="display:block;width:100%;height:auto;max-width:640px;margin:5px 0";
+  anchor.append(img);graphic.append(anchor);
+  const source=el("span","Latest graphic directly from BoM; may update separately from the vector forecast. Select the image to enlarge.");
+  graphic.append(source);
+  graphic.addEventListener?.("toggle",()=>{if(graphic.open&&!img.src)img.src=imageUrl+"?edition="+encodeURIComponent(s?.issueUtc??a?.issueUtc??"current");});
+  img.addEventListener?.("error",()=>{img.hidden=true;source.textContent="Graphic could not load; use the official forecast track map link above.";});
+  node.append(graphic);
+ }
+ if(a){
   info("Warning zone",a.warningZone);info("Watch zone",a.watchZone);
-  if(a.cancelledZone&&!/^none\.?$/i.test(a.cancelledZone))info("Cancelled zone",a.cancelledZone);
-  for(const i of a.details)if(!/^(?:intensity|location|movement):/i.test(i))info("Discussion",i);
-  for(const i of a.impacts)info("Hazards",i);
-  for(const i of a.recommendedAction)info("Recommended action",i);
-  info("Next advice",a.nextAdvice);
-  // Actions and all additional text are available on the original advice.
-  link("Original BoM advice",a.adviceUrl);
-  const mapLink=s?.trackMapUrl??(s&&s.geometrySource!=="advice-polygons-only"?a.trackMapUrl:OFFICIAL_CYCLONE_PAGE);
-  link(mapLink===OFFICIAL_CYCLONE_PAGE?"Official BoM cyclone maps":"Official forecast track map",mapLink);
- }else {info("Advice","No matching verified current advice");if(s?.trackMapUrl)link("Official forecast track map",s.trackMapUrl);}
+ }
+ if(peak)info("Forecast peak",categories(peak)+" · "+stamp(peak.validUtc));
+ if(a){info("Intensity",a.intensity);info("Movement",a.movement);info("Location",a.location);}
+ if(current&&!a){const [lon,lat]=current.geometry.coordinates;info("Current position",categories(current)+" · "+Math.abs(lat).toFixed(1)+"° "+(lat<0?"S":"N")+", "+Math.abs(lon).toFixed(1)+"° "+(lon<0?"W":"E"));}
+ if(a?.nextAdvice)info("Next advice",a.nextAdvice);
  if(s){
-  if(s.geometrySource==="advice-polygons-only")info("Track","Forecast source unavailable; current original advice geometry shown");
-  else info("BoM issued forecast",stamp(s.issueUtc));
-  if(s.geometrySource==="published-forecast-fixes"){
-   info("Track",s.features.filter(f=>f.role.endsWith("_fix")).length+" published fixes; official forecast cone available on linked BoM map");
-  }
+  if(s.geometrySource==="advice-polygons-only")info("Track","Forecast unavailable");
+  else info("Track",fixes.length+(current?1:0)+" published fixes · issued "+stamp(s.issueUtc));
   const roles=[...new Set(s.features.filter(f=>["watch_area","warning_area"].includes(f.role)).map(f=>f.role))];
-  if(roles.length)info("Issued areas",roles.map(r=>r==="watch_area"?"Watch":"Warning").join(" and ")+" · official BoM polygons");
-  if(a?.warningAreaStatus==="partial")info("Warning geometry","Partial source coverage");
-  const fix=s.features.filter(f=>f.role==="observed_fix").sort((a,b)=>Date.parse(b.validUtc)-Date.parse(a.validUtc))[0];
-  if(fix&&!a){const [lon,lat]=fix.geometry.coordinates;info("Observed position",(fix.category?"Category "+fix.category+" · ":"")+Math.abs(lat).toFixed(1)+"° "+(lat<0?"S":"N")+", "+Math.abs(lon).toFixed(1)+"° "+(lon<0?"W":"E"));}
- }else info("Track","Issued forecast geometry unavailable");
+  if(roles.length)info("Issued areas",roles.map(r=>r==="watch_area"?"Watch":"Warning").join(" and ")+" · original BoM polygons");
+  if(s.geometrySource==="published-forecast-fixes"&&!s.features.some(f=>f.role==="uncertainty_area"))info("Forecast cone","See linked official BoM map");
+  if(a?.warningAreaStatus!=="verified")info("Warning geometry","Source coverage incomplete");
+ }else info("Track","Forecast data unavailable; use official map link");
+ if(a){
+  const detail=el("details");detail.className="cyclone-full-advice";detail.append(el("summary","Full warning details"));
+  info("BoM advice",a.adviceNumber||a.productId,detail);info("Headline",a.headline,detail);
+  if(a.cancelledZone&&!/^none\.?$/i.test(a.cancelledZone))info("Cancelled zone",a.cancelledZone,detail);
+  for(const i of a.details)if(!/^(?:intensity|location|movement):/i.test(i))info("Discussion",i,detail);
+  for(const i of a.impacts)info("Hazards",i,detail);
+  for(const i of a.recommendedAction)info("Recommended action",i,detail);
+  node.append(detail);
+ }
  return node;
 }
 export function renderCycloneIndexLinks(documentRef,index,matchedCodes=[]){

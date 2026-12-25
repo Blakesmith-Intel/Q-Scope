@@ -99,7 +99,7 @@ function readWarningAreas(region,{nowMs,issue,expires}){
   if(at.type!=="TCW"||!["WATCH","WARN"].includes(at.urgency)||at.phase==="CAN"||at.severity==="CAN")continue;
   const role=at.urgency==="WATCH"?"watch_area":"warning_area";
   try{
-   if(!["NEW","CON","EXT","EXA","EXB","UPG","COR","ROU"].includes(at.phase))throw Error("Unverified TCW hazard phase");
+   if(!["NEW","CON","REN","EXT","EXA","EXB","UPG","COR","ROU"].includes(at.phase))throw Error("Unverified TCW hazard phase");
    const validFromUtc=iso(at["start-time-utc"]),expiresUtc=iso(at["end-time-utc"]);
    const start=Date.parse(validFromUtc),end=Date.parse(expiresUtc);
    if(start>nowMs||end<=nowMs||end<=start||Math.abs(start-issue)>86400000||end>expires+300000)throw Error("Invalid TCW hazard validity");

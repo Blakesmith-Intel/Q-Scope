@@ -22,6 +22,16 @@ const get=async url=>{calls++;assert(["https://www.bom.gov.au/fwo/"+code+".xml",
 const a=await decodeBoMCycloneAdvice(code,bytes(example),{nowMs});assert.equal(a.headline,"Synthetic watch & test");assert.equal(a.systemId,"AU_TEST_04U");assert.equal(a.trackMapProduct,"IDQ65002");assert.equal(a.movement,"test");
 for(const invalid of [example.replace("AU_TEST_04U</incident-id>","OTHER</incident-id>"),example.replace("<status>O</status>","<status>T</status>"),example.replace("<identifier>IDQ20023</identifier>","<identifier>IDQ20026</identifier>"),example.replace("</warning>","</notwarning>"),"<!DOCTYPE product>"+example])await assert.rejects(decodeBoMCycloneAdvice(code,bytes(invalid),{nowMs}));
 assert.equal(await decodeBoMCycloneAdvice(code,bytes(example),{nowMs:Date.parse("2026-12-26T00:00:00Z")}),null);
+// Actual edition-2 metadata: original REN (renewed) phase, unchanged WATCH
+// multipolygon; WARN is explicitly empty, cancellation must not render.
+const renewed=example.replaceAll('phase="NEW"','phase="REN"').replace('</area>',hazard("PAST",wkt).replace('phase="NEW"','phase="CAN"')+'</area>');
+const renewedAdvice=await decodeBoMCycloneAdvice(code,bytes(renewed),{nowMs});
+assert.equal(renewedAdvice.warningAreaStatus,"verified");
+assert.deepEqual(renewedAdvice.warningAreas,a.warningAreas);
+assert.equal(renewedAdvice.warningAreas.length,1);
+assert.equal(renewedAdvice.warningAreas[0].role,"watch_area");
+const unknownPhase=await decodeBoMCycloneAdvice(code,bytes(example.replaceAll('phase="NEW"','phase="UNKNOWN"')),{nowMs});
+assert.equal(unknownPhase.warningAreaStatus,"unavailable");
 const opts={nowMs,fetchImpl:get,indexFetcher:async()=>active};
 const headers=()=>new Headers({"Access-Control-Allow-Origin":"https://blakesmith-intel.github.io"});
 const request=new Request("https://relay.invalid/bom-cyclone-products");
