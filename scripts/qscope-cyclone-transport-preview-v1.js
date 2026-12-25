@@ -43,6 +43,13 @@ async function inspect(name,url){
    m.root=text.match(/<(?:[A-Za-z]+:)?([A-Za-z][\w-]*)(?:\s|>)/)?.[1]??null;
    m.elementNames=[...new Set(Array.from(text.matchAll(/<([A-Za-z_][\w.:-]*)[\s>]/g),m=>m[1]))].slice(0,60);
    m.typedFields=[...new Set(Array.from(text.matchAll(/\btype=["']([^"']+)["']/g),m=>m[1]))].slice(0,70);
+   if(name==="trackXml"){
+    const fields=["timezone","analysis_time","issue_time","date_plus0","date_plus6","latitude_plus0","longitude_plus0","category_name_plus0","category_name_plus48","position_acc_km_plus0","disturbance_id","image"];
+    m.fieldShape=Object.fromEntries(fields.map(k=>{
+     const re=new RegExp(String.raw`<(text|element)\b([^>]*\btype=["']${k}["'][^>]*)>([\s\S]*?)</\1>`,"i");
+     const hit=text.match(re);return [k,hit?{tag:hit[1],attrs:hit[2].slice(0,160),value:k==="image"?"<length "+hit[3].length+">":hit[3].slice(0,100)}:null];
+    }));
+   }
    m.hasForecastFields=/forecast|latitude|longitude|fixTime|fix_type|disturbance_id/i.test(text);
   }
   m.originalAdvice=/<identifier>\s*IDQ20023\s*<\/identifier>/.test(text)&&/<incident-id>[^<]+<\/incident-id>/.test(text)&&/Bureau of Meteorology/i.test(text);
@@ -66,7 +73,7 @@ export default{
   const rows=await Promise.all(Object.entries(TARGETS).map(async([name,url])=>[name,await inspect(name,url)]));
   const snap=await currentCycloneSnapshot();
   const adviceValidation={status:snap.adviceStatus,complete:snap.adviceComplete,systems:snap.advices.map(a=>({id:a.systemId,code:a.productId,issueUtc:a.issueUtc,expiresUtc:a.expiresUtc,sha256:a.sourceSha256,detailFields:["intensity","movement","location","warningZone","watchZone","impacts","recommendedAction"].filter(k=>Boolean(a[k]?.length))}))};
-  return Response.json({adviceValidation,preview:true,version:"official-track-source-v3",checkedUtc:new Date().toISOString(),products:Object.fromEntries(rows)},{headers:{"Cache-Control":"no-store"}});
+  return Response.json({adviceValidation,preview:true,version:"official-track-shape-v4",checkedUtc:new Date().toISOString(),products:Object.fromEntries(rows)},{headers:{"Cache-Control":"no-store"}});
  }
 }
 

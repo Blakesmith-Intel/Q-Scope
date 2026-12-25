@@ -14,7 +14,8 @@ for(const old of reference.advices){
  // Match identity, issue and core fields when same original edition.
  assert(parsed&&parsed.systemId===old.systemId);
  if(parsed.sourceSha256===old.sourceSha256){
-  for(const k of ["issueUtc","expiresUtc","intensity","location","movement","warningZone","watchZone","headline","adviceNumber"])assert.equal(parsed[k],old[k],k);
+  for(const k of ["issueUtc","expiresUtc"])assert.equal(Date.parse(parsed[k]),Date.parse(old[k]),k);
+  for(const k of ["intensity","location","movement","warningZone","watchZone","headline","adviceNumber"])assert.equal(parsed[k],old[k],k);
  }else assert(Date.parse(parsed.issueUtc)>=Date.parse(old.issueUtc),"Source rolled backwards");
  sources.set(old.productId,raw);
 }
