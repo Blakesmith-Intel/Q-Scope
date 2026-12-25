@@ -1,0 +1,15 @@
+name: Cyclone live event transport validation (isolated)
+on:
+  push:
+    branches: [fix/cyclone-live-ingestion-20261225]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify current BoM cyclone publications without persisting raw data
+        run: python3 scripts/probe-cyclone-live-event-20261225.py
