@@ -11,7 +11,7 @@ const TARGETS=Object.freeze({
 const MAX=3000000;
 async function inspect(name,url){
  try{
-  const r=await fetch(url,{headers:{Accept:"application/xml,text/xml,text/html,*/*",Origin:"https://blakesmith-intel.github.io"},redirect:"manual",signal:AbortSignal.timeout(12000),cf:{cacheEverything:false,cacheTtl:0}});
+  const r=await fetch(url,{headers:{Accept:name==="warningIndex"?"text/html":"application/xml,text/xml"},redirect:"manual",signal:AbortSignal.timeout(12000),cf:{cacheEverything:true,cacheTtl:75}});
   const m={status:r.status,cors:r.headers.get("access-control-allow-origin"),contentType:r.headers.get("content-type")};
   if(!r.ok)return m;
   const reader=r.body.getReader();let length=0,chunks=[];
