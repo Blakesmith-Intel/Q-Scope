@@ -78,7 +78,7 @@ try{
  // Network failure must remove expired/unverified geometry, never report all-clear.
  responseStatus=503;
  scheduled();
- await awaitCondition(()=>layers[1].entities.values.length===0&&state().includes("Unable to verify"),"Unavailable source retained geometry");
+ await awaitCondition(()=>layers[1].entities.values.length===0&&state().includes("warning status not checked"),"Unavailable source retained geometry");
  assert(!state().includes("No current warnings"));
  responseStatus=200;updateSnapshot({});
  scheduled();
