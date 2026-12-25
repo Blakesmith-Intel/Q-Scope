@@ -46,14 +46,27 @@ export function metEyeFitsTrack(plan,ctx){
   return matched>=Math.ceil(plan.fixes.length*.85);
 }
 export function createCycloneMetEyeOverlay({Cesium,viewer,documentRef=document,fetchRef=fetch,now=()=>new Date(),onStatus=()=>{}}){
-  let layer=null,key=null,attemptKey=null,sequence=0,controller=null,checkedAt=0;
+  let layer=null,key=null,attemptKey=null,sequence=0,controller=null,checkedAt=0,selection=null;
   function remove(){
     if(layer){viewer.imageryLayers.remove(layer,true);layer=null;}
-    key=null;checkedAt=0;
+    key=null;checkedAt=0;selection=null;
   }
   function clear(){
     sequence++;controller?.abort();controller=null;attemptKey=null;remove();
     viewer.scene.requestRender();
+  }
+  // Imagery providers are not Cesium pickable entities. Retain the exact
+  // source canvas and geographic bounds for a single-pixel hit test.
+  // Transparent pixels (including areas inside the tile bounding rectangle)
+  // never select a cyclone; no inferred cone or extra network requests.
+  function hitTest(lon,lat){
+    if(!selection||!layer?.show||!(layer.alpha>0)||Date.parse(selection.expiresUtc)<=now().getTime())return null;
+    const {plan,ctx}=selection;
+    if(!Number.isFinite(lon)||!Number.isFinite(lat)||lon<plan.west||lon>=plan.east||lat<=plan.south||lat>plan.north)return null;
+    const x=Math.floor((lon-plan.west)/(plan.east-plan.west)*ctx.canvas.width);
+    const y=Math.floor((plan.north-lat)/(plan.north-plan.south)*ctx.canvas.height);
+    if(x<0||y<0||x>=ctx.canvas.width||y>=ctx.canvas.height||ctx.getImageData(x,y,1,1).data[3]===0)return null;
+    return {systemId:selection.systemId,issueUtc:selection.issueUtc};
   }
   async function update(storm){
     const plan=planMetEyeCycloneTiles(storm,now().getTime());
@@ -107,6 +120,7 @@ export function createCycloneMetEyeOverlay({Cesium,viewer,documentRef=document,f
         // source vector features and labels.
         layer.alpha=.76;
         key=plan.key;checkedAt=now().getTime();attemptKey=null;
+        selection={plan,ctx,systemId:storm.systemId,issueUtc:storm.issueUtc,expiresUtc:storm.expiresUtc};
         viewer.scene.requestRender();
         onStatus(true);
         return true;
@@ -116,5 +130,5 @@ export function createCycloneMetEyeOverlay({Cesium,viewer,documentRef=document,f
       return false;
     }finally{clearTimeout(timeout);}
   }
-  return {update,clear,destroy:clear,get available(){return !!layer;}};
+  return {update,clear,hitTest,destroy:clear,get available(){return !!layer;}};
 }
