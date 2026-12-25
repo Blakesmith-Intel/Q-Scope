@@ -26,9 +26,9 @@ export async function relayCycloneMetEye(request,origin,corsHeaders,{fetchImpl=f
  try{
   const r=await fetchImpl(parsed.target,{redirect:"manual",signal:AbortSignal.timeout(8000),headers:{Accept:"image/png"},cf:{cacheEverything:true,cacheTtl:75}});
   if(!r.ok||r.redirected||!String(r.headers.get("content-type")).includes("image/png")||Number(r.headers.get("content-length")||0)>MAX)throw Error("Source HTTP "+r.status);
-  // Last-Modified is the tile time, not the forecast issuance time. Reject
-  // evidently older cached images, and independently compare the rendered
-  // source against the current published fixes in the browser.
+  // Last-Modified is the tile time, not the forecast issuance time. Pass it
+  // through for browser validation of visible pixels, including the special
+  // case of old canonical transparent tiles containing no weather data.
   const modified=Date.parse(r.headers.get("last-modified")??"");
   const bytes=new Uint8Array(await r.arrayBuffer());
   if(bytes.length<24||bytes.length>MAX||bytes[0]!==137||bytes[1]!==80||bytes[2]!==78||bytes[3]!==71||bytes[4]!==13||bytes[5]!==10||bytes[6]!==26||bytes[7]!==10)throw Error("Wrong image");

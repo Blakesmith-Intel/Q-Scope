@@ -184,7 +184,14 @@ def update(s):
       const e=hit.id??hit.primitive?.id;
       const data=pickData.get(e);
       if(!data||!layer.entities.contains(e))continue;
-      if(data.f.role.endsWith("_fix")){showPicked(data);return;}
+      if(data.f.role.endsWith("_fix")){
+        // A line or classification pick can overlap a nearby forecast label.
+        // Only give the fix precedence at its actual on-screen marker.
+        const position=e.position?.getValue(viewer.clock.currentTime);
+        const pixel=position&&Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene,position);
+        if(pixel&&Cesium.Cartesian2.distance(pixel,movement.position)<=11){showPicked(data);return;}
+        continue;
+      }
       lineOrArea??=data;
     }
     // Ground classification primitives can be absent from Cesium's pick

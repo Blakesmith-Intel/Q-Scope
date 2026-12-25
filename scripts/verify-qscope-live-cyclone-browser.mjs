@@ -180,23 +180,30 @@ try{
    // A ground-classification polygon may not be in the pick buffer.
    // Find a real projected interior point, away from a forecast marker,
    // and check that the globe ray lands at that same geographic point.
-   if(kind!=="fix"&&!e?.name?.endsWith("_fix")){
-    const globe=viewer.camera.pickEllipsoid(xy);
+   if(kind!=="fix"&&!hits.some(h=>owned.values.includes(h.id??h.primitive?.id)&&(h.id??h.primitive?.id).name?.endsWith("_fix"))){
+    const rounded=new Cesium.Cartesian2(Math.round(rect.x+xy.x)-rect.x,Math.round(rect.y+xy.y)-rect.y);
+    const globe=scene.globe.pick(viewer.camera.getPickRay(rounded),scene)??viewer.camera.pickEllipsoid(rounded);
     if(globe&&Cesium.Cartesian3.distance(globe,p)<3000){
-     if(kind==="cone"){
-      const pos=Cesium.Cartographic.fromCartesian(globe);
-      const overZone=owned.values.filter(v=>v.polygon&&/watch area|warning area/.test(v.name)).some(v=>{
-       const ring=v.polygon.hierarchy.getValue(viewer.clock.currentTime).positions.map(v=>Cesium.Cartographic.fromCartesian(v));
+     const pos=Cesium.Cartographic.fromCartesian(globe);
+     const inRing=ring=>{
        let inside=false;
        for(let i=0,j=ring.length-1;i<ring.length;j=i++){
         const a=ring[i],b=ring[j];
         if((a.latitude>pos.latitude)!==(b.latitude>pos.latitude)&&pos.longitude<(b.longitude-a.longitude)*(pos.latitude-a.latitude)/(b.latitude-a.latitude)+a.longitude)inside=!inside;
        }
        return inside;
-      });
+     };
+     const includes=v=>{
+      const hier=v.polygon.hierarchy.getValue(viewer.clock.currentTime);
+      return inRing(hier.positions.map(p=>Cesium.Cartographic.fromCartesian(p)))&&
+       !(hier.holes??[]).some(h=>inRing(h.positions.map(p=>Cesium.Cartographic.fromCartesian(p))));
+     };
+     if(!includes(entity))continue;
+     if(kind==="cone"){
+      const overZone=owned.values.filter(v=>v.polygon&&/watch area|warning area/.test(v.name)).some(includes);
       if(overZone)continue;
      }
-     return{x:rect.x+xy.x,y:rect.y+xy.y};
+     return{x:Math.round(rect.x+xy.x),y:Math.round(rect.y+xy.y)};
     }
    }
   }
@@ -207,7 +214,7 @@ try{
  assert(zone,"No actual pickable watch/warning polygon interior");
  await map.mouse.click(zone.x,zone.y);
  await detail.waitFor({state:"visible"});
- assert(/CYCLONE (WATCH|WARNING) AREA/.test(await detail.textContent()));
+ assert(/CYCLONE (WATCH|WARNING) AREA/.test(await detail.textContent()),"Picked unexpected cyclone role: "+await detail.locator(":scope > strong").textContent());
  assert((await detail.textContent()).includes("Intensity:"));
  assert.equal(await detail.locator(".cyclone-full-advice:not(.cyclone-official-graphic)").getAttribute("open"),"");
  assert(await detail.getByRole("link",{name:"BoM warning advice"}).isVisible());
