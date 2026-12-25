@@ -72,9 +72,9 @@ export default{
   if(u.pathname!=="/__qscope-cyclone-transport"||u.search||request.method!=="GET")return new Response("Not found",{status:404});
   const rows=await Promise.all(Object.entries(TARGETS).map(async([name,url])=>[name,await inspect(name,url)]));
   const snap=await currentCycloneSnapshot();
-  const adviceValidation={status:snap.adviceStatus,complete:snap.adviceComplete,systems:snap.advices.map(a=>({id:a.systemId,code:a.productId,issueUtc:a.issueUtc,expiresUtc:a.expiresUtc,sha256:a.sourceSha256,detailFields:["intensity","movement","location","warningZone","watchZone","impacts","recommendedAction"].filter(k=>Boolean(a[k]?.length))}))};
+  const adviceValidation={status:snap.adviceStatus,complete:snap.adviceComplete,systems:snap.advices.map(a=>({id:a.systemId,code:a.productId,issueUtc:a.issueUtc,expiresUtc:a.expiresUtc,sha256:a.sourceSha256,warningAreaStatus:a.warningAreaStatus,areaRoles:a.warningAreas.map(x=>x.role),detailFields:["intensity","movement","location","warningZone","watchZone","impacts","recommendedAction"].filter(k=>Boolean(a[k]?.length))}))};
   const trackValidation={status:snap.publishedTrackStatus,complete:snap.publishedTrackComplete,systems:snap.publishedTracks.map(t=>({id:t.systemId,code:t.productId,issueUtc:t.issueUtc,expiresUtc:t.expiresUtc,sha256:t.sourceSha256,fixCount:t.fixes.length,horizonHours:t.fixes.at(-1).leadHours,matchedAdvice:snap.advices.some(a=>a.systemId===t.systemId)}))};
-  return Response.json({adviceValidation,trackValidation,preview:true,version:"official-track-live-pair-v5",checkedUtc:new Date().toISOString(),products:Object.fromEntries(rows)},{headers:{"Cache-Control":"no-store"}});
+  return Response.json({adviceValidation,trackValidation,preview:true,version:"official-track-areas-v6",checkedUtc:new Date().toISOString(),products:Object.fromEntries(rows)},{headers:{"Cache-Control":"no-store"}});
  }
 }
 

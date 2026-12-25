@@ -44,6 +44,21 @@ function validatePublishedTrack(p,nowMs){
  return {systemId:p.systemId,cycloneName:p.name,productId:mapId,issueUtc:p.issueUtc,expiresUtc:p.expiresUtc,
    sourceUrl:p.sourceUrl,trackMapUrl:p.trackMapUrl,geometrySource:"published-forecast-fixes",features};
 }
+function adviceAreas(a,nowMs){
+ if(a.warningAreaStatus==="unavailable"||!Array.isArray(a.warningAreas)||a.warningAreas.length>12||!["verified","partial","unavailable"].includes(a.warningAreaStatus)){
+  return {status:"unavailable",features:[]};
+ }
+ const features=[];let bad=false;
+ for(const p of a.warningAreas){
+  const from=parsedTime(p?.validFromUtc),end=parsedTime(p?.expiresUtc);
+  if(!["watch_area","warning_area"].includes(p?.role)||!Number.isFinite(from)||!Number.isFinite(end)||
+   from>nowMs||end<=nowMs||end<=from||end>parsedTime(a.expiresUtc)+300000||
+   !isOfficialCycloneGeometry(p.geometry,p.role)){bad=true;continue;}
+  features.push({role:p.role,geometry:p.geometry,validUtc:p.validFromUtc,expiresUtc:p.expiresUtc,
+   sourceProductId:a.productId,sourceIssueUtc:a.issueUtc,geometrySource:"advice-wkt",areaKey:null,leadHours:null,category:null});
+ }
+ return {status:bad?features.length?"partial":"unavailable":a.warningAreaStatus,features};
+}
 export function validateLiveCycloneSnapshot(snapshot,{nowMs=Date.now()}={}){
  const blank={adviceStatus:"unavailable",trackStatus:"unavailable",advices:[],storms:[]};
  const generated=parsedTime(snapshot?.generatedUtc);
@@ -68,7 +83,9 @@ export function validateLiveCycloneSnapshot(snapshot,{nowMs=Date.now()}={}){
     invalid=true;continue;
    }
    if(expires<=nowMs){invalid=true;continue;}
-   seen.add(a.systemId);advices.push(a);
+   seen.add(a.systemId);
+   const issuedAreas=adviceAreas(a,nowMs);
+   advices.push({...a,warningAreaStatus:issuedAreas.status,warningAreas:issuedAreas.features});
   }
   if(snapshot.adviceStatus==="active")adviceStatus=advices.length?(invalid||!snapshot.adviceComplete?"partial":"active"):"unavailable";
   else if(snapshot.adviceStatus==="no-active-products"&&snapshot.adviceComplete&&!snapshot.advices.length)adviceStatus="no-active-products";
@@ -103,6 +120,19 @@ export function validateLiveCycloneSnapshot(snapshot,{nowMs=Date.now()}={}){
   if(storms.length)trackStatus=bad||!snapshot.publishedTrackComplete||original.status==="active-partial"?"active-partial":"active";
   else if(snapshot.publishedTrackStatus==="no-active-products"&&snapshot.publishedTrackComplete&&!bad)trackStatus="no-active-products";
   else trackStatus="unavailable";
+ }
+ // Advice geometry is an independently expiring source, and remains
+ // useful even when the map XML is unavailable. Never create a track from it.
+ for(const a of advices){
+  if(!a.warningAreas.length)continue;
+  let s=storms.find(x=>x.systemId===a.systemId);
+  if(!s){
+   s={systemId:a.systemId,cycloneName:a.name,productId:a.productId,issueUtc:a.issueUtc,expiresUtc:a.expiresUtc,
+    sourceUrl:a.sourceUrl,geometrySource:"advice-polygons-only",features:[]};
+   storms.push(s);
+  }
+  const roles=new Set(a.warningAreas.map(f=>f.role));
+  s.features=[...s.features.filter(f=>!roles.has(f.role)),...a.warningAreas];
  }
  return {adviceStatus,trackStatus,advices,storms,polygonStatus:storms.some(s=>s.features.some(f=>["uncertainty_area","warning_area","watch_area"].includes(f.role)))?"available":"unavailable"};
 }
@@ -148,14 +178,18 @@ export function renderCycloneSystemCard(documentRef,row){
   info("Next advice",a.nextAdvice);
   // Actions and all additional text are available on the original advice.
   link("Original BoM advice",a.adviceUrl);
-  const mapLink=s?.trackMapUrl??(s?a.trackMapUrl:OFFICIAL_CYCLONE_PAGE);
+  const mapLink=s?.trackMapUrl??(s&&s.geometrySource!=="advice-polygons-only"?a.trackMapUrl:OFFICIAL_CYCLONE_PAGE);
   link(mapLink===OFFICIAL_CYCLONE_PAGE?"Official BoM cyclone maps":"Official forecast track map",mapLink);
  }else {info("Advice","No matching verified current advice");if(s?.trackMapUrl)link("Official forecast track map",s.trackMapUrl);}
  if(s){
-  info("BoM issued forecast",stamp(s.issueUtc));
+  if(s.geometrySource==="advice-polygons-only")info("Track","Forecast source unavailable; current original advice geometry shown");
+  else info("BoM issued forecast",stamp(s.issueUtc));
   if(s.geometrySource==="published-forecast-fixes"){
-   info("Track",s.features.filter(f=>f.role.endsWith("_fix")).length+" published fixes; official warning/cone polygons not available on Q-Scope map");
+   info("Track",s.features.filter(f=>f.role.endsWith("_fix")).length+" published fixes; official forecast cone available on linked BoM map");
   }
+  const roles=[...new Set(s.features.filter(f=>["watch_area","warning_area"].includes(f.role)).map(f=>f.role))];
+  if(roles.length)info("Issued areas",roles.map(r=>r==="watch_area"?"Watch":"Warning").join(" and ")+" · official BoM polygons");
+  if(a?.warningAreaStatus==="partial")info("Warning geometry","Partial source coverage");
   const fix=s.features.filter(f=>f.role==="observed_fix").sort((a,b)=>Date.parse(b.validUtc)-Date.parse(a.validUtc))[0];
   if(fix&&!a){const [lon,lat]=fix.geometry.coordinates;info("Observed position",(fix.category?"Category "+fix.category+" · ":"")+Math.abs(lat).toFixed(1)+"° "+(lat<0?"S":"N")+", "+Math.abs(lon).toFixed(1)+"° "+(lon<0?"W":"E"));}
  }else info("Track","Issued forecast geometry unavailable");

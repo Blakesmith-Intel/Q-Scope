@@ -10,7 +10,7 @@ def once(s,a,b):
 
 def update(s):
     s=once(s,'import {validateInternalCycloneSnapshot}\n from "./internal-cyclone-feed-v1.js";',
-      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261225-cyclone-v3";')
+      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261225-cyclone-v4";')
     s=once(s,'let visibleIds=new Set(),previousIds=new Set();',
       'let visibleIds=new Set(),previousIds=new Set(),liveData=null;')
     s=once(s,'visibleIds.clear();previousIds.clear();systemCards.replaceChildren();',
@@ -19,6 +19,9 @@ def update(s):
       'if(["uncertainty_area","watch_area","warning_area"].includes(f.role)){\n'
       '        const zone=f.role!=="uncertainty_area";\n'
       '        const tint=f.role==="warning_area"?Cesium.Color.fromCssColorString("#e87529"):f.role==="watch_area"?Cesium.Color.fromCssColorString("#ffc369"):f.areaKey==="72"?shade72:shade120;')
+    s=once(s,'for(const f of s.features){\n      if([', 'for(const f of s.features){\n      if(f.expiresUtc&&Date.parse(f.expiresUtc)<=now().getTime())continue;\n      if([')
+    s=once(s,'description:provenance,\n            polygon:', 'description:f.geometrySource==="advice-wkt"?"Original BoM advice "+f.sourceProductId+" · issued "+fmt(f.sourceIssueUtc)+" · expires "+fmt(f.expiresUtc):provenance,\n            polygon:')
+    s=once(s,'["forecast_fix","forecast_track","uncertainty_area"].includes(f.role)', '["forecast_fix","forecast_track","uncertainty_area","watch_area","warning_area"].includes(f.role)')
     s=once(s,'name:s.cycloneName+" · genuine issued "+f.areaKey+"h likely-tracks area",',
       'name:s.cycloneName+" · "+(zone?f.role.replace("_"," "):"genuine issued "+f.areaKey+"h likely-tracks area"),')
     s=once(s,'material:tint.withAlpha(f.areaKey==="72"?.20:.10),',
@@ -28,6 +31,10 @@ def update(s):
     # The line between fixes is a display aid, not original GML or a polygon.
     s=once(s,'name:s.cycloneName+" · "+f.role,\n          description:provenance,polyline:{',
       'name:s.cycloneName+" · "+(f.geometrySource==="published-fix-connector"?"connected published forecast fixes":f.role),\n          description:provenance+(f.geometrySource==="published-fix-connector"?" · Q-Scope connections between BoM fixes; not an official path polygon":""),polyline:{')
+    s=once(s,'description:provenance,polyline:{\n                positions:Cesium.Cartesian3.fromDegreesArray(ring.flat()),',
+      'description:f.geometrySource==="advice-wkt"?"Original BoM advice "+f.sourceProductId+" · issued "+fmt(f.sourceIssueUtc)+" · expires "+fmt(f.expiresUtc):provenance,polyline:{\n                positions:Cesium.Cartesian3.fromDegreesArray(ring.flat()),')
+    s=once(s,'mapStamp.textContent="BoM ISSUED FORECASTS · "+displayed.length+',
+      'mapStamp.textContent=(displayed.some(s=>s.features.some(f=>f.geometrySource==="advice-wkt"))?"BoM ISSUED TRACKS & WARNING AREAS · ":"BoM ISSUED FORECASTS · ")+displayed.length+')
     s=once(s,'description:provenance+" · fix "+fmt(f.validUtc),',
       'description:provenance+" · fix "+fmt(f.validUtc)+(f.accuracyKm!=null?" · BoM position accuracy "+f.accuracyKm+" km":"")+(f.categoryLabel?" · "+f.categoryLabel:""),')
     s=once(s,'material:future?forecast:observed.withAlpha(.7)}});',
@@ -54,7 +61,8 @@ def update(s):
       options();
       const warningText=parsed.adviceStatus==="no-active-products"?"No current warnings":
         ["active","partial"].includes(parsed.adviceStatus)?parsed.advices.length+" verified current advice(s)":"Cyclone advice details unavailable";
-      const trackText=storms.length?storms.length+" source-issued forecast(s)":parsed.trackStatus==="no-active-products"?"No current issued forecasts":"Cyclone forecast feed unavailable";
+      const forecasts=storms.filter(s=>s.geometrySource!=="advice-polygons-only").length;
+      const trackText=forecasts?forecasts+" source-issued forecast(s)":parsed.trackStatus==="no-active-products"?"No current issued forecasts":"Cyclone forecast feed unavailable";
       status.textContent=warningText+" · "+trackText+
         (parsed.adviceStatus==="partial"||parsed.trackStatus==="active-partial"?" · Partial source coverage":"");
 '''+s[b:]
@@ -69,7 +77,7 @@ def apply(site,front):
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261225-v3'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261225-v4'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 

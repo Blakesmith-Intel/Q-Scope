@@ -7,7 +7,7 @@ const SOURCE="https://www.bom.gov.au/fwo/";
 const MAP_PAGE="https://www.bom.gov.au/warning/tropical-cyclone-forecast-track-map/";
 const ADVICE_PAGE="https://www.bom.gov.au/warning/tropical-cyclone-advice/";
 const MAP_CODES=Object.values(MAP);
-const MAX=200000,MAX_TRACK=3000000,MAX_NODES=12000;
+const MAX=1000000,MAX_TRACK=3000000,MAX_NODES=12000;
 const codeFromUrl=url=>String(url??"").match(/IDQ\d{5}/i)?.[0]?.toUpperCase();
 const clean=s=>String(s??"").replace(/\s+/g," ").trim();
 function unescapeXml(s){
@@ -57,6 +57,61 @@ function field(n,k){const r=typeRows(n,k);if(r.length>1)throw Error("Ambiguous "
 function lines(n,k){const r=typeRows(n,k);if(r.length>1)throw Error("Ambiguous "+k);if(!r.length)return [];return (kids(r[0],"p").length?kids(r[0],"p"):[r[0]]).map(txt).filter(Boolean);}
 const iso=s=>{if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(s)||!Number.isFinite(Date.parse(s)))throw Error("Invalid BoM issue clock");return new Date(s).toISOString();};
 const sha256=async raw=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",raw)),v=>v.toString(16).padStart(2,"0")).join("");
+// Bureau advice XML includes WKT in each TCW hazard. Maintain the source
+// lon/lat tuples and ring membership without buffering, simplification,
+// topology repair, coordinate swapping or reclassification.
+export function decodeWarningAreaWkt(value){
+ if(typeof value!=="string"||value.length>250000)throw Error("Invalid original warning area");
+ const m=/^(POLYGON|MULTIPOLYGON)\s*(EMPTY|\()/i.exec(value.trim());
+ if(!m)throw Error("Unsupported original WKT");
+ const input=value.trim();
+ if(m[2].toUpperCase()==="EMPTY"){
+  if(m[0].length!==input.length)throw Error("Unexpected WKT after EMPTY");
+  return null;
+ }
+ let i=m[0].length-1,vertices=0;
+ const space=()=>{while(/\s/.test(input[i]??""))i++;};
+ const next=()=>{space();return input[i];};
+ const take=c=>{if(next()!==c)throw Error("Malformed WKT punctuation");i++;};
+ const coord=/([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)\s+([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)/y;
+ function point(){
+  space();coord.lastIndex=i;const x=coord.exec(input);if(!x)throw Error("Malformed WKT coordinate pair");i=coord.lastIndex;
+  const lon=Number(x[1]),lat=Number(x[2]);
+  if(!Number.isFinite(lon)||!Number.isFinite(lat)||Math.abs(lon)>180||Math.abs(lat)>90||++vertices>20000)throw Error("Invalid original lon/lat or vertex count");
+  return [lon,lat];
+ }
+ function seq(parse,max){
+  take("(");const a=[parse()];while(next()===","){i++;if(a.length>=max)throw Error("Oversized WKT sequence");a.push(parse());}take(")");return a;
+ }
+ function ring(){
+  const a=seq(point,20000);
+  if(a.length<4||a[0][0]!==a.at(-1)[0]||a[0][1]!==a.at(-1)[1])throw Error("Unclosed original polygon ring");
+  return a;
+ }
+ const poly=()=>seq(ring,50),type=m[1].toUpperCase(),coords=type==="POLYGON"?poly():seq(poly,50);
+ space();if(i!==input.length)throw Error("Trailing WKT content");
+ return {type:type==="POLYGON"?"Polygon":"MultiPolygon",coordinates:coords};
+}
+function readWarningAreas(region,{nowMs,issue,expires}){
+ const areas=[];let failures=0;const checked=new Set();
+ for(const h of kids(region,"hazard")){
+  const at=h.attrs??{};
+  if(at.type!=="TCW"||!["WATCH","WARN"].includes(at.urgency)||at.phase==="CAN"||at.severity==="CAN")continue;
+  const role=at.urgency==="WATCH"?"watch_area":"warning_area";
+  try{
+   if(!["NEW","CON","EXT","EXA","EXB","UPG","COR","ROU"].includes(at.phase))throw Error("Unverified TCW hazard phase");
+   const validFromUtc=iso(at["start-time-utc"]),expiresUtc=iso(at["end-time-utc"]);
+   const start=Date.parse(validFromUtc),end=Date.parse(expiresUtc);
+   if(start>nowMs||end<=nowMs||end<=start||Math.abs(start-issue)>86400000||end>expires+300000)throw Error("Invalid TCW hazard validity");
+   const field=typeRows(h,"warning_area_polygons");
+   if(field.length!==1)throw Error("Missing/ambiguous source polygon field");
+   const geo=decodeWarningAreaWkt(txt(field[0]));
+   if(geo)areas.push({role,validFromUtc,expiresUtc,geometry:geo});
+   checked.add(role);
+  }catch{failures++;}
+ }
+ return {warningAreas:areas,warningAreaStatus:failures||checked.size!==2?areas.length?"partial":"unavailable":"verified"};
+}
 export async function decodeBoMCycloneAdvice(code,raw,{nowMs=Date.now()}={}){
  if(!CODES.includes(code)||!(raw instanceof Uint8Array)||raw.length>MAX)throw Error("Unexpected source slot");
  const root=readXml(new TextDecoder("utf-8",{fatal:true}).decode(raw));
@@ -68,8 +123,9 @@ export async function decodeBoMCycloneAdvice(code,raw,{nowMs=Date.now()}={}){
  if(issue>nowMs+300000||expires<=issue||expires-issue>172800000)throw Error("Invalid BoM advice validity");
  if(expires<=nowMs)return null;
  const info=one(warning,"warning-info");
- const periods=kids(warning,"area").filter(a=>a.attrs.type==="region").flatMap(a=>kids(a,"forecast-period"));
- if(periods.length!==1)throw Error("Ambiguous cyclone advice period");
+ const region=kids(warning,"area").filter(a=>a.attrs.type==="region");
+ const periods=region.flatMap(a=>kids(a,"forecast-period"));
+ if(region.length!==1||periods.length!==1)throw Error("Ambiguous cyclone advice period");
  const period=periods[0],systemId=txt(one(amoc,"incident-id"));
  if(!/^[A-Za-z0-9_.-]{1,80}$/.test(systemId)||systemId!==field(period,"disturbance_id"))throw Error("Mismatched BoM system ID");
  const title=field(info,"warning_title"),headline=field(period,"headline");
@@ -87,7 +143,7 @@ export async function decodeBoMCycloneAdvice(code,raw,{nowMs=Date.now()}={}){
   cancelledZone:clip(field(period,"cancellation_zones"),1000),intensity:clip(intensity,800),location:clip(location,800),movement:clip(movement,800),
   details:details.slice(0,12).map(s=>clip(s)),impacts:list("impact_body"),recommendedAction:list("community_alert"),
   sourceUrl:SOURCE+code+".xml",sourceSha256:await sha256(raw),
-  adviceUrl:ADVICE_PAGE+code,trackMapProduct:MAP[code],trackMapUrl:MAP_PAGE+MAP[code]};
+  ...readWarningAreas(region[0],{nowMs,issue,expires}),adviceUrl:ADVICE_PAGE+code,trackMapProduct:MAP[code],trackMapUrl:MAP_PAGE+MAP[code]};
 }
 // BoM publishes exact forecast fixes in the official track-map XML itself.
 // Field formats were verified against the live IDQ65002 edition: ISO local

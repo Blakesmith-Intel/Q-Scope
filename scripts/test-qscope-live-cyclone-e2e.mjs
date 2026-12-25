@@ -67,7 +67,7 @@ try{
  const entities=layers[1].entities.values;
  assert(entities.some(x=>x.name.includes("forecast_fix")));
  if(published){
-  assert(entities.some(x=>x.name.includes("connected published forecast fixes")));assert(!entities.some(x=>x.polygon));
+  assert(entities.some(x=>x.name.includes("connected published forecast fixes")));assert(!entities.some(x=>x.name.includes("likely-tracks area")));assert(entities.some(x=>x.name.includes("watch area")||x.name.includes("warning area")));
  }else assert(entities.some(x=>x.name.includes("likely-tracks area")));
  const areaRoles=paired.storm.features.filter(x=>["watch_area","warning_area"].includes(x.role)).map(x=>x.role);
  for(const role of areaRoles)assert(entities.some(x=>x.name.includes(role.replace("_"," "))),role);

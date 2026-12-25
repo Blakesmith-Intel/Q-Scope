@@ -77,7 +77,8 @@ try{
   if(!entities.some(e=>e.name.includes("forecast_fix")))throw Error("No forecast fixes");
   if(window.expectedPublishedTrack){
    if(!entities.some(e=>e.name.includes("connected published forecast fixes")))throw Error("No published fix connector");
-   if(entities.some(e=>e.polygon))throw Error("Forecast points were incorrectly drawn as an official polygon");
+   if(entities.some(e=>e.name.includes("likely-tracks area")))throw Error("Forecast points were incorrectly drawn as an official cone");
+   if(!entities.some(e=>e.polygon&&(e.name.includes("watch area")||e.name.includes("warning area"))))throw Error("Source original advice WKT missing");
   }else{
    if(!entities.some(e=>e.name.includes("likely-tracks area")))throw Error("No uncertainty areas");
    if(!entities.some(e=>e.name.includes("watch area")||e.name.includes("warning area")))throw Error("No official warning/watch polygons");
