@@ -46,12 +46,23 @@ const origin="http://127.0.0.1:"+server.address().port;
 let browser;
 try{
  browser=await chromium.launch({args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
- const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const context=await browser.newContext({viewport:{width:1440,height:900},hasTouch:true});
  let index={status:"active",checkedUtc:new Date().toISOString(),headlines:snapshot.advices.map(a=>({headline:"Tropical Cyclone Advice",url:a.adviceUrl})),trackMaps:snapshot.advices.map(a=>({headline:"Tropical Cyclone Forecast Track Map – Qld",url:a.trackMapUrl}))};
  let sourceIndexUnavailable=false,sourceDetailUnavailable=false;
  await context.route("**/*",route=>{
   const url=route.request().url();
   if(url.startsWith(origin))return route.continue();
+  // Full operational HTML uses its real pinned Cesium CDN bundle. Serve the
+  // identical npm package from CI; the resize observer only acquires the
+  // real existing Viewer, never replaces camera behaviour or event handlers.
+  const cesiumCDN="https://unpkg.com/cesium@1.145.0/Build/Cesium/";
+  if(url.startsWith(cesiumCDN))return (async()=>{
+   const rel=new URL(url).pathname.split("/Build/Cesium/")[1],base=resolve(root,"node_modules/cesium/Build/Cesium");
+   const file=resolve(base,rel);if(!file.startsWith(base+"/"))return route.abort();
+   let bytes=await readFile(file);
+   if(rel==="Cesium.js")bytes=Buffer.concat([bytes,Buffer.from(';(()=>{const p=Cesium.Viewer.prototype,resize=p.resize;p.resize=function(...args){window.__qscopeProductionTestViewer=this;return resize.apply(this,args);};})();')]);
+   return route.fulfill({status:200,contentType:types[extname(file)]||"application/octet-stream",body:bytes,headers:{"Access-Control-Allow-Origin":"*"}});
+  })();
   if(url.includes("/bom-cyclone-meteye-tile"))return (async()=>{
    // Actual current BoM source tiles through the exact candidate relay
    // function. No synthetic map imagery and no deployment.
@@ -258,17 +269,18 @@ try{
  // interior and a transparent pixel in its bounding rectangle, excluding
  // native warning polygons/fixes. Exercise real mouse clicks on both.
  let realMetEyeClick=false,transparentMetEyeIgnored=false;
- if(published&&snapshot.publishedTracks.length===1){
-  const locateRaster=filled=>map.evaluate(async filled=>{
+ const locateRaster=(filled,page=map)=>page.evaluate(async filled=>{
    const {viewer}=cycloneQA,scene=viewer.scene,rect=scene.canvas.getBoundingClientRect();
-   const provider=viewer.imageryLayers.get(0).imageryProvider;
+   const layer=Array.from({length:viewer.imageryLayers.length},(_,i)=>viewer.imageryLayers.get(i)).find(l=>l.imageryProvider?.credit?.html?.includes("MetEye cyclone forecast range"));
+   if(!layer)throw Error("No actual MetEye imagery provider");
+   const provider=layer.imageryProvider;
    const blob=cycloneSourceBlobs.get(provider.url);
    if(!blob)throw Error("Cesium source PNG was not captured");
    const image=await createImageBitmap(blob);
    const canvas=document.createElement("canvas");canvas.width=image.width;canvas.height=image.height;
    const c=canvas.getContext("2d",{willReadFrequently:true});c.drawImage(image,0,0);image.close();
    const {width:w,height:h}=canvas,pixels=c.getImageData(0,0,w,h).data,r=provider.rectangle;
-   const owned=viewer.dataSources.get(1).entities.values;
+   const owned=viewer.dataSources.getByName("Original BoM cyclone forecast · source verified")[0].entities.values;
    const fixes=owned.filter(v=>v.position).map(v=>v.position.getValue(viewer.clock.currentTime));
    const zones=owned.filter(v=>v.polygon&&/watch area|warning area/.test(v.name));
    const contains=(v,pos)=>{
@@ -295,8 +307,12 @@ try{
     const lon=r.west+(x+.5)/w*(r.east-r.west),lat=r.north-(y+.5)/h*(r.north-r.south);
     const p=Cesium.Cartesian3.fromRadians(lon,lat),pos=Cesium.Cartographic.fromCartesian(p);
     if(fixes.some(f=>Cesium.Cartesian3.distance(f,p)<20000)||zones.some(z=>contains(z,pos)))continue;
-    viewer.camera.cancelFlight();
-    viewer.camera.setView({destination:Cesium.Cartesian3.fromRadians(lon,lat,100000),orientation:{heading:0,pitch:-Math.PI/2,roll:0}});
+    if(window.__stormtrackerTownLabelTestCamera){
+     window.__stormtrackerTownLabelTestCamera(Cesium.Math.toDegrees(lon),Cesium.Math.toDegrees(lat),100000,-89);
+    }else{
+     viewer.camera.cancelFlight();
+     viewer.camera.setView({destination:Cesium.Cartesian3.fromRadians(lon,lat,100000),orientation:{heading:0,pitch:-Math.PI/2,roll:0}});
+    }
     // Let the actual Cesium camera and terrain settle before projecting
     // the independently chosen source pixel back into the real viewport.
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -312,10 +328,12 @@ try{
     const px=Math.floor((landed.longitude-r.west)/(r.east-r.west)*w),py=Math.floor((r.north-landed.latitude)/(r.north-r.south)*h);
     if(px<0||py<0||px>=w||py>=h||!matching(px,py))continue;
     if(scene.drillPick(xy,12).some(hit=>owned.includes(hit.id??hit.primitive?.id)))continue;
+    if(document.elementFromPoint(rect.x+xy.x,rect.y+xy.y)!==scene.canvas)continue;
     return{x:Math.round(rect.x+xy.x),y:Math.round(rect.y+xy.y),px,py,w,h,lon:Cesium.Math.toDegrees(landed.longitude),lat:Cesium.Math.toDegrees(landed.latitude),rgba:Array.from(pixels.slice(4*(py*w+px),4*(py*w+px)+4))};
    }
    return null;
   },filled);
+ if(published&&snapshot.publishedTracks.length===1){
   // Observe only, without dispatching or replacing any production click
   // handler. On failure, report the actual event and source pixel read.
   await map.evaluate(()=>{
@@ -363,6 +381,124 @@ try{
  assert.equal(await map.evaluate(()=>cycloneQA.viewer.imageryLayers.length),0,"Only the cyclone range layer was removed");
  await map.evaluate(()=>{const {viewer,ctrl,other}=cycloneQA;ctrl.destroy();if(viewer.dataSources.length!==1||viewer.dataSources.get(0)!==other)throw Error("Unrelated datasource changed");});
  assert.deepEqual(mapErrors,[],"Real Cesium render failures");
- console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,realPolygonClick:true,realForecastPointClick:true,nativeConeClick:!published,metEyeRange:published&&snapshot.publishedTracks.length===1,realMetEyeClick,transparentMetEyeIgnored,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
+ // The previous isolated viewer had no Q-Scope camera capture handlers.
+ // Exercise the actual packaged production HTML, CSS, host module,
+ // navigation/controller, live toggle and real pointer events, no direct
+ // calls into cyclone selection. Other external services stay isolated.
+ let operationalPointerClick=false,operationalForecastPoint=false,operationalZone=false,operationalTouch=false,operationalDragIgnored=false;
+ if(published&&snapshot.publishedTracks.length===1){
+  const operational=await context.newPage(),operationalErrors=[];
+  operational.on("pageerror",e=>operationalErrors.push(e.message));
+  await operational.addInitScript(()=>{
+   window.cycloneSourceBlobs=new Map();
+   const create=URL.createObjectURL.bind(URL);
+   URL.createObjectURL=blob=>{
+    const url=create(blob);
+    if(blob instanceof Blob&&blob.type==="image/png")cycloneSourceBlobs.set(url,blob);
+    return url;
+   };
+  });
+  await operational.goto(origin+"/_site/live3d-operational-v9.html?qaTownLabels");
+  try{
+   await operational.waitForFunction(()=>window.__qscopeProductionTestViewer&&window.__stormtrackerTownLabelTestCamera&&document.getElementById("internalCycloneLiveToggle"),{},{timeout:30000});
+  }catch(e){throw Error("Operational map bootstrap failed: "+JSON.stringify(operationalErrors));}
+  await operational.evaluate(()=>{window.cycloneQA={viewer:window.__qscopeProductionTestViewer};});
+  const weather=operational.locator("#severeWeatherDetails");
+  if(await weather.getAttribute("open")===null)await weather.locator(":scope > summary").click();
+  await operational.locator("#internalCycloneLiveToggle").check();
+  try{await operational.waitForFunction(()=>document.getElementById("internalLiveCycloneMapStamp")?.textContent.includes("grey: BoM MetEye forecast range"),{},{timeout:30000});}
+  catch(e){throw Error("Operational MetEye not mounted: "+await operational.locator("#internalLiveCycloneMapStamp").getAttribute("data-met-eye")+" / "+JSON.stringify(operationalErrors));}
+  const operationalDetail=operational.locator("#qscopeCycloneMapDetail");
+  const expectCurrentAdvice=async role=>{
+   try{await operationalDetail.waitFor({state:"visible",timeout:5000});}
+   catch(e){throw Error("Operational click did not open "+role+": "+JSON.stringify(operationalErrors));}
+   assert((await operationalDetail.locator(":scope > strong").textContent()).includes(role));
+   assert.equal(await operationalDetail.locator(".cyclone-full-advice:not(.cyclone-official-graphic)").getAttribute("open"),"");
+   assert.equal(await operationalDetail.getByRole("link",{name:"BoM warning advice"}).getAttribute("href"),snapshot.advices[0].adviceUrl);
+   assert(await operationalDetail.evaluate(el=>{
+    const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+Math.min(50,r.width/2),r.top+Math.min(20,r.height/2));
+    return r.width>0&&r.height>0&&el.contains(hit)&&getComputedStyle(el).pointerEvents!=="none";
+   }),"Popup must be visible above the actual map's UI layers");
+   await operationalDetail.getByRole("button",{name:"Close cyclone map details"}).click();
+  };
+  const range=await locateRaster(true,operational);
+  assert(range,"No unobscured grey source pixel in actual operational map");
+  await operational.mouse.click(range.x,range.y);
+  await expectCurrentAdvice("BoM MetEye forecast range");operationalPointerClick=true;
+  // The actual Q-Scope pointer capture moves the camera on drags, but must
+  // not open cyclone advice. Verify the camera state also really changed.
+  const before=await operational.evaluate(()=>window.__stormtrackerTownLabelDiagnostics().controllerTarget);
+  await operational.mouse.move(range.x,range.y);await operational.mouse.down();
+  await operational.mouse.move(range.x+40,range.y+14,{steps:5});await operational.mouse.up();
+  await operational.waitForFunction(before=>{
+   const after=window.__stormtrackerTownLabelDiagnostics().controllerTarget;
+   return Math.abs(after.longitude-before.longitude)+Math.abs(after.latitude-before.latitude)>1e-6;
+  },before);
+  assert.equal(await operationalDetail.isVisible(),false,"Camera drag must not select cyclone");
+  operationalDragIgnored=true;
+  // Find real forecast marker and warning polygon on the actual map at
+  // a steady view set by the true production camera controller.
+  const locateActual=kind=>operational.evaluate(async kind=>{
+   const viewer=cycloneQA.viewer,scene=viewer.scene,rect=scene.canvas.getBoundingClientRect();
+   const owned=viewer.dataSources.getByName("Original BoM cyclone forecast · source verified")[0].entities.values;
+   const entities=owned.filter(e=>kind==="fix"?e.name.includes("forecast_fix"):
+    e.polygon&&(e.name.includes("watch area")||e.name.includes("warning area")));
+   const fixes=owned.filter(v=>v.position).map(v=>v.position.getValue(viewer.clock.currentTime));
+   const sample=[];
+   const contains=(entity,pos)=>{
+    const h=entity.polygon.hierarchy.getValue(viewer.clock.currentTime);
+    const inside=points=>{
+     const ring=points.map(p=>Cesium.Cartographic.fromCartesian(p));let hit=false;
+     for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const a=ring[i],b=ring[j];
+      if((a.latitude>pos.latitude)!==(b.latitude>pos.latitude)&&pos.longitude<(b.longitude-a.longitude)*(pos.latitude-a.latitude)/(b.latitude-a.latitude)+a.longitude)hit=!hit;
+     }
+     return hit;
+    };return inside(h.positions)&&!(h.holes??[]).some(q=>inside(q.positions));
+   };
+   for(const entity of entities){
+    if(kind==="fix"){sample.push({entity,p:entity.position.getValue(viewer.clock.currentTime)});continue;}
+    const points=entity.polygon.hierarchy.getValue(viewer.clock.currentTime).positions.map(p=>Cesium.Cartographic.fromCartesian(p));
+    const xs=points.map(p=>p.longitude),ys=points.map(p=>p.latitude);
+    for(let iy=1;iy<16;iy++)for(let ix=1;ix<16;ix++){
+     const lon=Math.min(...xs)+(Math.max(...xs)-Math.min(...xs))*ix/16,lat=Math.min(...ys)+(Math.max(...ys)-Math.min(...ys))*iy/16;
+     const p=Cesium.Cartesian3.fromRadians(lon,lat),pos=Cesium.Cartographic.fromCartesian(p);
+     if(contains(entity,pos)&&!fixes.some(f=>Cesium.Cartesian3.distance(f,p)<8000))sample.push({entity,p});
+    }
+   }
+   for(const {entity,p} of sample){
+    const pos=Cesium.Cartographic.fromCartesian(p);
+    window.__stormtrackerTownLabelTestCamera(Cesium.Math.toDegrees(pos.longitude),Cesium.Math.toDegrees(pos.latitude),100000,-89);
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    scene.render();
+    const projected=Cesium.SceneTransforms.worldToWindowCoordinates(scene,p);
+    if(!projected)continue;
+    const xy=new Cesium.Cartesian2(Math.round(projected.x),Math.round(projected.y));
+    if(xy.x<20||xy.y<20||xy.x>rect.width-20||xy.y>rect.height-20||document.elementFromPoint(rect.x+xy.x,rect.y+xy.y)!==scene.canvas)continue;
+    if(kind==="fix"){
+     if(!scene.drillPick(xy,12).some(h=>(h.id??h.primitive?.id)===entity))continue;
+    }else{
+     const globe=scene.globe.pick(viewer.camera.getPickRay(xy),scene)??viewer.camera.pickEllipsoid(xy);
+     if(!globe||!contains(entity,Cesium.Cartographic.fromCartesian(globe)))continue;
+    }
+    return{x:Math.round(rect.x+xy.x),y:Math.round(rect.y+xy.y)};
+   }
+   return null;
+  },kind);
+  const zone=await locateActual("zone");assert(zone,"No actual production warning polygon interior");
+  await operational.mouse.click(zone.x,zone.y);
+  await operationalDetail.waitFor({state:"visible",timeout:5000});
+  const zoneHeading=await operationalDetail.locator(":scope > strong").textContent();
+  assert(/CYCLONE (WATCH|WARNING) AREA/.test(zoneHeading));await expectCurrentAdvice("AREA");operationalZone=true;
+  const fix=await locateActual("fix");assert(fix,"No actual production forecast marker");
+  await operational.mouse.click(fix.x,fix.y);await expectCurrentAdvice("Forecast position");operationalForecastPoint=true;
+  const touchRange=await locateRaster(true,operational);assert(touchRange);
+  await operational.touchscreen.tap(touchRange.x,touchRange.y);
+  await expectCurrentAdvice("BoM MetEye forecast range");operationalTouch=true;
+  await operational.locator("#internalCycloneLiveToggle").uncheck();
+  assert.equal(await operationalDetail.isVisible(),false);
+  await operational.close();
+ }
+ console.log(JSON.stringify({packagedBrowser:"PASS",dashboardCards:snapshot.advices.length,source:published?"BoM track-map XML":"BoM original GML",visibleMapEntities:count,realPolygonClick:true,realForecastPointClick:true,nativeConeClick:!published,metEyeRange:published&&snapshot.publishedTracks.length===1,realMetEyeClick,transparentMetEyeIgnored,operationalPointerClick,operationalForecastPoint,operationalZone,operationalTouch,operationalDragIgnored,mobileCard:true,allEightPanels:true,unrelatedMapLayerUnchanged:true}));
 }finally{await browser?.close();server.close();}
 
