@@ -141,6 +141,8 @@ export function renderCycloneSystemCard(documentRef,row){
   info("Issued",stamp(a.issueUtc));info("Headline",a.headline);
   info("Intensity",a.intensity);info("Location",a.location);info("Movement",a.movement);
   info("Warning zone",a.warningZone);info("Watch zone",a.watchZone);
+  if(a.cancelledZone&&!/^none\.?$/i.test(a.cancelledZone))info("Cancelled zone",a.cancelledZone);
+  for(const i of a.details)if(!/^(?:intensity|location|movement):/i.test(i))info("Discussion",i);
   for(const i of a.impacts)info("Hazards",i);
   for(const i of a.recommendedAction)info("Recommended action",i);
   info("Next advice",a.nextAdvice);

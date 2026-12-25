@@ -47,6 +47,10 @@ try{
  assert.equal(await card.count(),snapshot.advices.length);
  assert((await card.first().textContent()).includes("Next advice:"));
  assert.equal(await card.first().locator("a").count(),2);
+ if(published){
+  assert((await card.first().textContent()).includes("published fixes"));
+  assert.equal(await card.first().locator("a").last().getAttribute("href"),snapshot.publishedTracks[0].trackMapUrl);
+ }
  assert.equal(await board.locator(".panel").count(),8);
  assert.equal(await board.locator("#cycloneStatus .health").getAttribute("data-kind"),"ok");
  await board.setViewportSize({width:390,height:844});

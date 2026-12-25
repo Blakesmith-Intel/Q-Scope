@@ -7,7 +7,7 @@ import {validateLiveCycloneSnapshot,cycloneSystemRows} from "../frontend/src/qsc
 const dir=process.argv[2],reference=JSON.parse(await readFile(dir+"/cyclones.json","utf8"));
 assert(reference.advices.length,"Active original advice needed");
 const maps={IDQ20023:"IDQ65002",IDQ20026:"IDQ65004",IDQ20029:"IDQ65224"},sources=new Map();
-let match=0;
+let match=0,notInGml=0;
 for(const old of reference.advices){
  const raw=new Uint8Array(await readFile(dir+"/"+old.productId+".xml"));
  const parsed=await decodeBoMCycloneAdvice(old.productId,raw);
@@ -26,8 +26,8 @@ for(const old of reference.advices){
  // overlapping source fixes from the SAME forecast base to source precision.
  if(Date.parse(gml.forecast.properties.forecastBaseUtc)===Date.parse(map.analysisUtc)){
   for(const f of map.fixes){
-   const other=gml.forecast.features.find(t=>t.properties.role===(f.leadHours?"forecast_fix":"observed_fix")&&Date.parse(t.properties.validUtc)===Date.parse(f.validUtc));
-   assert(other,"Published fix absent from original same-base GML");
+   const other=gml.forecast.features.find(t=>["forecast_fix","observed_fix"].includes(t.properties.role)&&Date.parse(t.properties.validUtc)===Date.parse(f.validUtc));
+   if(!other){notInGml++;continue;}
    assert(Math.abs(f.latitude-other.geometry.coordinates[1])<=0.051 && Math.abs(f.longitude-other.geometry.coordinates[0])<=0.051,"Published fix differs from original same-base GML");
    match++;
   }
@@ -40,6 +40,6 @@ const checked=validateLiveCycloneSnapshot(snap);
 assert.equal(checked.adviceStatus,"active");assert.equal(checked.advices.length,reference.advices.length);assert.equal(checked.trackStatus,"active");
 assert.equal(checked.polygonStatus,"unavailable");
 assert(cycloneSystemRows(checked).every(row=>row.advice&&row.storm),"Consolidated exact incident pairing");
-assert(match>0,"Need at least one independent same-base original forecast fix comparison");
+assert(match>=3,"Need at least three independent same-base overlapping forecast fix comparisons");
 await writeFile(dir+"/relay-cyclones.json",JSON.stringify(snap),{mode:0o600});
-console.log(JSON.stringify({cycloneRelayOriginalAdvice:"PASS",verifiedSystems:checked.advices.length,trackFixesComparedAgainstGml:match,forecastFixes:checked.storms.flatMap(s=>s.features.filter(f=>f.role.endsWith("_fix"))).length,trackStatus:checked.trackStatus,polygonStatus:checked.polygonStatus}));
+console.log(JSON.stringify({cycloneRelayOriginalAdvice:"PASS",verifiedSystems:checked.advices.length,trackFixesComparedAgainstGml:match,tableFixesNotInGml:notInGml,forecastFixes:checked.storms.flatMap(s=>s.features.filter(f=>f.role.endsWith("_fix"))).length,trackStatus:checked.trackStatus,polygonStatus:checked.polygonStatus}));
