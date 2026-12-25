@@ -100,6 +100,16 @@ try{
  await map.waitForFunction(()=>window.Cesium?.Viewer);
  await map.evaluate(v=>{window.expectedPublishedTrack=v;},published);
  await map.evaluate(async()=>{
+  // Retain the exact PNG passed to Cesium before its GPU-oriented image
+  // decoding. Cesium can return a vertically flipped ImageBitmap from
+  // requestImage; that is not the geographic north-up source raster.
+  window.cycloneSourceBlobs=new Map();
+  const createObjectURL=URL.createObjectURL.bind(URL);
+  URL.createObjectURL=blob=>{
+   const url=createObjectURL(blob);
+   if(blob instanceof Blob&&blob.type==="image/png")cycloneSourceBlobs.set(url,blob);
+   return url;
+  };
   const {createInternalCycloneLiveQA}=await import("/_site/src/internal-cyclone-live-qa-v1.js");
   const viewer=new Cesium.Viewer("mapPanel",{baseLayer:false,terrainProvider:new Cesium.EllipsoidTerrainProvider(),animation:false,timeline:false,geocoder:false,homeButton:false,sceneModePicker:false,baseLayerPicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,skyBox:false,skyAtmosphere:false});
   viewer.scene.globe.baseColor=Cesium.Color.DIMGRAY;
@@ -243,8 +253,8 @@ try{
   assert.equal(await detail.locator(".cyclone-full-advice:not(.cyclone-official-graphic)").getAttribute("open"),"","Native cone exposes full current advice");
   await detail.getByRole("button",{name:"Close cyclone map details"}).click();
  }
- // The raster is independently read from the actual Cesium imagery
- // provider, not from the production hit-test mask. Find a filled grey
+ // Decode the exact north-up PNG passed to the Cesium imagery provider,
+ // independently of the production hit-test canvas (and GPU image flip). Find a filled grey
  // interior and a transparent pixel in its bounding rectangle, excluding
  // native warning polygons/fixes. Exercise real mouse clicks on both.
  let realMetEyeClick=false,transparentMetEyeIgnored=false;
@@ -252,9 +262,11 @@ try{
   const locateRaster=filled=>map.evaluate(async filled=>{
    const {viewer}=cycloneQA,scene=viewer.scene,rect=scene.canvas.getBoundingClientRect();
    const provider=viewer.imageryLayers.get(0).imageryProvider;
-   const image=await provider.requestImage(0,0,0);
+   const blob=cycloneSourceBlobs.get(provider.url);
+   if(!blob)throw Error("Cesium source PNG was not captured");
+   const image=await createImageBitmap(blob);
    const canvas=document.createElement("canvas");canvas.width=image.width;canvas.height=image.height;
-   const c=canvas.getContext("2d",{willReadFrequently:true});c.drawImage(image,0,0);
+   const c=canvas.getContext("2d",{willReadFrequently:true});c.drawImage(image,0,0);image.close();
    const {width:w,height:h}=canvas,pixels=c.getImageData(0,0,w,h).data,r=provider.rectangle;
    const owned=viewer.dataSources.get(1).entities.values;
    const fixes=owned.filter(v=>v.position).map(v=>v.position.getValue(viewer.clock.currentTime));
