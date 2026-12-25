@@ -85,11 +85,13 @@ def update(s):
     s=once(s,'point:{pixelSize:future?10:6,color:future?forecast:observed,',
       'point:{pixelSize:future?13:17,color:future?categoryTint(f.category):observed,')
     s=once(s,'...(future?{label:{\n            text:(f.leadHours!=null?"+"+f.leadHours+"h":"Forecast")+\n              (f.category==null?"":f.category===0?" TL":" C"+f.category),',
-      '...{label:{\n            text:(future?(f.leadHours!=null?"+"+f.leadHours+"h":"Forecast"):(s.cycloneName+" • current"))+\n              (f.category==null?"":f.category===0?" TL":" C"+f.category)+(f.validUtc?"\\n"+shortFix(f.validUtc):""),')
+      '...{label:{\n            text:future?((f.leadHours!=null?"+"+f.leadHours+"h":"Forecast")+(f.category==null?"":f.category===0?" TL":" C"+f.category)+(f.validUtc?" · "+shortFix(f.validUtc):"")):(s.cycloneName+" · current"),')
     s=once(s,'disableDepthTestDistance:Number.POSITIVE_INFINITY}}:{})',
       'disableDepthTestDistance:Number.POSITIVE_INFINITY}}')
     s=once(s,'font:"bold 12px system-ui",fillColor:Cesium.Color.WHITE,',
-      'font:"bold 13px system-ui",fillColor:Cesium.Color.WHITE,')
+      'font:"bold 11px system-ui",fillColor:Cesium.Color.WHITE,')
+    s=once(s,'outlineColor:Cesium.Color.BLACK,outlineWidth:3,','outlineColor:Cesium.Color.BLACK,outlineWidth:2,')
+    s=once(s,'pixelOffset:new Cesium.Cartesian2(12,-14),','pixelOffset:new Cesium.Cartesian2(12,-8),')
     s=once(s,'disableDepthTestDistance:Number.POSITIVE_INFINITY}}','disableDepthTestDistance:Number.POSITIVE_INFINITY}}')
     s=once(s,'pointer-events:none;font-size:11px;border:1px solid',
       'pointer-events:none;white-space:pre-line;font-size:11px;border:1px solid')
@@ -146,6 +148,7 @@ def update(s):
     pickedBody.replaceChildren();
     const note=(label,value)=>{if(value){const p=el("p",label+": "+value);p.style.cssText="margin:5px 0";pickedBody.append(p);}};
     if(f.validUtc)note("Valid",fmt(f.validUtc));
+    if(f.role==="forecast_fix"&&Number.isFinite(f.leadHours))note("Forecast lead","+"+f.leadHours+"h");
     if(f.geometry?.type==="Point"){
       const [lon,lat]=f.geometry.coordinates;
       note("Position",Math.abs(lat).toFixed(2)+"° "+(lat<0?"S":"N")+", "+Math.abs(lon).toFixed(2)+"° "+(lon<0?"W":"E"));
@@ -264,11 +267,19 @@ def update(s):
     s=once(s,'cone: linked official BoM map");','cone: linked official BoM map")+"\\nSelect cyclone areas or track markers for advice";')
     s=once(s,'  function clearEntities(){',
       '''  let baseStamp="";
-  const metEye=createCycloneMetEyeOverlay({Cesium,viewer,documentRef,fetchRef,now,onStatus:(available,reason)=>{
+  // MetEye includes its own source-issued labels (UTC). Do not duplicate
+  // them with our local labels or touch/trace source pixels to remove text.
+  // Preserve all clickable point entities; their AEST detail is unchanged.
+  function setCycloneLabelPresentation(available,reason){
     if(mapStamp.hidden||!toggle.checked)return;
+    for(const entity of layer.entities.values)if(entity.label)entity.label.show=!available;
     mapStamp.dataset.metEye=available?"available":reason??"unavailable";
-    mapStamp.textContent=available?baseStamp.replace("cone: linked official BoM map","grey: BoM MetEye forecast range (independently updated)"):baseStamp;
-  }});
+    mapStamp.textContent=available?
+      baseStamp.replace("cone: linked official BoM map","grey: BoM MetEye forecast range (independently updated)")+"\\nBoM image labels: UTC · Select coloured markers for AEST":
+      baseStamp+"\\nQ-Scope forecast labels: AEST";
+    viewer.scene.requestRender();
+  }
+  const metEye=createCycloneMetEyeOverlay({Cesium,viewer,documentRef,fetchRef,now,onStatus:setCycloneLabelPresentation});
   function clearEntities(){''')
     s=once(s,'    if(!toggle.checked)return;\n    const displayed=',
       '    if(!toggle.checked){metEye.clear();return;}\n    const displayed=')
@@ -281,10 +292,15 @@ def update(s):
     // attach a national image to an ambiguous multi-system selection.
     if(storms.length===1&&displayed.length===1&&displayed[0].geometrySource==="published-forecast-fixes"&&
        !displayed[0].features.some(f=>f.role==="uncertainty_area")){
-      void metEye.update(displayed[0]).then(ok=>{
-        if(ok&&!mapStamp.hidden&&toggle.checked)mapStamp.textContent=baseStamp.replace("cone: linked official BoM map","grey: BoM MetEye forecast range (independently updated)");
+      const pending=metEye.update(displayed[0]);
+      setCycloneLabelPresentation(metEye.available);
+      void pending.then(ok=>{
+        if(ok&&metEye.available)setCycloneLabelPresentation(true);
       });
-    }else metEye.clear();''')
+    }else{
+      metEye.clear();
+      setCycloneLabelPresentation(false);
+    }''')
     s=once(s,'    focus.disabled=true;clearEntities();','    focus.disabled=true;metEye.clear();clearEntities();')
     s=once(s,'      destroyPicking();detail.remove();','      metEye.destroy();destroyPicking();detail.remove();')
     return s
@@ -299,13 +315,13 @@ def apply(site,front):
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v8'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v9'),encoding="utf-8")
     page=site/"live3d-operational-v9.html"
     page.write_text(once(page.read_text(encoding="utf-8"),'./src/live3d-operational-v9.js?v=',
-       './src/live3d-operational-v9.js?v=cyclone-pointer-20261226-v8-'),encoding="utf-8")
+       './src/live3d-operational-v9.js?v=cyclone-labels-20261226-v9-'),encoding="utf-8")
     index=site/"index.html"
     index.write_text(once(index.read_text(encoding="utf-8"),'live3d-operational-v9.html?v=',
-       'live3d-operational-v9.html?v=cyclone-pointer-20261226-v8-'),encoding="utf-8")
+       'live3d-operational-v9.html?v=cyclone-labels-20261226-v9-'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 
