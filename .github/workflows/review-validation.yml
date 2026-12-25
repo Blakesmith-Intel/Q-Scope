@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   browser-regression:
-    runs-on: ${{ ((github.head_ref == 'fix/cyclone-live-ingestion-20261225' || github.head_ref == 'fix/cyclone-visual-acceptance-20261226' || github.head_ref == 'fix/cyclone-map-interaction-20261226' || github.head_ref == 'fix/cyclone-forecast-selection-20261226') || (github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'fix/lightning-live-refresh-20261213' || github.head_ref == 'fix/lightning-responsive-render-20261213' || github.head_ref == 'fix/lightning-playback-starvation-20261213') || github.head_ref == 'fix/radar-texture-handover-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))) && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ ((github.head_ref == 'fix/cyclone-live-ingestion-20261225' || github.head_ref == 'fix/cyclone-visual-acceptance-20261226' || github.head_ref == 'fix/cyclone-map-interaction-20261226' || github.head_ref == 'fix/cyclone-forecast-selection-20261226' || github.head_ref == 'fix/cyclone-production-pointer-20261226') || (github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'fix/lightning-live-refresh-20261213' || github.head_ref == 'fix/lightning-responsive-render-20261213' || github.head_ref == 'fix/lightning-playback-starvation-20261213') || github.head_ref == 'fix/radar-texture-handover-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))) && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -123,7 +123,7 @@ jobs:
           ! grep -Fq 'isWindHookQaPreview' _site/src/live3d-operational-v9.js
 
       - name: Audit final root navigation and map package (no deployment)
-        if: (github.head_ref == 'fix/cyclone-live-ingestion-20261225' || github.head_ref == 'fix/cyclone-visual-acceptance-20261226' || github.head_ref == 'fix/cyclone-map-interaction-20261226' || github.head_ref == 'fix/cyclone-forecast-selection-20261226') || (github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'fix/lightning-live-refresh-20261213' || github.head_ref == 'fix/lightning-responsive-render-20261213' || github.head_ref == 'fix/lightning-playback-starvation-20261213') || github.head_ref == 'feature/flood-warning-lga-v1' || github.head_ref == 'feature/flood-polygon-details-20261205' || github.head_ref == 'fix/water-notice-retention-20261205' || github.head_ref == 'fix/flood-warning-persistence-20261205' || github.head_ref == 'fix/tablelands-water-notice-lifecycle' || github.head_ref == 'fix/radar-texture-handover-20261212' || github.head_ref == 'research/lightning-wms-feasibility-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))
+        if: (github.head_ref == 'fix/cyclone-live-ingestion-20261225' || github.head_ref == 'fix/cyclone-visual-acceptance-20261226' || github.head_ref == 'fix/cyclone-map-interaction-20261226' || github.head_ref == 'fix/cyclone-forecast-selection-20261226' || github.head_ref == 'fix/cyclone-production-pointer-20261226') || (github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'fix/lightning-live-refresh-20261213' || github.head_ref == 'fix/lightning-responsive-render-20261213' || github.head_ref == 'fix/lightning-playback-starvation-20261213') || github.head_ref == 'feature/flood-warning-lga-v1' || github.head_ref == 'feature/flood-polygon-details-20261205' || github.head_ref == 'fix/water-notice-retention-20261205' || github.head_ref == 'fix/flood-warning-persistence-20261205' || github.head_ref == 'fix/tablelands-water-notice-lifecycle' || github.head_ref == 'fix/radar-texture-handover-20261212' || github.head_ref == 'research/lightning-wms-feasibility-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -142,7 +142,7 @@ jobs:
           python3 scripts/test_qscope_water_source_probe_v1.py
           python3 scripts/test_qscope_water_current_v1.py
       - name: Verify active cyclone in packaged dashboard and actual Cesium (no deployment)
-        if: (github.head_ref == 'fix/cyclone-live-ingestion-20261225' || github.head_ref == 'fix/cyclone-visual-acceptance-20261226' || github.head_ref == 'fix/cyclone-map-interaction-20261226' || github.head_ref == 'fix/cyclone-forecast-selection-20261226')
+        if: (github.head_ref == 'fix/cyclone-live-ingestion-20261225' || github.head_ref == 'fix/cyclone-visual-acceptance-20261226' || github.head_ref == 'fix/cyclone-map-interaction-20261226' || github.head_ref == 'fix/cyclone-forecast-selection-20261226' || github.head_ref == 'fix/cyclone-production-pointer-20261226')
         timeout-minutes: 8
         run: |
           set -euo pipefail
