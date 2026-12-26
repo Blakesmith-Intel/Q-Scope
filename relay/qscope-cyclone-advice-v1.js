@@ -1,6 +1,7 @@
 // Cyclone-only extension of the existing BoM current-warning and FWO HTTPS
 // transport. No new service, credentials, scheduler or published source files.
 import {fetchCurrentQldBoMWarningsIndex} from "./bom-warning-qld-current-index-v1.js";
+import {enrichWarningBoundaries} from "./bom-warning-polygons-v1.js";
 const MAP=Object.freeze({IDQ20023:"IDQ65002",IDQ20026:"IDQ65004",IDQ20029:"IDQ65224"});
 const CODES=Object.keys(MAP);
 const SOURCE="https://www.bom.gov.au/fwo/";
@@ -218,7 +219,45 @@ async function fetchOriginal(code,{nowMs,fetchImpl},max,decode){
  const raw=new Uint8Array(n);let off=0;for(const v of arr){raw.set(v,off);off+=v.length;}
  return decode(code,raw,{nowMs});
 }
-export async function currentCycloneSnapshot({nowMs=Date.now(),fetchImpl=fetch,indexFetcher=fetchCurrentQldBoMWarningsIndex}={}){
+// Reuse the land-warning boundary join. ArcGIS expects clockwise exterior
+// rings and counter-clockwise holes; reverse only the query copy if necessary.
+// The original BoM geometry, including every vertex, is left untouched.
+function esriQueryGeometry(geometry){
+ const orient=(ring,outer)=>{
+  let twiceArea=0;
+  for(let i=1;i<ring.length;i++)twiceArea+=ring[i-1][0]*ring[i][1]-ring[i][0]*ring[i-1][1];
+  return (twiceArea>0)===outer?[...ring].reverse():ring;
+ };
+ const polygon=rings=>rings.map((ring,i)=>orient(ring,i===0));
+ return {...geometry,coordinates:geometry.type==="Polygon"?polygon(geometry.coordinates):geometry.coordinates.map(polygon)};
+}
+const liveBoundaryCache=new Map();
+const noBoundaries=()=>({ldmgs:[],ddmgs:[],ldmgStatus:"unavailable",ddmgStatus:"unavailable"});
+// Cache only successful joins, scoped to the exact source edition and polygon.
+// No separate polls, credentials or persistent storage. An unavailable join
+// is retried on the existing cyclone refresh; it never removes a map feature.
+async function addCycloneAreaGroups(advice,{nowMs,fetchImpl,boundaryCache}){
+ if(!advice||!advice.warningAreas.length||advice.warningAreas.length>12)return advice;
+ const areas=advice.warningAreas;
+ const groups=await Promise.all(areas.map(async (area,i)=>{
+  const key=[advice.systemId,advice.sourceSha256,area.role,i].join(":");
+  const hit=boundaryCache.get(key);
+  if(hit&&hit.expires>nowMs)return {...area,...hit.groups};
+  let result=noBoundaries();
+  try{
+   const enriched=await enrichWarningBoundaries({geometry:esriQueryGeometry(area.geometry)},
+    {fetchImpl,timeoutMs:2500,strictNames:true});
+   result={ldmgs:enriched.ldmgs,ddmgs:enriched.ddmgs,ldmgStatus:enriched.ldmgStatus,ddmgStatus:enriched.ddmgStatus};
+   if(result.ldmgStatus==="verified"&&result.ddmgStatus==="verified"){
+    while(boundaryCache.size>=32)boundaryCache.delete(boundaryCache.keys().next().value);
+    boundaryCache.set(key,{expires:Math.min(Date.parse(area.expiresUtc),Date.parse(advice.expiresUtc)),groups:result});
+   }
+  }catch{} // A boundary service failure must not interfere with the advice or track.
+  return {...area,...result};
+ }));
+ return {...advice,warningAreas:groups};
+}
+export async function currentCycloneSnapshot({nowMs=Date.now(),fetchImpl=fetch,indexFetcher=fetchCurrentQldBoMWarningsIndex,boundaryCache=fetchImpl===fetch?liveBoundaryCache:new Map()}={}){
  let index=null;
  try{const i=await indexFetcher({nowMs,fetchImpl:(url,opts)=>fetchImpl(url,{...opts,signal:AbortSignal.timeout(4000)})});if(i?.verified&&i.cycloneWarnings)index=i.cycloneWarnings;}catch{}
  const listed=index?.status==="active"?[...new Set(index.headlines.map(w=>codeFromUrl(w.url)))]:[];
@@ -227,7 +266,10 @@ export async function currentCycloneSnapshot({nowMs=Date.now(),fetchImpl=fetch,i
  const mapCodes=index&&["active","no-active"].includes(index.status)?
   [...new Set([...listedMaps.filter(c=>MAP_CODES.includes(c)),...codes.map(c=>MAP[c])])]:MAP_CODES;
  const [results,mapResults]=await Promise.all([
-  Promise.allSettled(codes.map(c=>fetchOriginal(c,{nowMs,fetchImpl},MAX,decodeBoMCycloneAdvice))),
+  Promise.allSettled(codes.map(async c=>{
+   const advice=await fetchOriginal(c,{nowMs,fetchImpl},MAX,decodeBoMCycloneAdvice);
+   return addCycloneAreaGroups(advice,{nowMs,fetchImpl,boundaryCache});
+  })),
   Promise.allSettled(mapCodes.map(c=>fetchOriginal(c,{nowMs,fetchImpl},MAX_TRACK,decodeBoMCycloneTrackMap)))
  ]);
  const advices=[],publishedTracks=[],systems=new Set(),mapSystems=new Set();

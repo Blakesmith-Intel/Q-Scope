@@ -44,6 +44,19 @@ function validatePublishedTrack(p,nowMs){
  return {systemId:p.systemId,cycloneName:p.name,productId:mapId,issueUtc:p.issueUtc,expiresUtc:p.expiresUtc,
    sourceUrl:p.sourceUrl,trackMapUrl:p.trackMapUrl,geometrySource:"published-forecast-fixes",features};
 }
+// Boundary results are optional independent enrichment. Missing or malformed
+// results must not invalidate a source-issued cyclone feature.
+function boundaryFields(p){
+ const result={};
+ for(const [key,status] of [["ldmgs","ldmgStatus"],["ddmgs","ddmgStatus"]]){
+  const names=p?.[key];
+  const valid=p?.[status]==="verified"&&Array.isArray(names)&&names.length<=200&&
+   names.every(n=>typeof n==="string"&&n.trim()&&n.length<=120);
+  result[key]=valid?[...new Set(names.map(n=>n.trim()))].sort((a,b)=>a.localeCompare(b,"en-AU")):[];
+  result[status]=valid?"verified":"unavailable";
+ }
+ return result;
+}
 function adviceAreas(a,nowMs){
  if(a.warningAreaStatus==="unavailable"||!Array.isArray(a.warningAreas)||a.warningAreas.length>12||!["verified","partial","unavailable"].includes(a.warningAreaStatus)){
   return {status:"unavailable",features:[]};
@@ -55,7 +68,7 @@ function adviceAreas(a,nowMs){
    from>nowMs||end<=nowMs||end<=from||end>parsedTime(a.expiresUtc)+300000||
    !isOfficialCycloneGeometry(p.geometry,p.role)){bad=true;continue;}
   features.push({role:p.role,geometry:p.geometry,validUtc:p.validFromUtc,expiresUtc:p.expiresUtc,
-   sourceProductId:a.productId,sourceIssueUtc:a.issueUtc,geometrySource:"advice-wkt",areaKey:null,leadHours:null,category:null});
+   sourceProductId:a.productId,sourceIssueUtc:a.issueUtc,geometrySource:"advice-wkt",areaKey:null,leadHours:null,category:null,...boundaryFields(p)});
  }
  return {status:bad?features.length?"partial":"unavailable":a.warningAreaStatus,features};
 }
@@ -169,12 +182,30 @@ export function reconcileCycloneProducts(previous,incoming,{nowMs=Date.now()}={}
  });
  return {...incoming,advices:advice,storms};
 }
+// The two roles are never combined, and the forecast cone cannot contribute
+// to the lists. Aggregate distinct names only from current advice polygons.
+export function cycloneAreaGroups(advice,{nowMs=Date.now()}={}){
+ const result={};
+ for(const role of ["warning_area","watch_area"]){
+  const all=(advice?.warningAreas??[]).filter(f=>f.role===role);
+  const active=all.filter(f=>Date.parse(f.expiresUtc)>nowMs&&f.geometrySource==="advice-wkt");
+  const geometryComplete=advice?.warningAreaStatus==="verified"&&active.length===all.length;
+  const report={areaStatus:active.length?"issued":geometryComplete?"empty":"unavailable"};
+  for(const [key,status] of [["ldmgs","ldmgStatus"],["ddmgs","ddmgStatus"]]){
+   const verified=active.filter(f=>f[status]==="verified");
+   report[key]=[...new Set(verified.flatMap(f=>f[key]))].sort((a,b)=>a.localeCompare(b,"en-AU"));
+   report[status]=geometryComplete&&verified.length===active.length?"verified":verified.length?"partial":"unavailable";
+  }
+  result[role]=report;
+ }
+ return result;
+}
 export function cycloneSystemRows(data,{index=null,nowMs=Date.now()}={}){
  const allowed=index?new Set((index.headlines??[]).map(w=>codeFromUrl(w.url)).filter(Boolean)):null;
  const advices=(data?.advices??[]).filter(a=>Date.parse(a.expiresUtc)>nowMs&&(!allowed||allowed.has(a.productId)));
  const storms=(data?.storms??[]).filter(s=>Date.parse(s.expiresUtc)>nowMs).map(s=>({...s,features:s.features.filter(f=>!f.expiresUtc||Date.parse(f.expiresUtc)>nowMs)})).filter(s=>s.features.length);
  const rows=new Map();
- for(const a of advices)rows.set(a.systemId,{systemId:a.systemId,advice:a,storm:null});
+ for(const a of advices)rows.set(a.systemId,{systemId:a.systemId,advice:a,storm:null,areaGroups:cycloneAreaGroups(a,{nowMs})});
  for(const s of storms){
   const row=rows.get(s.systemId)??{systemId:s.systemId,advice:null,storm:null};
   row.storm=s;rows.set(s.systemId,row);
@@ -182,7 +213,7 @@ export function cycloneSystemRows(data,{index=null,nowMs=Date.now()}={}){
  return [...rows.values()];
 }
 const stamp=t=>new Date(t).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";
-export function renderCycloneSystemCard(documentRef,row){
+export function renderCycloneSystemCard(documentRef,row,{selectedRole}={}){
  const el=(tag,v)=>{const n=documentRef.createElement(tag);if(v!=null)n.textContent=v;return n;};
  const node=el("div");node.className="storm cyclone-operational-summary";node.dataset.systemId=row.systemId;
  const a=row.advice,s=row.storm;
@@ -221,7 +252,24 @@ export function renderCycloneSystemCard(documentRef,row){
   node.append(graphic);
  }
  if(a){
-  info("Warning zone",a.warningZone);info("Watch zone",a.watchZone);
+  const groups=row.areaGroups??cycloneAreaGroups(a);
+  const roles=selectedRole==="watch_area"?["watch_area","warning_area"]:["warning_area","watch_area"];
+  for(const role of roles){
+   const warning=role==="warning_area",zone=warning?a.warningZone:a.watchZone,report=groups[role];
+   info(warning?"Warning zone":"Watch zone",zone);
+   const section=el("div");section.className="cyclone-area-group-summary";
+   if(section.style)section.style.cssText="display:grid;gap:3px;padding:5px 0;overflow-wrap:anywhere";
+   section.append(el("strong",warning?"Warning area groups":"Watch area groups"));
+   if(report.areaStatus==="empty")info("LDMGs / DDMGs","No issued area",section);
+   else if(report.areaStatus==="unavailable")info("LDMGs / DDMGs","Current advice polygon unavailable",section);
+   else for(const [key,status,label] of [["ldmgs","ldmgStatus","LDMGs"],["ddmgs","ddmgStatus","DDMGs"]]){
+    const names=report[key],state=report[status];
+    if(state==="verified")info(label+" ("+names.length+")",names.length?names.join(" · "):"Nil intersecting Queensland groups",section);
+    else if(state==="partial")info(label+" ("+names.length+" confirmed)",(names.length?names.join(" · ")+" · ":"")+"Further intersections unverified",section);
+    else info(label,"Boundary data unavailable",section);
+   }
+   node.append(section);
+  }
  }
  if(peak)info("Forecast peak",categories(peak)+" · "+stamp(peak.validUtc));
  if(a){info("Intensity",a.intensity);info("Movement",a.movement);info("Location",a.location);}
