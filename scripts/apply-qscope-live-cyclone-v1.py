@@ -10,7 +10,7 @@ def once(s,a,b):
 
 def update(s):
     s=once(s,'import {validateInternalCycloneSnapshot}\n from "./internal-cyclone-feed-v1.js";',
-      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-groups-v1";\nimport {createCycloneMetEyeOverlay} from "./qscope-cyclone-meteye-v1.js?v=20261226-v2";')
+      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard,cycloneTrackEdition}\n from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1";\nimport {createCycloneMetEyeOverlay} from "./qscope-cyclone-meteye-v1.js?v=20261227-track-revision-v1";')
     s=once(s,'let visibleIds=new Set(),previousIds=new Set();',
       'let visibleIds=new Set(),previousIds=new Set(),liveData=null;')
     s=once(s,'visibleIds.clear();previousIds.clear();systemCards.replaceChildren();',
@@ -214,7 +214,7 @@ def update(s):
       // Only a non-transparent pixel of the current associated source image
       // can select the forecast, with native warning areas taking priority.
       const hit=metEye.hitTest(lon,lat);
-      const storm=hit&&storms.find(s=>s.systemId===hit.systemId&&s.issueUtc===hit.issueUtc);
+      const storm=hit&&storms.find(s=>s.systemId===hit.systemId&&cycloneTrackEdition(s)===hit.edition);
       if(storm&&visibleIds.has(storm.systemId)){showPicked({s:storm,f:{role:"meteye_range"}});return;}
     }
     if(lineOrArea)showPicked(lineOrArea);
@@ -315,13 +315,13 @@ def apply(site,front):
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-groups-v1'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-track-revision-20261227-v1'),encoding="utf-8")
     page=site/"live3d-operational-v9.html"
     page.write_text(once(page.read_text(encoding="utf-8"),'./src/live3d-operational-v9.js?v=',
-       './src/live3d-operational-v9.js?v=cyclone-groups-20261226-v1-'),encoding="utf-8")
+       './src/live3d-operational-v9.js?v=cyclone-track-revision-20261227-v1-'),encoding="utf-8")
     index=site/"index.html"
     index.write_text(once(index.read_text(encoding="utf-8"),'live3d-operational-v9.html?v=',
-       'live3d-operational-v9.html?v=cyclone-groups-20261226-v1-'),encoding="utf-8")
+       'live3d-operational-v9.html?v=cyclone-track-revision-20261227-v1-'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 
@@ -329,4 +329,5 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser();parser.add_argument("--site",required=True,type=Path);parser.add_argument("--front",type=Path,default=Path("frontend"))
     args=parser.parse_args()
     apply(args.site,args.front)
+
 

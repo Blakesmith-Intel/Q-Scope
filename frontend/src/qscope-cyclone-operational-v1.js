@@ -20,10 +20,11 @@ const validId=s=>typeof s==="string"&&/^[A-Za-z0-9_.-]{1,80}$/.test(s);
 // forecast uncertainty cone, or watch/warning polygon.
 function validatePublishedTrack(p,nowMs){
  const issue=parsedTime(p?.issueUtc),expires=parsedTime(p?.expiresUtc),base=parsedTime(p?.analysisUtc);
- const mapId=p?.productId;
+ const mapId=p?.productId,mapIssue=p?.mapIssueUtc==null?issue:parsedTime(p.mapIssueUtc);
  if(!Object.values(ADVICE_MAP).includes(mapId)||!validId(p.systemId)||!text(p.name,120)||!p.name||
    !Number.isFinite(issue)||!Number.isFinite(expires)||!Number.isFinite(base)||base>issue||issue>nowMs+300000||
    expires<=nowMs||expires<=issue||expires-issue>172800000||issue-base>86400000||
+   !Number.isFinite(mapIssue)||mapIssue<base||mapIssue>issue+300000||mapIssue>nowMs+300000||
    p.sourceUrl!=="https://www.bom.gov.au/fwo/"+mapId+".xml"||
    p.trackMapUrl!=="https://www.bom.gov.au/warning/tropical-cyclone-forecast-track-map/"+mapId||
    !/^[a-f0-9]{64}$/.test(p.sourceSha256??"")||
@@ -42,7 +43,7 @@ function validatePublishedTrack(p,nowMs){
  features.push({role:"forecast_track",geometry:{type:"LineString",coordinates:features.map(f=>f.geometry.coordinates)},
   geometrySource:"published-fix-connector",areaKey:null,validUtc:null,leadHours:null,category:null});
  return {systemId:p.systemId,cycloneName:p.name,productId:mapId,issueUtc:p.issueUtc,expiresUtc:p.expiresUtc,
-   sourceUrl:p.sourceUrl,trackMapUrl:p.trackMapUrl,geometrySource:"published-forecast-fixes",features};
+   sourceUrl:p.sourceUrl,sourceSha256:p.sourceSha256,mapIssueUtc:p.mapIssueUtc??p.issueUtc,trackMapUrl:p.trackMapUrl,geometrySource:"published-forecast-fixes",features};
 }
 // Boundary results are optional independent enrichment. Missing or malformed
 // results must not invalidate a source-issued cyclone feature.
@@ -157,6 +158,9 @@ export async function fetchLiveCycloneSnapshot(fetchRef=fetch,{nowMs=Date.now(),
  if(raw.length>16000000)throw Error("Cyclone feed too large");
  return validateLiveCycloneSnapshot(JSON.parse(raw),{nowMs});
 }
+// Source content, not the nominal issue clock or advice number, identifies
+// a track edition. Both XML and validated original GML carry the source hash.
+export const cycloneTrackEdition=storm=>storm?JSON.stringify([storm.systemId,storm.productId,storm.issueUtc,storm.sourceSha256??null]):null;
 export const cycloneMapCode=advice=>advice?.trackMapProduct??codeFromUrl(advice?.trackMapUrl);
 // The index heartbeat is not authority for invalidating a verified current
 // bulletin. Retain only unexpired products if an upstream read fails; a
@@ -247,7 +251,7 @@ export function renderCycloneSystemCard(documentRef,row,{selectedRole}={}){
   anchor.append(img);graphic.append(anchor);
   const source=el("span","Latest graphic directly from BoM; may update separately from the vector forecast. Select the image to enlarge.");
   graphic.append(source);
-  graphic.addEventListener?.("toggle",()=>{if(graphic.open&&!img.src)img.src=imageUrl+"?edition="+encodeURIComponent(s?.issueUtc??a?.issueUtc??"current");});
+  graphic.addEventListener?.("toggle",()=>{if(graphic.open&&!img.src)img.src=imageUrl+"?edition="+encodeURIComponent(s?.sourceSha256??s?.issueUtc??a?.sourceSha256??a?.issueUtc??"current");});
   img.addEventListener?.("error",()=>{img.hidden=true;source.textContent="Graphic could not load; use the official forecast track map link above.";});
   node.append(graphic);
  }
@@ -310,4 +314,5 @@ export function renderCycloneIndexLinks(documentRef,index,matchedCodes=[]){
  }
  return out;
 }
+
 

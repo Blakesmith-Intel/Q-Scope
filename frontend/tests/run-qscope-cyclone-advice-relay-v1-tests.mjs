@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {decodeWarningAreaWkt,decodeBoMCycloneAdvice,decodeBoMCycloneTrackMap,currentCycloneSnapshot,relayCycloneAdvice} from "../../relay/qscope-cyclone-advice-v1.js";
-import {validateLiveCycloneSnapshot,cycloneSystemRows,cycloneAreaGroups,renderCycloneSystemCard} from "../src/qscope-cyclone-operational-v1.js";
+import {validateLiveCycloneSnapshot,cycloneSystemRows,cycloneAreaGroups,renderCycloneSystemCard,cycloneTrackEdition,reconcileCycloneProducts} from "../src/qscope-cyclone-operational-v1.js";
+import {planMetEyeCycloneTiles,createCycloneMetEyeOverlay} from "../src/qscope-cyclone-meteye-v1.js";
+import {metEyeSourceUrl,relayCycloneMetEye} from "../../relay/qscope-cyclone-meteye-v1.js";
 const nowMs=Date.parse("2026-12-25T10:00:00Z"),code="IDQ20023";
 const bare=`<?xml version="1.0" encoding="UTF-8"?>
 <product><amoc><identifier>IDQ20023</identifier><status>O</status><source><sender>Bureau of Meteorology</sender></source><issue-time-utc>2026-12-25T09:00:00Z</issue-time-utc><expiry-time>2026-12-25T15:00:00Z</expiry-time><incident-id>AU_TEST_04U</incident-id></amoc>
@@ -181,5 +183,99 @@ assert.equal(off.adviceStatus,"source-unavailable");assert.equal(off.status,"sou
 const callsBeforeClear=calls,boundaryBeforeClear=boundaryCalls;
 const clear=await currentCycloneSnapshot({...opts,indexFetcher:async()=>({verified:true,cycloneWarnings:{status:"no-active",headlines:[],trackMaps:[]}})});
 assert.equal(clear.adviceStatus,"no-active-products");assert.equal(clear.status,"no-active-products");assert.equal(calls,callsBeforeClear);assert.equal(boundaryCalls,boundaryBeforeClear);
+// A map-only amendment has the same nominal issue, validity and advice but
+// different published positions. The source digest must survive validation,
+// the latest vector positions must replace the previous ones, and official
+// imagery must be fetched again rather than reuse the old edition.
+const updatedMap=mapXml.replace('longitude_plus6">141.2E','longitude_plus6">141.4E');
+const trackRequests=[];
+const amendmentSource=async (url,options)=>{
+ if(url.includes("IDQ65002"))trackRequests.push(options);
+ return transport(example,updatedMap)(url,options);
+};
+const revisedSnapshot=await currentCycloneSnapshot({...opts,fetchImpl:amendmentSource});
+assert.equal(revisedSnapshot.advices[0].sourceSha256,decoded.advices[0].sourceSha256);
+assert.equal(trackRequests.length,1);
+assert.equal(trackRequests[0].cache,"no-store");
+assert.equal(trackRequests[0].cf.cacheTtl,0);
+const revised=reconcileCycloneProducts(decoded,validateLiveCycloneSnapshot(revisedSnapshot,{nowMs}),{nowMs});
+const oldStorm=decoded.storms[0],newStorm=revised.storms[0];
+assert.equal(oldStorm.issueUtc,newStorm.issueUtc);
+assert.equal(oldStorm.sourceSha256,track.sourceSha256);
+assert.equal(newStorm.sourceSha256,revisedSnapshot.publishedTracks[0].sourceSha256);
+assert.notEqual(cycloneTrackEdition(oldStorm),cycloneTrackEdition(newStorm));
+assert.deepEqual(newStorm.features.find(f=>f.leadHours===6).geometry.coordinates,[141.4,-11.3]);
+assert.deepEqual(newStorm.features.find(f=>f.role==="forecast_track").geometry.coordinates,[[140.4,-11.3],[141.4,-11.3]]);
+assert.deepEqual(newStorm.features.filter(f=>f.role==="watch_area"),oldStorm.features.filter(f=>f.role==="watch_area"));
+assert.deepEqual(cycloneSystemRows(revised,{nowMs})[0].areaGroups,initial);
+// A graphical-only edition change (source bytes changed, fixes unchanged)
+// also changes the cache identity and optional direct BoM graphic URL.
+const graphicsOnly=await decodeBoMCycloneTrackMap("IDQ65002",bytes(mapXml.replace("</product>","<!-- revised graphic --></product>")),{nowMs});
+assert.deepEqual(graphicsOnly.fixes,track.fixes);
+const graphicStorm=validateLiveCycloneSnapshot({...revisedSnapshot,publishedTracks:[graphicsOnly]},{nowMs}).storms[0];
+assert.notEqual(cycloneTrackEdition(graphicStorm),cycloneTrackEdition(oldStorm));
+const eventDoc={createElement:tag=>({tag,children:[],dataset:{},style:{},handlers:{},append(...children){this.children.push(...children);},addEventListener(event,fn){this.handlers[event]=fn;}})};
+for(const storm of [oldStorm,newStorm,graphicStorm]){
+ const card=renderCycloneSystemCard(eventDoc,{...cycloneSystemRows(revised,{nowMs})[0],storm});
+ const graphic=card.children.find(x=>x.className==="cyclone-full-advice cyclone-official-graphic");
+ graphic.open=true;graphic.handlers.toggle();
+ const img=graphic.children.find(x=>x.tag==="a").children[0];
+ assert.equal(new URL(img.src).searchParams.get("edition"),storm.sourceSha256);
+}
+const oldPlan=planMetEyeCycloneTiles(oldStorm,nowMs),newPlan=planMetEyeCycloneTiles(newStorm,nowMs);
+assert(oldPlan&&newPlan);
+assert.notEqual(oldPlan.key,newPlan.key);
+assert.notEqual(oldPlan.tiles[0].url,newPlan.tiles[0].url);
+const tileUrl=new URL(newPlan.tiles[0].url);
+assert.equal(tileUrl.searchParams.get("revision"),newStorm.sourceSha256);
+const upstream=metEyeSourceUrl(tileUrl,nowMs);
+assert(upstream);
+assert.equal(new URL(upstream.target).searchParams.has("revision"),false,"source revision cache key is internal only");
+assert.equal(new URL(upstream.target).searchParams.get("ISSUETIME"),"202612250900");
+const badRevision=new URL(tileUrl);badRevision.searchParams.set("revision","invalid");
+assert.equal(metEyeSourceUrl(badRevision,nowMs),null);
+const duplicate=new URL(tileUrl);duplicate.searchParams.append("revision",newStorm.sourceSha256);
+assert.equal(metEyeSourceUrl(duplicate,nowMs),null);
+const png=new Uint8Array(24);png.set([137,80,78,71,13,10,26,10]);new DataView(png.buffer).setUint32(16,256);new DataView(png.buffer).setUint32(20,256);
+const tileResponse=await relayCycloneMetEye(new Request(tileUrl),"https://blakesmith-intel.github.io",headers,{nowMs,fetchImpl:async (url,options)=>{
+ assert.equal(url,upstream.target);assert.equal(options.cache,"no-store");assert.equal(options.cf.cacheTtl,0);
+ return new Response(png,{headers:{"content-type":"image/png","last-modified":new Date(nowMs).toUTCString()}});
+}});
+assert.equal(tileResponse.status,200);
+assert.equal(tileResponse.headers.get("cache-control"),"no-store");
+// Republished AMOC date can differ from the nominal forecast-map issue,
+// but still needs a valid original analysis window, identity and expiry.
+const republished=await decodeBoMCycloneTrackMap("IDQ65002",bytes(updatedMap.replace("2026-12-25T09:00:00Z","2026-12-25T09:18:00Z")),{nowMs});
+assert.equal(republished.issueUtc,"2026-12-25T09:18:00.000Z");
+assert.equal(republished.mapIssueUtc,track.issueUtc);
+assert.equal(validateLiveCycloneSnapshot({...revisedSnapshot,publishedTracks:[republished]},{nowMs}).trackStatus,"active");
+await assert.rejects(decodeBoMCycloneTrackMap("IDQ65002",bytes(mapXml.replace("2026-12-25T19:00:00+10:00","2026-12-25T19:10:00+10:00")),{nowMs}));
+await assert.rejects(decodeBoMCycloneTrackMap("IDQ65002",bytes(mapXml.replace("2026-12-25T19:00:00+10:00","2026-12-25T17:00:00+10:00")),{nowMs}));
+// Exercise the overlay lifecycle with a minimal renderer double. Same
+// revision reuses the layer; changed content immediately retires it and
+// refetches all tiles even though the issue timestamp did not advance.
+const layers=[],requests=[];
+const viewer={imageryLayers:{addImageryProvider(){const layer={show:true};layers.push(layer);return layer;},remove(layer){layers.splice(layers.indexOf(layer),1);}},scene:{requestRender(){}}};
+const Cesium={SingleTileImageryProvider:{async fromUrl(){return {}; }},Rectangle:{fromDegrees(){return {};}}};
+const documentRef={createElement(){const canvas={toBlob(cb){cb(new Blob(["synthetic"],{type:"image/png"}));}};canvas.getContext=()=>({canvas,drawImage(){},getImageData(x,y,w,h){return {data:new Uint8Array(w*h*4).fill(255)};}});return canvas;}};
+const realBitmap=globalThis.createImageBitmap;
+globalThis.createImageBitmap=async()=>({width:256,height:256,close(){}});
+try{
+ const overlay=createCycloneMetEyeOverlay({Cesium,viewer,documentRef,now:()=>new Date(nowMs),fetchRef:async (url,options)=>{
+  requests.push(url);assert.equal(options.cache,"no-store");
+  return new Response(png,{headers:{"content-type":"image/png","last-modified":new Date(nowMs).toUTCString()}});
+ }});
+ assert(await overlay.update(oldStorm));assert.equal(layers.length,1);
+ const firstLayer=layers[0],firstCount=requests.length;
+ assert(await overlay.update(oldStorm));assert.equal(requests.length,firstCount);
+ const pending=overlay.update(newStorm);
+ assert.equal(layers.length,0,"Superseded forecast imagery removed immediately");
+ assert(await pending);assert.equal(layers.length,1);assert.notEqual(layers[0],firstLayer);
+ assert.equal(requests.length,firstCount+newPlan.tiles.length);
+ assert(requests.slice(firstCount).every(u=>new URL(u).searchParams.get("revision")===newStorm.sourceSha256));
+ assert.equal(overlay.hitTest(141.4,-11.3).edition,newPlan.key);
+ overlay.destroy();assert.equal(layers.length,0);
+}finally{globalThis.createImageBitmap=realBitmap;}
 console.log("PASS original advice decoding, exact incident link, published track fixes and classified official WKT, independent map/boundary failure, role-specific LDMG/DDMG reporting, edition cache, expiry, XML safety, CORS and verified quiet state");
+
 

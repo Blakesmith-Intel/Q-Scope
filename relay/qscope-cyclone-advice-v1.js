@@ -179,9 +179,11 @@ export async function decodeBoMCycloneTrackMap(code,raw,{nowMs=Date.now()}={}){
  if(!/cyclone.*forecast track map/i.test(title))throw Error("Wrong track map title");
  if(/\b(?:final|cancelled|cancellation)\b/i.test(title))return null;
  const issuedLocal=localIso(field(period,"issue_time"));
- if(Math.abs(Date.parse(issuedLocal)-issue)>5*60000)throw Error("Track map source issue conflict");
- const analysisUtc=localIso(field(period,"date_plus0")),base=Date.parse(analysisUtc);
- if(base>issue||issue-base>86400000)throw Error("Invalid analysis base");
+ const analysisUtc=localIso(field(period,"date_plus0")),base=Date.parse(analysisUtc),mapIssue=Date.parse(issuedLocal);
+ // An amended file may be republished later than the unchanged nominal map
+ // issue. Preserve both source clocks, but require the same analysis window
+ // and reject a table timestamp ahead of publication beyond clock tolerance.
+ if(base>issue||issue-base>86400000||mapIssue<base||mapIssue>issue+5*60000||mapIssue>nowMs+300000)throw Error("Invalid analysis or track map issue time");
  const fixes=[];let unavailableTail=false;
  for(const leadHours of LEADS){
   const fields=["date","category_name","latitude","longitude","position_acc_km"].map(k=>field(period,k+"_plus"+leadHours));
@@ -206,10 +208,14 @@ export async function decodeBoMCycloneTrackMap(code,raw,{nowMs=Date.now()}={}){
  if(fixes.length<2||fixes[0].leadHours!==0)throw Error("No current with forecast positions");
  const named=field(period,"cyclone_name"),dist=field(period,"dist_type"),suffix=systemId.split("_").at(-1);
  return {productId:code,systemId,name:(named||[dist,suffix].filter(Boolean).join(" ")).slice(0,120),issueUtc,expiresUtc,analysisUtc,
-  sourceUrl:SOURCE+code+".xml",sourceSha256:await sha256(raw),trackMapUrl:MAP_PAGE+code,fixes};
+  sourceUrl:SOURCE+code+".xml",sourceSha256:await sha256(raw),mapIssueUtc:issuedLocal,trackMapUrl:MAP_PAGE+code,fixes};
 }
 async function fetchOriginal(code,{nowMs,fetchImpl},max,decode){
- const r=await fetchImpl(SOURCE+code+".xml",{headers:{Accept:"application/xml,text/xml"},signal:AbortSignal.timeout(8500),redirect:"manual",cf:{cacheEverything:true,cacheTtl:75}});
+ // Track products can be overwritten in place, even at the same issue time.
+ // Revalidate them at each existing poll (including a manual refresh); the
+ // advice and boundary joins keep their established cache policy.
+ const track=MAP_CODES.includes(code);
+ const r=await fetchImpl(SOURCE+code+".xml",{headers:{Accept:"application/xml,text/xml",...(track?{"Cache-Control":"no-cache"}:{})},signal:AbortSignal.timeout(8500),redirect:"manual",...(track?{cache:"no-store"}:{}),cf:{cacheEverything:!track,cacheTtl:track?0:75}});
  if(!r.ok||r.redirected)throw Error("Original cyclone XML HTTP "+r.status);
  const size=Number(r.headers.get("content-length")||0);
  if(size>max)throw Error("Oversized cyclone source");
@@ -298,4 +304,5 @@ export async function relayCycloneAdvice(request,origin,corsHeaders,options={}){
  const snap=await currentCycloneSnapshot(options);
  return new Response(request.method==="HEAD"?null:JSON.stringify(snap),{status:200,headers});
 }
+
 
