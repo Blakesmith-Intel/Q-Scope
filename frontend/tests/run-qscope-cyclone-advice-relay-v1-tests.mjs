@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {decodeWarningAreaWkt,decodeBoMCycloneAdvice,decodeBoMCycloneTrackMap,currentCycloneSnapshot,relayCycloneAdvice} from "../../relay/qscope-cyclone-advice-v1.js";
-import {validateLiveCycloneSnapshot,cycloneSystemRows} from "../src/qscope-cyclone-operational-v1.js";
+import {validateLiveCycloneSnapshot,cycloneSystemRows,cycloneAreaGroups,renderCycloneSystemCard} from "../src/qscope-cyclone-operational-v1.js";
 const nowMs=Date.parse("2026-12-25T10:00:00Z"),code="IDQ20023";
 const bare=`<?xml version="1.0" encoding="UTF-8"?>
 <product><amoc><identifier>IDQ20023</identifier><status>O</status><source><sender>Bureau of Meteorology</sender></source><issue-time-utc>2026-12-25T09:00:00Z</issue-time-utc><expiry-time>2026-12-25T15:00:00Z</expiry-time><incident-id>AU_TEST_04U</incident-id></amoc>
@@ -17,8 +17,31 @@ const mapXml=example.replace("IDQ20023","IDQ65002").replace("Tropical Cyclone Ad
   '<element type="issue_time">2026-12-25T19:00:00+10:00</element>',
   ...[0,6].flatMap(h=>Object.entries({date:h===0?"2026-12-25T18:00:00+10:00":"2026-12-26T00:00:00+10:00",category_name:h?"1":"tropical low",latitude:"11.3S",longitude:h?"141.2E":"140.4E",position_acc_km:"55"}).map(([k,v])=>'<element type="'+k+'_plus'+h+'">'+v+'</element>')),
   "</forecast-period>"].join(""));
-let calls=0;
-const get=async url=>{calls++;assert(["https://www.bom.gov.au/fwo/"+code+".xml","https://www.bom.gov.au/fwo/IDQ65002.xml"].includes(url));return new Response(url.includes("IDQ65002")?mapXml:example,{headers:{"content-type":"application/xml"}});};
+let calls=0,boundaryCalls=0;
+const boundary=async (url,opts)=>{
+ boundaryCalls++;
+ assert(url.startsWith("https://spatial-gis.information.qld.gov.au/arcgis/rest/services/Boundaries/"));
+ assert.equal(opts.method,"POST");
+ const params=new URLSearchParams(opts.body),geometry=JSON.parse(params.get("geometry"));
+ assert.equal(params.get("spatialRel"),"esriSpatialRelIntersects");
+ assert.equal(params.get("returnGeometry"),"false");
+ assert.equal(params.get("inSR"),"4326");
+ assert.deepEqual(geometry.spatialReference,{wkid:4326});
+ assert(!/(?:minArea|minIntersection|percentThreshold|maxAllowableOffset)/i.test(opts.body));
+ // Longitudes identify the synthetic areas. The real join uses every ring
+ // and includes every intersecting boundary, without a size cutoff.
+ const warning=Math.min(...geometry.rings[0].map(p=>p[0]))>=146;
+ const ddmg=url.includes("/240/");
+ const names=warning?(ddmg?["Mackay"]:["Whitsunday","Mackay","Mackay"]):(ddmg?["Cairns"]:["Douglas","Cairns"]);
+ assert.equal(params.get("outFields"),ddmg?"District":"lga");
+ return Response.json({features:names.map(n=>({attributes:{[ddmg?"DISTRICT":"lga"]:n}}))});
+};
+const transport=(adviceXml=example,trackXml=mapXml,join=boundary)=>async (url,opts)=>{
+ if(url.startsWith("https://spatial-gis."))return join(url,opts);
+ calls++;assert(["https://www.bom.gov.au/fwo/"+code+".xml","https://www.bom.gov.au/fwo/IDQ65002.xml"].includes(url));
+ return new Response(url.includes("IDQ65002")?trackXml:adviceXml,{headers:{"content-type":"application/xml"}});
+};
+const get=transport();
 const a=await decodeBoMCycloneAdvice(code,bytes(example),{nowMs});assert.equal(a.headline,"Synthetic watch & test");assert.equal(a.systemId,"AU_TEST_04U");assert.equal(a.trackMapProduct,"IDQ65002");assert.equal(a.movement,"test");
 for(const invalid of [example.replace("AU_TEST_04U</incident-id>","OTHER</incident-id>"),example.replace("<status>O</status>","<status>T</status>"),example.replace("<identifier>IDQ20023</identifier>","<identifier>IDQ20026</identifier>"),example.replace("</warning>","</notwarning>"),"<!DOCTYPE product>"+example])await assert.rejects(decodeBoMCycloneAdvice(code,bytes(invalid),{nowMs}));
 assert.equal(await decodeBoMCycloneAdvice(code,bytes(example),{nowMs:Date.parse("2026-12-26T00:00:00Z")}),null);
@@ -38,7 +61,13 @@ const request=new Request("https://relay.invalid/bom-cyclone-products");
 const res=await relayCycloneAdvice(request,"https://blakesmith-intel.github.io",headers,opts);
 assert.equal(res.status,200);assert.equal(res.headers.get("cache-control"),"no-store");
 const decoded=validateLiveCycloneSnapshot(await res.json(),{nowMs});assert.equal(decoded.adviceStatus,"active");assert.equal(decoded.trackStatus,"active");assert.equal(decoded.polygonStatus,"available");assert.equal(decoded.advices[0].warningAreaStatus,"verified");assert.equal(decoded.storms[0].features.filter(x=>x.role==="watch_area").length,1);assert(!decoded.storms[0].features.some(x=>x.role==="warning_area"));assert.equal(decoded.storms[0].features.filter(x=>x.role.endsWith("_fix")).length,2);assert(decoded.storms[0].features.some(x=>x.geometrySource==="published-fix-connector"));assert.equal(cycloneSystemRows(decoded,{nowMs}).length,1);
-assert.equal(calls,2);
+assert.equal(calls,2);assert.equal(boundaryCalls,2);
+const initial=cycloneSystemRows(decoded,{nowMs})[0].areaGroups;
+assert.equal(initial.warning_area.areaStatus,"empty");
+assert.equal(initial.warning_area.ldmgStatus,"verified");
+assert.deepEqual(initial.warning_area.ldmgs,[]);
+assert.deepEqual(initial.watch_area.ldmgs,["Cairns","Douglas"]);
+assert.deepEqual(initial.watch_area.ddmgs,["Cairns"]);
 const denied=await relayCycloneAdvice(new Request(request.url+"?url=https://example.com"),"",headers,opts);assert.equal(denied.status,400);assert.equal(calls,2);
 const track=await decodeBoMCycloneTrackMap("IDQ65002",bytes(mapXml),{nowMs});assert.equal(track.fixes[0].latitude,-11.3);assert.equal(track.fixes[1].longitude,141.2);
 await assert.rejects(decodeBoMCycloneTrackMap("IDQ65002",bytes(mapXml.replace("11.3S","11.3E")),{nowMs}));
@@ -53,7 +82,13 @@ const escalated=bare.replace("Synthetic watch &amp; test","Synthetic warning and
  hazard("WATCH",wkt).replace('phase="NEW"','phase="UPD"')+"</area>");
 const absentFix=(h,dt,lat="XXX",lon="XXX",acc="XXX")=>Object.entries({date:dt,category_name:"tropical low",latitude:lat,longitude:lon,position_acc_km:acc}).map(([k,v])=>'<element type="'+k+'_plus'+h+'">'+v+'</element>').join("");
 const terminalMap=mapXml.replace("</forecast-period>",absentFix(12,"2026-12-26T06:00:00+10:00")+"</forecast-period>");
-const escalatedSnapshot=await currentCycloneSnapshot({...opts,fetchImpl:async url=>new Response(url.includes("IDQ65002")?terminalMap:escalated)});
+const cache=new Map();
+const escalationOpts={...opts,fetchImpl:transport(escalated,terminalMap),boundaryCache:cache};
+const beforeEscalation=boundaryCalls;
+const escalatedSnapshot=await currentCycloneSnapshot(escalationOpts);
+assert.equal(boundaryCalls,beforeEscalation+4);
+await currentCycloneSnapshot(escalationOpts);
+assert.equal(boundaryCalls,beforeEscalation+4,"same source edition uses cached group intersections");
 const escalatedValidated=validateLiveCycloneSnapshot(escalatedSnapshot,{nowMs});
 assert.equal(escalatedValidated.adviceStatus,"active");assert.equal(escalatedValidated.trackStatus,"active");
 assert.equal(escalatedValidated.advices[0].warningAreaStatus,"verified");
@@ -63,6 +98,74 @@ assert.deepEqual(escalatedRow.storm.features.filter(f=>f.role.endsWith("_area"))
 assert.deepEqual(escalatedRow.storm.features.filter(f=>f.role.endsWith("_fix")).map(f=>f.leadHours),[0,6]);
 assert.deepEqual(escalatedRow.storm.features.find(f=>f.role==="warning_area").geometry,decodeWarningAreaWkt(warningWkt));
 assert.deepEqual(escalatedRow.storm.features.find(f=>f.role==="watch_area").geometry,decodeWarningAreaWkt(wkt));
+assert.deepEqual(escalatedRow.areaGroups.warning_area.ldmgs,["Mackay","Whitsunday"]);
+assert.deepEqual(escalatedRow.areaGroups.warning_area.ddmgs,["Mackay"]);
+assert.deepEqual(escalatedRow.areaGroups.watch_area.ldmgs,["Cairns","Douglas"]);
+assert.deepEqual(escalatedRow.areaGroups.watch_area.ddmgs,["Cairns"]);
+const doc={createElement:tag=>({tag,children:[],dataset:{},style:{},append(...children){this.children.push(...children);}})};
+const groupSections=renderCycloneSystemCard(doc,escalatedRow,{selectedRole:"watch_area"}).children.filter(n=>n.className==="cyclone-area-group-summary");
+assert.equal(groupSections.length,2);
+assert.equal(groupSections[0].children[0].textContent,"Watch area groups");
+assert(groupSections[0].children.some(n=>n.textContent==="LDMGs (2): Cairns · Douglas"));
+assert(groupSections[1].children.some(n=>n.textContent==="DDMGs (1): Mackay"));
+const defaultSections=renderCycloneSystemCard(doc,escalatedRow).children.filter(n=>n.className==="cyclone-area-group-summary");
+assert.equal(defaultSections[0].children[0].textContent,"Warning area groups");
+// A changed source edition must recompute; never carry the prior group's list.
+const changed=escalated.replace('type="advice_number">1','type="advice_number">2');
+await currentCycloneSnapshot({...escalationOpts,fetchImpl:transport(changed,terminalMap)});
+assert.equal(boundaryCalls,beforeEscalation+8);
+// Independent boundary failure/verified empty results never suppress issued geometry.
+const incomplete=validateLiveCycloneSnapshot(await currentCycloneSnapshot({...opts,fetchImpl:transport(escalated,terminalMap,async (url)=>url.includes("/240/")?new Response(null,{status:503}):Response.json({features:[]}))}),{nowMs});
+const incompleteRow=cycloneSystemRows(incomplete,{nowMs})[0];
+assert.equal(incomplete.trackStatus,"active");
+assert.equal(incompleteRow.storm.features.filter(f=>f.role.endsWith("_area")).length,2);
+assert.deepEqual(incompleteRow.areaGroups.warning_area.ldmgs,[]);
+assert.equal(incompleteRow.areaGroups.warning_area.ldmgStatus,"verified");
+assert.equal(incompleteRow.areaGroups.warning_area.ddmgStatus,"unavailable");
+const rows=renderCycloneSystemCard(doc,incompleteRow).children.filter(n=>n.className==="cyclone-area-group-summary");
+assert(rows[0].children.some(n=>n.textContent==="LDMGs (0): Nil intersecting Queensland groups"));
+assert(rows[0].children.some(n=>n.textContent==="DDMGs: Boundary data unavailable"));
+const malformed=structuredClone(escalatedSnapshot);
+malformed.advices[0].warningAreas.find(f=>f.role==="watch_area").ldmgs="not a list";
+const invalidGroups=cycloneSystemRows(validateLiveCycloneSnapshot(malformed,{nowMs}),{nowMs})[0];
+assert.equal(invalidGroups.areaGroups.watch_area.ldmgStatus,"unavailable");
+assert.equal(invalidGroups.areaGroups.watch_area.ddmgStatus,"verified");
+assert.equal(invalidGroups.storm.features.filter(f=>f.role.endsWith("_area")).length,2);
+const expired=cycloneAreaGroups(escalatedRow.advice,{nowMs:Date.parse(a.expiresUtc)+1});
+assert.equal(expired.watch_area.areaStatus,"unavailable");
+assert.equal(expired.watch_area.ldmgStatus,"unavailable");
+// ArcGIS polygon ring orientation is corrected for the query only. Include
+// all parts and holes, with no lost or simplified official BoM vertices.
+const withHole="MULTIPOLYGON (((145 -16, 146 -16, 146 -15, 145 -15, 145 -16), (145.2 -15.8, 145.2 -15.2, 145.8 -15.2, 145.8 -15.8, 145.2 -15.8)), ((147 -17, 148 -17, 148 -16, 147 -17)))";
+const multiAdvice=example.replace(wkt,withHole);
+const queryRings=[];
+const multi=await currentCycloneSnapshot({...opts,fetchImpl:transport(multiAdvice,mapXml,async(url,opts)=>{
+ queryRings.push(JSON.parse(new URLSearchParams(opts.body).get("geometry")).rings);
+ return Response.json({features:[]});
+})});
+assert.deepEqual(multi.advices[0].warningAreas[0].geometry,decodeWarningAreaWkt(withHole));
+const sourceRings=decodeWarningAreaWkt(withHole).coordinates.flat();
+assert.equal(queryRings.length,2);
+for(const rings of queryRings){
+ assert.equal(rings.length,3);
+ assert.deepEqual(rings,sourceRings.map(r=>[...r].reverse()));
+}
+// If more than one valid polygon shares a role, union distinct group names;
+// a failed part cannot create a confirmed nil or complete result.
+const several=escalated.replace("</area>",hazard("WATCH",warningWkt)+"</area>");
+const severalResult=validateLiveCycloneSnapshot(await currentCycloneSnapshot({...opts,fetchImpl:transport(several,terminalMap)}),{nowMs});
+assert.deepEqual(cycloneSystemRows(severalResult,{nowMs})[0].areaGroups.watch_area.ldmgs,["Cairns","Douglas","Mackay","Whitsunday"]);
+const severalPartial=structuredClone(severalResult.advices[0]);
+const part=severalPartial.warningAreas.filter(f=>f.role==="watch_area")[1];
+part.ldmgStatus="unavailable";part.ldmgs=[];
+const partialGroups=cycloneAreaGroups(severalPartial,{nowMs}).watch_area;
+assert.deepEqual(partialGroups.ldmgs,["Cairns","Douglas"]);
+assert.equal(partialGroups.ldmgStatus,"partial");
+assert.equal(partialGroups.ddmgStatus,"verified");
+// Missing names are not a successful offshore/nil intersection response.
+const unnamed=validateLiveCycloneSnapshot(await currentCycloneSnapshot({...opts,fetchImpl:transport(escalated,terminalMap,async()=>Response.json({features:[{attributes:{}}]}))}),{nowMs});
+assert.equal(cycloneSystemRows(unnamed,{nowMs})[0].areaGroups.watch_area.ldmgStatus,"unavailable");
+
 // Partial placeholder, unavailable analysis, and a gap followed by a valid
 // position remain rejected; malformed or unrecognised phases stay excluded.
 for(const bad of [
@@ -75,7 +178,8 @@ const noMap=await currentCycloneSnapshot({...opts,fetchImpl:async url=>url.inclu
 assert.equal(noMap.adviceStatus,"active");assert.equal(noMap.publishedTrackStatus,"source-unavailable");const areaOnly=validateLiveCycloneSnapshot(noMap,{nowMs});assert.equal(areaOnly.trackStatus,"unavailable");assert.equal(areaOnly.storms[0].geometrySource,"advice-polygons-only");assert.equal(areaOnly.polygonStatus,"available");
 const off=await currentCycloneSnapshot({...opts,fetchImpl:()=>{throw Error("offline")}});
 assert.equal(off.adviceStatus,"source-unavailable");assert.equal(off.status,"source-unavailable");
+const callsBeforeClear=calls,boundaryBeforeClear=boundaryCalls;
 const clear=await currentCycloneSnapshot({...opts,indexFetcher:async()=>({verified:true,cycloneWarnings:{status:"no-active",headlines:[],trackMaps:[]}})});
-assert.equal(clear.adviceStatus,"no-active-products");assert.equal(clear.status,"no-active-products");assert.equal(calls,2);
-console.log("PASS original advice decoding, exact incident link, published track fixes and classified official WKT, independent map failure, expiry, XML safety, CORS and verified quiet state");
+assert.equal(clear.adviceStatus,"no-active-products");assert.equal(clear.status,"no-active-products");assert.equal(calls,callsBeforeClear);assert.equal(boundaryCalls,boundaryBeforeClear);
+console.log("PASS original advice decoding, exact incident link, published track fixes and classified official WKT, independent map/boundary failure, role-specific LDMG/DDMG reporting, edition cache, expiry, XML safety, CORS and verified quiet state");
 

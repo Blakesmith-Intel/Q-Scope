@@ -39,23 +39,24 @@ export function boundaryIntersectionRequest(warningGeometry,url,field){
  });
  return {url,form:form.toString()};
 }
-async function governmentIntersections(geometry,url,field){
+async function governmentIntersections(geometry,url,field,{fetchImpl=fetch,timeoutMs=16000,strictNames=false}={}){
  const q=boundaryIntersectionRequest(geometry,url,field);
- const res=await fetch(q.url,{method:"POST",
+ const res=await fetchImpl(q.url,{method:"POST",
   headers:{"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},
-  body:q.form,signal:AbortSignal.timeout(16000)});
+  body:q.form,signal:AbortSignal.timeout(timeoutMs)});
  if(!res.ok)throw Error("Official boundary service HTTP "+res.status);
  const raw=await res.json();
  if(raw?.error||raw?.exceededTransferLimit||!Array.isArray(raw?.features))
   throw Error("Incomplete official "+field+" intersection response");
- return [...new Set(raw.features.map(f=>String(Object.entries(f.attributes??{})
-    .find(([name])=>name.toLowerCase()===field.toLowerCase())?.[1]??"").trim())
-  .filter(Boolean))].sort((a,b)=>a.localeCompare(b,"en-AU"));
+ const names=raw.features.map(f=>String(Object.entries(f?.attributes??{})
+    .find(([name])=>name.toLowerCase()===field.toLowerCase())?.[1]??"").trim());
+ if(strictNames&&names.some(name=>!name))throw Error("Unnamed official "+field+" intersection");
+ return [...new Set(names.filter(Boolean))].sort((a,b)=>a.localeCompare(b,"en-AU"));
 }
-export async function enrichWarningBoundaries(warning){
+export async function enrichWarningBoundaries(warning,options={}){
  const [lga,ddmg]=await Promise.allSettled([
-  governmentIntersections(warning.geometry,LGA_URL,"lga"),
-  governmentIntersections(warning.geometry,DDMG_URL,"District")
+  governmentIntersections(warning.geometry,LGA_URL,"lga",options),
+  governmentIntersections(warning.geometry,DDMG_URL,"District",options)
  ]);
  const areas=lga.status==="fulfilled"?lga.value:[];
  // Under Queensland's Disaster Management Act s29, LDMGs are established for

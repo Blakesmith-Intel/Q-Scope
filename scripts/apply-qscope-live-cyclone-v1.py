@@ -10,7 +10,7 @@ def once(s,a,b):
 
 def update(s):
     s=once(s,'import {validateInternalCycloneSnapshot}\n from "./internal-cyclone-feed-v1.js";',
-      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-v5";\nimport {createCycloneMetEyeOverlay} from "./qscope-cyclone-meteye-v1.js?v=20261226-v2";')
+      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard}\n from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-groups-v1";\nimport {createCycloneMetEyeOverlay} from "./qscope-cyclone-meteye-v1.js?v=20261226-v2";')
     s=once(s,'let visibleIds=new Set(),previousIds=new Set();',
       'let visibleIds=new Set(),previousIds=new Set(),liveData=null;')
     s=once(s,'visibleIds.clear();previousIds.clear();systemCards.replaceChildren();',
@@ -159,7 +159,7 @@ def update(s):
     if(f.role==="meteye_range")note("Source","Original BoM MetEye forecast imagery; independently updated");
     if(["watch_area","warning_area"].includes(f.role))
       note("Issued",fmt(f.sourceIssueUtc??row.advice?.issueUtc??s.issueUtc));
-    const card=renderCycloneSystemCard(documentRef,row);
+    const card=renderCycloneSystemCard(documentRef,row,{selectedRole:f.role});
     card.style.cssText="display:grid;gap:5px;padding:8px 0;border-top:1px solid #527783";
     for(const summary of card.querySelectorAll("a,summary"))summary.style.cssText="color:#9cdefb;cursor:pointer";
     const warning=card.querySelector(".cyclone-full-advice:not(.cyclone-official-graphic)");
@@ -315,13 +315,13 @@ def apply(site,front):
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-v9'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-20261226-groups-v1'),encoding="utf-8")
     page=site/"live3d-operational-v9.html"
     page.write_text(once(page.read_text(encoding="utf-8"),'./src/live3d-operational-v9.js?v=',
-       './src/live3d-operational-v9.js?v=cyclone-labels-20261226-v9-'),encoding="utf-8")
+       './src/live3d-operational-v9.js?v=cyclone-groups-20261226-v1-'),encoding="utf-8")
     index=site/"index.html"
     index.write_text(once(index.read_text(encoding="utf-8"),'live3d-operational-v9.html?v=',
-       'live3d-operational-v9.html?v=cyclone-labels-20261226-v9-'),encoding="utf-8")
+       'live3d-operational-v9.html?v=cyclone-groups-20261226-v1-'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 

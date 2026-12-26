@@ -11,7 +11,7 @@ import {SIGNIFICANT_RAINFALL_RELAY,SIGNIFICANT_RAINFALL_REFRESH_MS} from "./cont
 import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observations-operational-v1.js";
 import {WIND_OBS_REFRESH_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
-import {fetchLiveCycloneSnapshot,reconcileCycloneProducts,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks,cycloneMapCode} from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-v5";
+import {fetchLiveCycloneSnapshot,reconcileCycloneProducts,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks,cycloneMapCode} from "./qscope-cyclone-operational-v1.js?v=20261226-cyclone-groups-v1";
 import {summarisePower,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
@@ -275,7 +275,7 @@ function renderCyclones(){
  const matched=systems.flatMap(({advice:a,storm:s})=>[...(a?[a.productId]:[]),...(s?.trackMapUrl?[s.productId]:a&&s&&s.geometrySource!=="advice-polygons-only"?[cycloneMapCode(a)]:[])]);
  const clear=cycloneData?.adviceStatus==="no-active-products"&&cycloneData?.trackStatus==="no-active-products"&&!cycloneFetchFailed;
  const currentIndex=cycloneState&&at-Date.parse(cycloneState.checkedUtc)<=20*60000?cycloneState:null;
- const key=JSON.stringify([systems.map(({advice,storm})=>[advice?.sourceSha256,storm?.issueUtc,storm?.geometrySource,storm?.features?.filter(f=>!f.expiresUtc||Date.parse(f.expiresUtc)>at).map(f=>f.role)]),clear,currentIndex?.headlines,currentIndex?.trackMaps,cycloneFetchFailed]);
+ const key=JSON.stringify([systems.map(({advice,storm,areaGroups})=>[advice?.sourceSha256,areaGroups,storm?.issueUtc,storm?.geometrySource,storm?.features?.filter(f=>!f.expiresUtc||Date.parse(f.expiresUtc)>at).map(f=>f.role)]),clear,currentIndex?.headlines,currentIndex?.trackMaps,cycloneFetchFailed]);
  if(key!==cycloneRenderKey){
   cycloneRenderKey=key;
   const cards=systems.map(x=>renderCycloneSystemCard(document,x));
