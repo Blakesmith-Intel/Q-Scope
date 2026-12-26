@@ -117,7 +117,7 @@ export function validateInternalCycloneSnapshot(snapshot, {
     storms.push({
       systemId: p.systemId, cycloneName: p.name, productId: p.productId,
       issueUtc: p.issueUtc, expiresUtc: p.expiresUtc,
-      features, sourceUrl: p.sourceUrl
+      features, sourceUrl: p.sourceUrl, sourceSha256: p.sourceSha256
     });
     systemIds.add(p.systemId);
   }
@@ -128,3 +128,4 @@ export function validateInternalCycloneSnapshot(snapshot, {
     storms
   };
 }
+

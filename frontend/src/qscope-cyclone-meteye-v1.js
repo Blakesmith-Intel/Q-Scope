@@ -2,6 +2,7 @@
 // Show original source pixels, not a computed or traced confidence polygon.
 // The WMS edition may update independently of the written advice. Never call
 // its cache dimension the official advice/forecast issuance time.
+import {cycloneTrackEdition} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1";
 const WMS="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/bom-cyclone-meteye-tile";
 const TILE=256,STEP=5.625; // published EPSG:4326 MapCache resolution
 const MAX_TILES=24;
@@ -25,10 +26,11 @@ export function planMetEyeCycloneTiles(storm,nowMs=Date.now()){
     const w=west+x*STEP,n=north-y*STEP;
     const bbox=[w,n-STEP,w+STEP,n];
     const url=new URL(WMS);
-    for(const [k,v] of Object.entries({issue:storm.issueUtc,x:Math.round((w+180)/STEP),y:Math.round((n-STEP+90)/STEP)}))url.searchParams.set(k,String(v));
+    for(const [k,v] of Object.entries({issue:storm.mapIssueUtc??storm.issueUtc,x:Math.round((w+180)/STEP),y:Math.round((n-STEP+90)/STEP)}))url.searchParams.set(k,String(v));
+    if(/^[a-f0-9]{64}$/.test(storm.sourceSha256??""))url.searchParams.set("revision",storm.sourceSha256);
     tiles.push({x,y,bbox,url:url.href});
   }
-  return {key:storm.systemId+"/"+storm.issueUtc,west,east,south,north,cols,rows,tiles,fixes};
+  return {key:cycloneTrackEdition(storm),west,east,south,north,cols,rows,tiles,fixes};
 }
 // Restrict source overlays to verified current forecast points, and reject
 // empty or incompatible source imagery instead of drawing our own shape.
@@ -66,7 +68,7 @@ export function createCycloneMetEyeOverlay({Cesium,viewer,documentRef=document,f
     const x=Math.floor((lon-plan.west)/(plan.east-plan.west)*ctx.canvas.width);
     const y=Math.floor((plan.north-lat)/(plan.north-plan.south)*ctx.canvas.height);
     if(x<0||y<0||x>=ctx.canvas.width||y>=ctx.canvas.height||ctx.getImageData(x,y,1,1).data[3]===0)return null;
-    return {systemId:selection.systemId,issueUtc:selection.issueUtc};
+    return {systemId:selection.systemId,issueUtc:selection.issueUtc,edition:selection.plan.key};
   }
   async function update(storm){
     const plan=planMetEyeCycloneTiles(storm,now().getTime());
@@ -87,7 +89,7 @@ export function createCycloneMetEyeOverlay({Cesium,viewer,documentRef=document,f
       // Bounded batches; no requests at all when the layer is disabled.
       for(let off=0;off<plan.tiles.length;off+=4){
         await Promise.all(plan.tiles.slice(off,off+4).map(async t=>{
-          const r=await fetchRef(t.url,{credentials:"omit",signal,cache:"default"});
+          const r=await fetchRef(t.url,{credentials:"omit",signal,cache:"no-store"});
           if(!r.ok||r.redirected||!String(r.headers.get("content-type")).includes("image/png"))throw Error("BoM MetEye imagery unavailable (HTTP "+r.status+")");
           const blob=await r.blob();
           if(blob.size>2_000_000)throw Error("Oversized MetEye tile");
@@ -132,3 +134,4 @@ export function createCycloneMetEyeOverlay({Cesium,viewer,documentRef=document,f
   }
   return {update,clear,hitTest,destroy:clear,get available(){return !!layer;}};
 }
+

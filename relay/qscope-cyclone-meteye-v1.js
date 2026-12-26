@@ -4,7 +4,9 @@ const SOURCE="https://wvs1.bom.gov.au/mapcache/meteye";
 const STEP=5.625,SIZE=256,MAX=2_000_000;
 export function metEyeSourceUrl(url,nowMs=Date.now()){
  const p=url.searchParams;
- if(p.size!==3||!["issue","x","y"].every(k=>p.has(k)))return null;
+ if(!["issue","x","y"].every(k=>p.getAll(k).length===1)||[...p.keys()].some(k=>!["issue","x","y","revision"].includes(k)))return null;
+ const revision=p.get("revision");
+ if(p.has("revision")&&(p.getAll("revision").length!==1||!/^[a-f0-9]{64}$/.test(revision)))return null;
  const issue=p.get("issue"),xs=p.get("x"),ys=p.get("y");
  if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(issue)||!/^\d{1,2}$/.test(xs)||!/^\d{1,2}$/.test(ys))return null;
  const t=Date.parse(issue),x=Number(xs),y=Number(ys);
@@ -13,7 +15,7 @@ export function metEyeSourceUrl(url,nowMs=Date.now()){
  const key=new Date(t).toISOString().replace(/[-:T]/g,"").slice(0,12);
  const target=new URL(SOURCE);
  for(const [k,v] of Object.entries({TRANSPARENT:"true",FORMAT:"image/png",LAYERS:"IDBDM007",SERVICE:"WMS",VERSION:"1.1.1",REQUEST:"GetMap",STYLES:"",BASETIME:key,ISSUETIME:key,SRS:"EPSG:4326",BBOX:[west,south,west+STEP,south+STEP].join(","),WIDTH:SIZE,HEIGHT:SIZE}))target.searchParams.set(k,String(v));
- return {target:target.href,issueMs:t};
+ return {target:target.href,issueMs:t,revision};
 }
 export async function relayCycloneMetEye(request,origin,corsHeaders,{fetchImpl=fetch,nowMs=Date.now()}={}){
  const headers=corsHeaders(origin);
@@ -24,7 +26,7 @@ export async function relayCycloneMetEye(request,origin,corsHeaders,{fetchImpl=f
  const parsed=metEyeSourceUrl(new URL(request.url),nowMs);
  if(!parsed)return fail("Invalid cyclone tile",400);
  try{
-  const r=await fetchImpl(parsed.target,{redirect:"manual",signal:AbortSignal.timeout(8000),headers:{Accept:"image/png"},cf:{cacheEverything:true,cacheTtl:75}});
+  const r=await fetchImpl(parsed.target,{redirect:"manual",signal:AbortSignal.timeout(8000),headers:{Accept:"image/png",...(parsed.revision?{"Cache-Control":"no-cache"}:{})},...(parsed.revision?{cache:"no-store"}:{}),cf:{cacheEverything:!parsed.revision,cacheTtl:parsed.revision?0:75}});
   if(!r.ok||r.redirected||!String(r.headers.get("content-type")).includes("image/png")||Number(r.headers.get("content-length")||0)>MAX)throw Error("Source HTTP "+r.status);
   // Last-Modified is the tile time, not the forecast issuance time. Pass it
   // through for browser validation of visible pixels, including the special
@@ -35,8 +37,9 @@ export async function relayCycloneMetEye(request,origin,corsHeaders,{fetchImpl=f
   const dv=new DataView(bytes.buffer);
   if(dv.getUint32(16)!==SIZE||dv.getUint32(20)!==SIZE)throw Error("Wrong source dimensions");
   headers.set("Content-Type","image/png");
-  headers.set("Cache-Control","private,max-age=75");
+  headers.set("Cache-Control",parsed.revision?"no-store":"private,max-age=75");
   if(Number.isFinite(modified))headers.set("Last-Modified",new Date(modified).toUTCString());
   return new Response(bytes,{headers});
  }catch(error){return fail("Current BoM MetEye tile unavailable: "+String(error?.message??error).slice(0,90),503);}
 }
+
