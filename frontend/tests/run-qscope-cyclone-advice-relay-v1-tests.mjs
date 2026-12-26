@@ -43,6 +43,34 @@ const denied=await relayCycloneAdvice(new Request(request.url+"?url=https://exam
 const track=await decodeBoMCycloneTrackMap("IDQ65002",bytes(mapXml),{nowMs});assert.equal(track.fixes[0].latitude,-11.3);assert.equal(track.fixes[1].longitude,141.2);
 await assert.rejects(decodeBoMCycloneTrackMap("IDQ65002",bytes(mapXml.replace("11.3S","11.3E")),{nowMs}));
 await assert.rejects(decodeBoMCycloneTrackMap("IDQ65002",bytes(mapXml.replace("2026-12-26T00:00:00+10:00","2026-12-26T01:00:00+10:00")),{nowMs}));
+// Warning escalation as observed in the 26 Dec operational edition:
+// renewed WARN and updated WATCH both contain non-empty original polygons;
+// a dated final forecast lead is published with an explicitly absent fix.
+const warningWkt="POLYGON ((146 -16, 147 -16, 147 -15, 146 -16))";
+const escalated=bare.replace("Synthetic watch &amp; test","Synthetic warning and watch")
+ .replace('type="warning_zones">None','type="warning_zones">Synthetic warning coast')
+ .replace("</area>",hazard("WARN",warningWkt).replace('phase="NEW"','phase="REN"')+
+ hazard("WATCH",wkt).replace('phase="NEW"','phase="UPD"')+"</area>");
+const absentFix=(h,dt,lat="XXX",lon="XXX",acc="XXX")=>Object.entries({date:dt,category_name:"tropical low",latitude:lat,longitude:lon,position_acc_km:acc}).map(([k,v])=>'<element type="'+k+'_plus'+h+'">'+v+'</element>').join("");
+const terminalMap=mapXml.replace("</forecast-period>",absentFix(12,"2026-12-26T06:00:00+10:00")+"</forecast-period>");
+const escalatedSnapshot=await currentCycloneSnapshot({...opts,fetchImpl:async url=>new Response(url.includes("IDQ65002")?terminalMap:escalated)});
+const escalatedValidated=validateLiveCycloneSnapshot(escalatedSnapshot,{nowMs});
+assert.equal(escalatedValidated.adviceStatus,"active");assert.equal(escalatedValidated.trackStatus,"active");
+assert.equal(escalatedValidated.advices[0].warningAreaStatus,"verified");
+const escalatedRow=cycloneSystemRows(escalatedValidated,{nowMs})[0];
+assert.equal(escalatedRow.advice.systemId,escalatedRow.storm.systemId);
+assert.deepEqual(escalatedRow.storm.features.filter(f=>f.role.endsWith("_area")).map(f=>f.role).sort(),["warning_area","watch_area"]);
+assert.deepEqual(escalatedRow.storm.features.filter(f=>f.role.endsWith("_fix")).map(f=>f.leadHours),[0,6]);
+assert.deepEqual(escalatedRow.storm.features.find(f=>f.role==="warning_area").geometry,decodeWarningAreaWkt(warningWkt));
+assert.deepEqual(escalatedRow.storm.features.find(f=>f.role==="watch_area").geometry,decodeWarningAreaWkt(wkt));
+// Partial placeholder, unavailable analysis, and a gap followed by a valid
+// position remain rejected; malformed or unrecognised phases stay excluded.
+for(const bad of [
+ terminalMap.replace('latitude_plus12">XXX','latitude_plus12">13.0S'),
+ terminalMap.replace('date_plus12">2026-12-26T06:00:00','date_plus12">2026-12-26T07:00:00'),
+ terminalMap.replace('latitude_plus0">11.3S','latitude_plus0">XXX').replace('longitude_plus0">140.4E','longitude_plus0">XXX').replace('position_acc_km_plus0">55','position_acc_km_plus0">XXX'),
+ terminalMap.replace("</forecast-period>",absentFix(18,"2026-12-26T12:00:00+10:00","12.0S","142.0E","80")+"</forecast-period>")
+])await assert.rejects(decodeBoMCycloneTrackMap("IDQ65002",bytes(bad),{nowMs}));
 const noMap=await currentCycloneSnapshot({...opts,fetchImpl:async url=>url.includes("IDQ65002")?new Response(null,{status:404}):new Response(example)});
 assert.equal(noMap.adviceStatus,"active");assert.equal(noMap.publishedTrackStatus,"source-unavailable");const areaOnly=validateLiveCycloneSnapshot(noMap,{nowMs});assert.equal(areaOnly.trackStatus,"unavailable");assert.equal(areaOnly.storms[0].geometrySource,"advice-polygons-only");assert.equal(areaOnly.polygonStatus,"available");
 const off=await currentCycloneSnapshot({...opts,fetchImpl:()=>{throw Error("offline")}});
@@ -50,3 +78,4 @@ assert.equal(off.adviceStatus,"source-unavailable");assert.equal(off.status,"sou
 const clear=await currentCycloneSnapshot({...opts,indexFetcher:async()=>({verified:true,cycloneWarnings:{status:"no-active",headlines:[],trackMaps:[]}})});
 assert.equal(clear.adviceStatus,"no-active-products");assert.equal(clear.status,"no-active-products");assert.equal(calls,2);
 console.log("PASS original advice decoding, exact incident link, published track fixes and classified official WKT, independent map failure, expiry, XML safety, CORS and verified quiet state");
+
