@@ -99,7 +99,7 @@ function readWarningAreas(region,{nowMs,issue,expires}){
   if(at.type!=="TCW"||!["WATCH","WARN"].includes(at.urgency)||at.phase==="CAN"||at.severity==="CAN")continue;
   const role=at.urgency==="WATCH"?"watch_area":"warning_area";
   try{
-   if(!["NEW","CON","REN","EXT","EXA","EXB","UPG","COR","ROU"].includes(at.phase))throw Error("Unverified TCW hazard phase");
+   if(!["NEW","CON","REN","EXT","EXA","EXB","UPG","UPD","COR","ROU"].includes(at.phase))throw Error("Unverified TCW hazard phase");
    const validFromUtc=iso(at["start-time-utc"]),expiresUtc=iso(at["end-time-utc"]);
    const start=Date.parse(validFromUtc),end=Date.parse(expiresUtc);
    if(start>nowMs||end<=nowMs||end<=start||Math.abs(start-issue)>86400000||end>expires+300000)throw Error("Invalid TCW hazard validity");
@@ -181,7 +181,7 @@ export async function decodeBoMCycloneTrackMap(code,raw,{nowMs=Date.now()}={}){
  if(Math.abs(Date.parse(issuedLocal)-issue)>5*60000)throw Error("Track map source issue conflict");
  const analysisUtc=localIso(field(period,"date_plus0")),base=Date.parse(analysisUtc);
  if(base>issue||issue-base>86400000)throw Error("Invalid analysis base");
- const fixes=[];
+ const fixes=[];let unavailableTail=false;
  for(const leadHours of LEADS){
   const fields=["date","category_name","latitude","longitude","position_acc_km"].map(k=>field(period,k+"_plus"+leadHours));
   if(fields.every(x=>!x))continue;
@@ -190,7 +190,16 @@ export async function decodeBoMCycloneTrackMap(code,raw,{nowMs=Date.now()}={}){
   if(Date.parse(validUtc)!==base+leadHours*3600000)throw Error("Forecast lead time mismatch");
   const cat=/^(?:category\s+)?([1-5])$/i.exec(categoryLabel);
   const category=cat?Number(cat[1]):/^(?:tropical low|ex-tropical cyclone|tropical disturbance)$/i.test(categoryLabel)?0:null;
-  if(category===null||!/^\d+(?:\.\d+)?$/.test(acc)||Number(acc)>2000)throw Error("Unknown category or position accuracy");
+  if(category===null)throw Error("Unknown category or position accuracy");
+  // BoM may issue a dated/category-labelled terminal lead without a
+  // position or accuracy (all three fields explicitly marked XXX).
+  // Retain the earlier published fixes; never fabricate a position,
+  // accept a partially missing tuple or bridge a gap in the track.
+  if([lat,lon,acc].every(v=>v==="XXX")){
+   if(!leadHours)throw Error("Unavailable original analysis position");
+   unavailableTail=true;continue;
+  }
+  if(unavailableTail||!/^\d+(?:\.\d+)?$/.test(acc)||Number(acc)>2000)throw Error("Unknown category or position accuracy");
   fixes.push({leadHours,validUtc,category,categoryLabel,latitude:coordinate(lat,"lat"),longitude:coordinate(lon,"lon"),accuracyKm:Number(acc)});
  }
  if(fixes.length<2||fixes[0].leadHours!==0)throw Error("No current with forecast positions");
@@ -247,3 +256,4 @@ export async function relayCycloneAdvice(request,origin,corsHeaders,options={}){
  const snap=await currentCycloneSnapshot(options);
  return new Response(request.method==="HEAD"?null:JSON.stringify(snap),{status:200,headers});
 }
+
