@@ -15,14 +15,17 @@ export function wallboardWarningDetails(code,p,verifiedPolygons,{now=Date.now()}
   area:clean(p.areaDescription),issued:date(p.bulletinIssuedUtc??p.issuedUtc),expires:date(p.expiresUtc)
  }:null;
  const hazards=unique([...(live?p.hazardAssessment?.hazards??[]:[]),...(live?p.hazardAssessment?.highEnd??[]:[]),
-  ...w.flatMap(x=>[...(x.hazardAssessment?.hazards??[]),...(x.hazardAssessment?.highEnd??[]),...String(x.phenomena??"").split(",")])]);
+  ...w.flatMap(x=>[...(x.hazardAssessment?.hazards??[]),...(x.hazardAssessment?.highEnd??[]),...(x.hazardAssessment?.hazards?.length?[]:String(x.phenomena??"").split(","))])]);
  const highEnd=unique([...(live?p.hazardAssessment?.highEnd??[]:[]),...w.flatMap(x=>x.hazardAssessment?.highEnd??[])]);
  const lg=unique(w.filter(x=>x.ldmgStatus==="verified").flatMap(x=>x.ldmgs??[])).sort();
  const dd=unique(w.filter(x=>x.ddmgStatus==="verified").flatMap(x=>x.ddmgs??[])).sort();
  const areaPartial=w.some(x=>x.ldmgStatus!=="verified"||x.ddmgStatus!=="verified");
  const sentences=bulletin?.description.split(/(?<=[.!?])\s+/).map(clean).filter(Boolean)??[];
  const hazardSentences=sentences.filter(x=>/\b(?:rainfall|rain|wind|gusts?|hail|flash flooding|thunderstorms?|tornado|eas(?:e|ing)|locations? which may be affected)\b/i.test(x));
- const keyLines=(hazardSentences.length?hazardSentences:sentences).slice(0,7);
+ const candidates=hazardSentences.length?hazardSentences:sentences;
+ const quantified=candidates.filter(x=>/\d+\s*(?:mm|km\/h|kilometres per hour|centimetres|cm)\b/i.test(x));
+ const locations=candidates.filter(x=>/\blocations? (?:which |that )?may be affected\b/i.test(x));
+ const keyLines=unique([...quantified,...locations,...candidates]).slice(0,7);
  return {headline:bulletin?.headline||"",hazards,highEnd,bulletin,keyLines,lg,dd,areaPartial,
   polygonCount:w.length,geometryUpdatePending:!!p.geometryUpdatePending,
   issued:bulletin?.issued??(live?date(p.issuedUtc):null),expires:bulletin?.expires??(live?date(p.expiresUtc):null),

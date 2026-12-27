@@ -14,7 +14,7 @@ import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officia
 import {fetchLiveCycloneSnapshot,reconcileCycloneProducts,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks,cycloneMapCode,cycloneTrackEdition} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1";
 import {summarisePower,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3";
 
-import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-v2";
+import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-v3";
 import {wallboardWarningDetails} from "./qscope-wallboard-warning-details-v1.js?v=20261228-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
@@ -93,9 +93,9 @@ for(const kind of ["ddmg","ldmg"]){
   const rows=snapshot?.rows??[],primary=snapshot?.mode==="primary",retained=snapshot?.mode==="retained",failed=!snapshot||retained;
   $(rowsId).replaceChildren(...(rows.length?rows.map(r=>{
    const node=el("div",null,"activation-row");node.dataset.stage=r.status;
-   const stale=!primary&&(retained||r.verifiedAt!==snapshot.checkedAt||r.sourceType);
+   const stale=!primary&&(retained||snapshot.mode==="mirror"||r.verifiedAt!==snapshot.checkedAt||r.sourceType||r.transport==="mirror");
    node.dataset.retained=String(!!stale);
-   const source=el("a",(r.sourceType?(r.sourceType==="QPS"?"QPS":r.source.replace("Regional Council","RC").replace("Shire Council","SC"))+" · published ":r.transport==="relay"?"SAP relay · checked ":"SAP · checked ")+stamp(r.verifiedAt),"activation-source");
+   const source=el("a",(r.sourceType?(r.sourceType==="QPS"?"QPS":r.source.replace("Regional Council","RC").replace("Shire Council","SC"))+" · published ":r.transport==="relay"?"SAP relay · checked ":r.transport==="mirror"?"SAP mirror · checked ":"SAP · checked ")+stamp(r.verifiedAt),"activation-source");
    source.href=r.sourceUrl;source.target="_blank";source.rel="noopener noreferrer";source.title=r.source+" · "+new Date(r.verifiedAt).toISOString()+(stale?" · last reported, current status unverified":"");
    node.append(el("span",r.name),el("b",r.status),source);return node;
   }):[el("div",primary?"No current activations":snapshot?"No currently verified activations · last data only":"Activation status unavailable","empty")]));
