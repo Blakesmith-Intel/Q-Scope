@@ -1,6 +1,7 @@
 // SDCC SAP public read-only operational activation layers. No credentials.
 const ROOT="https://services-ap1.arcgis.com/4z1c8UDtmlbV0cw9/arcgis/rest/services/";
 const RELAY="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
+const MIRROR="https://raw.githubusercontent.com/Blakesmith-Intel/Q-Scope/sdcc-activation-data-v1/activation-current.json";
 export const ACTIVATION_REFRESH_MS=5*60000;
 export const ACTIVATION_SOURCES=Object.freeze({
  ddmg:{service:"District_Disaster_Management_Groups_DDMG_Boundary_Status_Url",name:"PROP_DD",key:"PROP_DD",minimum:23},
@@ -87,6 +88,39 @@ export function mergeActivationNotices(previous,notices,{now=Date.now()}={}){
  const records=[...byName.values()];
  return {...previous,records,rows:sorted(records),partial:true,mode:"fallback",checkedAt:previous?.checkedAt??0,noticeCount:[...groups.values()].filter(r=>!r.conflict).length};
 }
+// The existing public GitHub data-feed pattern provides a separate transport
+// and collector when the Worker cannot reach SAP or council/QPS sources.
+// Never use a stale mirror to overwrite a more recently verified record.
+let mirrorPending=null,mirrorFetcher=null,mirrorStarted=0;
+async function fetchMirror(fetcher,now){
+ const at=now();
+ if(!mirrorPending||mirrorFetcher!==fetcher||at-mirrorStarted>15000){
+  mirrorFetcher=fetcher;mirrorStarted=at;
+  mirrorPending=(async()=>{
+   const r=await fetcher(MIRROR,{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(15000)});
+   if(!r.ok)throw Error("Public mirror unavailable");
+   const m=await r.json();
+   if(m?.schema!=="QScopePublicActivationMirrorV1"||!Number.isFinite(m.publishedAt)||m.publishedAt>now()+60000||now()-m.publishedAt>30*60000)throw Error("Mirror out of date");
+   return m;
+  })();
+ }
+ return mirrorPending;
+}
+export function mergeActivationMirror(kind,previous,mirror,{now=Date.now()}={}){
+ const payload=mirror?.datasets?.[kind];
+ if(payload?.schema!=="QScopeSDCCActivationV1"||payload.kind!==kind||!Number.isFinite(payload.checkedAt)||payload.checkedAt>now+60000||now-payload.checkedAt>20*60000)return previous;
+ let incoming;try{incoming=parseActivationResponse(kind,payload.payload,{checkedAt:payload.checkedAt,transport:"mirror"});}catch{return previous;}
+ if(incoming.partial)return previous;
+ const map=new Map((previous?.records??[]).map(r=>[identity(r.name),r]));
+ let added=0;
+ for(const r of incoming.records){
+  const k=identity(r.name),old=map.get(k);
+  if(!old||old.verifiedAt<r.verifiedAt){map.set(k,r);added++;}
+ }
+ if(!added&&previous)return previous;
+ const records=[...map.values()];
+ return {...incoming,records,rows:sorted(records),partial:true,mode:"mirror",checkedAt:Math.max(previous?.checkedAt??0,incoming.checkedAt)};
+}
 export async function refreshActivation(kind,previous,{fetcher=fetch,now=Date.now,storage}={}){
  let partial=null;
  for(const viaRelay of [false,true]){
@@ -97,21 +131,33 @@ export async function refreshActivation(kind,previous,{fetcher=fetch,now=Date.no
   }catch{/* retry on independent transport */}
  }
  let snapshot=partial?reconcileActivationSnapshot(previous,partial):previous;
+ let mirror=null,mirrorApplied=false;
+ try{
+  mirror=await fetchMirror(fetcher,now);
+  const merged=mergeActivationMirror(kind,snapshot,mirror,{now:now()});
+  if(merged!==snapshot){snapshot=merged;mirrorApplied=true;}
+ }catch{/* separate collector unavailable or stale */}
+ let notices=[];
+ const mirroredNotices=mirror?.notices?.[kind];
+ if(mirroredNotices?.schema==="QScopeActivationNoticesV1"&&mirroredNotices.kind===kind&&Number.isFinite(mirroredNotices.checkedAt)&&Math.abs(now()-mirroredNotices.checkedAt)<=30*60000)
+  notices.push(...(Array.isArray(mirroredNotices.notices)?mirroredNotices.notices:[]));
  try{
   const response=await fetcher(RELAY+"/sdcc-activation-notices?kind="+kind,{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(22000)});
   if(!response.ok)throw Error("Notice relay unavailable");
   const body=await response.json();
   if(body.schema!=="QScopeActivationNoticesV1"||body.kind!==kind||!Array.isArray(body.notices)||!Number.isFinite(body.checkedAt)||Math.abs(now()-body.checkedAt)>120000)throw Error("Invalid notices");
-  const fallback=mergeActivationNotices(snapshot,body.notices,{now:now()});
-  if(fallback.noticeCount){writeActivationCache(kind,fallback,storage);return fallback;}
- }catch{/* retained snapshot, never a false all-clear */}
- if(partial){writeActivationCache(kind,snapshot,storage);return snapshot;}
+  notices.push(...body.notices);
+ }catch{/* a notice source outage never discards known data */}
+ const fallback=mergeActivationNotices(snapshot,notices,{now:now()});
+ if(fallback.noticeCount){writeActivationCache(kind,fallback,storage);return fallback;}
+ if(partial||mirrorApplied){writeActivationCache(kind,snapshot,storage);return snapshot;}
  if(snapshot)return {...snapshot,mode:"retained"};
  return null;
 }
 export function activationPanelMessage(snapshot,failed=false){
  if(failed||snapshot?.mode==="retained")return snapshot?"Latest check failed · retained statuses":"Activation status unavailable";
  if(!snapshot)return "Awaiting SDCC SAP";
+ if(snapshot.mode==="mirror")return "Direct SAP unavailable · verified mirror snapshot";
  if(snapshot.mode==="fallback")return "SDCC unavailable · partial official notices / retained";
  if(snapshot.partial)return "Partial SDCC SAP coverage"+(snapshot.unknown?" · "+snapshot.unknown+" unverified":"");
  return snapshot.rows.length?"SDCC Watch Desk · "+snapshot.total+" groups checked"+(snapshot.transport==="relay"?" · relay":""):"SDCC SAP confirmed no current activations";

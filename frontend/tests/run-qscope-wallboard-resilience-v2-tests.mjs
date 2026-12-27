@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {parseActivationResponse,refreshActivation,readActivationCache,writeActivationCache,reconcileActivationSnapshot,mergeActivationNotices,activationPanelMessage} from "../src/qscope-sdcc-activation-v1.js";
+import {parseActivationResponse,refreshActivation,readActivationCache,writeActivationCache,reconcileActivationSnapshot,mergeActivationNotices,mergeActivationMirror,activationPanelMessage} from "../src/qscope-sdcc-activation-v1.js";
 import {wallboardWarningDetails} from "../src/qscope-wallboard-warning-details-v1.js";
 import {parseBomCapProductNotice} from "../src/context-layers/bom-warning-cap-source-v1.js";
 import {parseCouncilNotice,parsePoliceRss,councilLinks} from "../../relay/sdcc-activation-relay-v1.js";
@@ -20,6 +20,13 @@ assert.equal(await refreshActivation("ldmg",null,{fetcher:bad,now:()=>now,storag
 const relay=async url=>url.includes("/sdcc-activations?")?{ok:true,json:async()=>({schema:"QScopeSDCCActivationV1",kind:"ddmg",checkedAt:now,payload:raw})}:{ok:false,status:503};
 const restored=await refreshActivation("ddmg",cached,{fetcher:relay,now:()=>now,storage});
 assert.equal(restored.mode,"primary");assert.equal(restored.transport,"relay");
+const mirror={schema:"QScopePublicActivationMirrorV1",publishedAt:now,datasets:{ddmg:{schema:"QScopeSDCCActivationV1",kind:"ddmg",checkedAt:now-60000,payload:raw}},notices:{}};
+const mirrorFetcher=async url=>url.includes("/sdcc-activation-data-v1/")?{ok:true,json:async()=>mirror}:{ok:false,status:503};
+const mirrored=await refreshActivation("ddmg",cached,{fetcher:mirrorFetcher,now:()=>now,storage});
+assert.equal(mirrored.mode,"mirror");assert.equal(mirrored.rows[0].transport,"mirror");
+assert.equal(mirrored.rows[0].verifiedAt,now-60000);
+assert.equal(mergeActivationMirror("ddmg",restored,mirror,{now}),restored);
+assert.equal(mergeActivationMirror("ddmg",cached,{datasets:{ddmg:{...mirror.datasets.ddmg,checkedAt:now-21*60000}}},{now}),cached);
 const partial=parseActivationResponse("ddmg",{features:[d("Townsville","Alert"),d("Cairns","No Status")]},{checkedAt:now});
 assert.equal(reconcileActivationSnapshot(cached,partial).rows.length,2);
 const absent=parseActivationResponse("ddmg",{features:raw.features.filter(x=>x.attributes.PROP_DD!=="Cairns").concat(d("New Group","Not Activated"))},{checkedAt:now});
