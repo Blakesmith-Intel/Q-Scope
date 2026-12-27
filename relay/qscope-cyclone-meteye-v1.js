@@ -26,7 +26,7 @@ export async function relayCycloneMetEye(request,origin,corsHeaders,{fetchImpl=f
  const parsed=metEyeSourceUrl(new URL(request.url),nowMs);
  if(!parsed)return fail("Invalid cyclone tile",400);
  try{
-  const r=await fetchImpl(parsed.target,{redirect:"manual",signal:AbortSignal.timeout(8000),headers:{Accept:"image/png",...(parsed.revision?{"Cache-Control":"no-cache"}:{})},...(parsed.revision?{cache:"no-store"}:{}),cf:{cacheEverything:!parsed.revision,cacheTtl:parsed.revision?0:75}});
+  const r=await fetchImpl(parsed.target,{redirect:"manual",signal:AbortSignal.timeout(8000),headers:{Accept:"image/png"},cf:{cacheEverything:true,cacheTtl:75}});
   if(!r.ok||r.redirected||!String(r.headers.get("content-type")).includes("image/png")||Number(r.headers.get("content-length")||0)>MAX)throw Error("Source HTTP "+r.status);
   // Last-Modified is the tile time, not the forecast issuance time. Pass it
   // through for browser validation of visible pixels, including the special

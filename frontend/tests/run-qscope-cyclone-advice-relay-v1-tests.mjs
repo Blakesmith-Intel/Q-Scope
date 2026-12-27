@@ -196,8 +196,9 @@ const amendmentSource=async (url,options)=>{
 const revisedSnapshot=await currentCycloneSnapshot({...opts,fetchImpl:amendmentSource});
 assert.equal(revisedSnapshot.advices[0].sourceSha256,decoded.advices[0].sourceSha256);
 assert.equal(trackRequests.length,1);
-assert.equal(trackRequests[0].cache,"no-store");
-assert.equal(trackRequests[0].cf.cacheTtl,0);
+assert.equal(trackRequests[0].cache,undefined);
+assert.equal(trackRequests[0].headers["Cache-Control"],undefined);
+assert.deepEqual(trackRequests[0].cf,{cacheEverything:true,cacheTtl:75});
 const revised=reconcileCycloneProducts(decoded,validateLiveCycloneSnapshot(revisedSnapshot,{nowMs}),{nowMs});
 const oldStorm=decoded.storms[0],newStorm=revised.storms[0];
 assert.equal(oldStorm.issueUtc,newStorm.issueUtc);
@@ -238,7 +239,7 @@ const duplicate=new URL(tileUrl);duplicate.searchParams.append("revision",newSto
 assert.equal(metEyeSourceUrl(duplicate,nowMs),null);
 const png=new Uint8Array(24);png.set([137,80,78,71,13,10,26,10]);new DataView(png.buffer).setUint32(16,256);new DataView(png.buffer).setUint32(20,256);
 const tileResponse=await relayCycloneMetEye(new Request(tileUrl),"https://blakesmith-intel.github.io",headers,{nowMs,fetchImpl:async (url,options)=>{
- assert.equal(url,upstream.target);assert.equal(options.cache,"no-store");assert.equal(options.cf.cacheTtl,0);
+ assert.equal(url,upstream.target);assert.equal(options.cache,undefined);assert.deepEqual(options.headers,{Accept:"image/png"});assert.deepEqual(options.cf,{cacheEverything:true,cacheTtl:75});
  return new Response(png,{headers:{"content-type":"image/png","last-modified":new Date(nowMs).toUTCString()}});
 }});
 assert.equal(tileResponse.status,200);

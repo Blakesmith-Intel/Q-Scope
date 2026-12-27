@@ -55,6 +55,40 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: relay
           command: deploy --config wrangler.jsonc
+      - name: Verify production cyclone forecast and advice retrieval
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const url='https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/bom-cyclone-products';
+          let verified=null,lastError='';
+          for(let attempt=0;attempt<3;attempt++){
+            try{
+              const response=await fetch(url,{headers:{Origin:'https://blakesmith-intel.github.io'},
+                cache:'no-store',signal:AbortSignal.timeout(24000)});
+              assert.equal(response.status,200);
+              const data=await response.json();
+              assert.equal(data.schema,'stormtracker-internal-cyclone-source-v1');
+              assert(Array.isArray(data.advices)&&Array.isArray(data.publishedTracks));
+              assert(['active','no-active-products'].includes(data.adviceStatus),'Cyclone advice source unavailable');
+              assert(['active','no-active-products'].includes(data.publishedTrackStatus),'Cyclone track source unavailable');
+              for(const advice of data.advices){
+                const track=data.publishedTracks.find(t=>t.systemId===advice.systemId);
+                assert(track,'Active cyclone advice missing published track: '+advice.systemId);
+              }
+              for(const track of data.publishedTracks){
+                assert(/^[a-f0-9]{64}$/.test(track.sourceSha256),'Missing revision digest');
+                assert(track.fixes?.length>=2,'Missing forecast positions');
+              }
+              if(data.publishedTrackStatus==='active')assert(data.publishedTracks.length>0);
+              if(data.publishedTrackStatus==='no-active-products')assert.equal(data.publishedTracks.length,0);
+              verified={adviceStatus:data.adviceStatus,trackStatus:data.publishedTrackStatus,
+                advices:data.advices.length,tracks:data.publishedTracks.map(t=>({systemId:t.systemId,fixes:t.fixes.length,issueUtc:t.issueUtc}))};
+              break;
+            }catch(e){lastError=String(e);if(attempt<2)await new Promise(r=>setTimeout(r,5000));}
+          }
+          assert(verified,'Production cyclone retrieval failed: '+lastError);
+          console.log('PRODUCTION_QSCOPE_CYCLONE_PASS',JSON.stringify(verified));
+          NODE
       - name: Verify production live BoM warning edition heartbeat
         run: |
           node --input-type=module <<'NODE'
@@ -181,3 +215,4 @@ jobs:
         run: node scripts/probe-relay-efficiency-v1.mjs
       - name: Verify significant rainfall route and original BoM station data
         run: node scripts/probe-live-qld-significant-rainfall-v1.mjs
+

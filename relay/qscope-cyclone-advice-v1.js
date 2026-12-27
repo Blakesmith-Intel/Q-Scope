@@ -211,11 +211,10 @@ export async function decodeBoMCycloneTrackMap(code,raw,{nowMs=Date.now()}={}){
   sourceUrl:SOURCE+code+".xml",sourceSha256:await sha256(raw),mapIssueUtc:issuedLocal,trackMapUrl:MAP_PAGE+code,fixes};
 }
 async function fetchOriginal(code,{nowMs,fetchImpl},max,decode){
- // Track products can be overwritten in place, even at the same issue time.
- // Revalidate them at each existing poll (including a manual refresh); the
- // advice and boundary joins keep their established cache policy.
- const track=MAP_CODES.includes(code);
- const r=await fetchImpl(SOURCE+code+".xml",{headers:{Accept:"application/xml,text/xml",...(track?{"Cache-Control":"no-cache"}:{})},signal:AbortSignal.timeout(8500),redirect:"manual",...(track?{cache:"no-store"}:{}),cf:{cacheEverything:!track,cacheTtl:track?0:75}});
+ // Preserve the established Worker upstream transport. Its 75-second cache
+ // expires before the scheduled five-minute poll; hash returned bytes to
+ // detect amendments even when the nominal issue time has not changed.
+ const r=await fetchImpl(SOURCE+code+".xml",{headers:{Accept:"application/xml,text/xml"},signal:AbortSignal.timeout(8500),redirect:"manual",cf:{cacheEverything:true,cacheTtl:75}});
  if(!r.ok||r.redirected)throw Error("Original cyclone XML HTTP "+r.status);
  const size=Number(r.headers.get("content-length")||0);
  if(size>max)throw Error("Oversized cyclone source");
