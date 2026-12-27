@@ -14,6 +14,8 @@ import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officia
 import {fetchLiveCycloneSnapshot,reconcileCycloneProducts,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks,cycloneMapCode,cycloneTrackEdition} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1";
 import {summarisePower,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3";
 
+import {ACTIVATION_REFRESH_MS,fetchActivations,activationPanelMessage} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-v1";
+
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
 const $=id=>document.getElementById(id),now=()=>Date.now(),fmt=n=>Number(n).toLocaleString("en-AU");
 const time=ms=>new Date(ms).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";
@@ -21,7 +23,7 @@ const stamp=ms=>new Date(ms).toLocaleString("en-AU",{timeZone:"Australia/Brisban
 const el=(tag,value,cls)=>{const x=document.createElement(tag);if(value!=null)x.textContent=value;if(cls)x.className=cls;return x;};
 const set=(id,value)=>{$(id).textContent=value;};
 const json=async(url,ms=25000)=>{const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(ms)});if(!r.ok)throw Error("HTTP "+r.status);return r.json();};
-const statusIds=["powerStatus","warningStatus","cycloneStatus","windStatus","floodStatus","rainStatus","aepStatus","roadStatus"];
+const statusIds=["ddmgActivationStatus","ldmgActivationStatus","powerStatus","warningStatus","cycloneStatus","windStatus","floodStatus","rainStatus","aepStatus","roadStatus"];
 const statusMap=new Map();
 for(const id of statusIds){
  const footer=$(id),health=el("span",footer.textContent,"health"),timer=el("span",null,"countdown");
@@ -79,6 +81,25 @@ function tick(){
   }
  }
 }
+
+ // Independent SDCC datasets: failure in one cannot erase or delay the other.
+for(const kind of ["ddmg","ldmg"]){
+ let snapshot=null;
+ const id=kind+"ActivationStatus",rowsId=kind+"ActivationRows";
+ function render(failed=false){
+  const rows=snapshot?.rows??[];
+  $(rowsId).replaceChildren(...(rows.length?rows.map(r=>{
+   const node=el("div",null,"activation-row");node.dataset.stage=r.status;
+   node.append(el("span",r.name),el("b",r.status));return node;
+  }):[el("div",failed?"Activation status unavailable":snapshot?.partial?"No verified activations · partial data":"No current activations","empty")]));
+  health(id,failed?"error":snapshot?.partial?"warning":"ok",activationPanelMessage(snapshot,failed),failed?0:now());
+ }
+ task(kind+"-activations",ACTIVATION_REFRESH_MS,[id],async()=>{
+  snapshot=await fetchActivations(kind);
+  render();
+ },()=>render(true));
+}
+
 function renderPowerLgas(state){
  const ranking=summariseTopPowerLgas(state);
  bars("powerLgaRows",ranking.rows);

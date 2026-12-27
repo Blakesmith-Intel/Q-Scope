@@ -71,3 +71,21 @@
 
 #cycloneRows .cyclone-official-graphic{padding:.35em;background:#102c3d;border-radius:4px}
 #cycloneRows .cyclone-official-graphic img{max-width:100%;height:auto}
+
+/* Independent SDCC activation groups at the left of the existing wallboard. */
+@media(min-width:1280px){
+ .board{grid-template-columns:minmax(190px,.88fr) repeat(4,minmax(0,1fr))}
+ #ddmgActivations{grid-column:1;grid-row:1}
+ #ldmgActivations{grid-column:1;grid-row:2}
+}
+.activation-body{gap:.4em;padding:.55em .55em}
+.activation-rows{display:grid;align-content:start;gap:.3em;min-width:0}
+.activation-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.35em;padding:.38em .4em;border:1px solid #37677b;border-left:4px solid var(--activation-color);border-radius:5px;background:#102e3d;font-size:.82em}
+.activation-row span{min-width:0;overflow-wrap:anywhere;font-weight:650}
+.activation-row b{color:var(--activation-color);font-size:.87em;text-align:right;overflow-wrap:anywhere}
+.activation-row[data-stage="Stand Up"]{--activation-color:#ff7878}
+.activation-row[data-stage="Lean Forward"]{--activation-color:#ffb65d}
+.activation-row[data-stage="Alert"]{--activation-color:#ffe16a}
+.activation-row[data-stage="Stand Down"]{--activation-color:#64db90}
+#ddmgActivations .empty,#ldmgActivations .empty{padding:.55em;font-size:.87em}
+@media(max-width:1279px){#ddmgActivations,#ldmgActivations{min-height:200px}}
