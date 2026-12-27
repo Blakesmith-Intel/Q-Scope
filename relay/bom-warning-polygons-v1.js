@@ -128,12 +128,12 @@ export async function relayBomWarningPolygons(request,origin,corsHeaders){
   // When the bound is reached it is NOT a complete national BoM alert index.
   // Never convert "not encountered in the sample" to an official all-clear.
   const indexPossiblyTruncated=links.length>=22;
-  const [found,ftpResults,nextIssueResults]=await Promise.all([
+  const [found,ftpResults]=await Promise.all([
    Promise.allSettled(links.map(url=>textResponse(url,1500000,{force}).then(xml=>({
     notice:parseBomCapProductNotice(xml,{nowMs:now}),
     warnings:parseOfficialBomCap(xml,{nowMs:now})
    })))),
-   ftpPending,nextIssuePending
+   ftpPending
   ]);
   const sourceFailures=found.filter(x=>x.status==="rejected").length+
    (rssResult.status==="rejected"?1:0);
@@ -225,14 +225,6 @@ export async function relayBomWarningPolygons(request,origin,corsHeaders){
   for(const [code,notice] of latestIssued){
    if(products[code])products[code].bulletinIssuedUtc=notice.issuedUtc;
   }
-  // Join ONLY the matching CAP issue edition. A future/older XML edition,
-  // missing next issue or failed read leaves the field explicitly unavailable.
-  for(const [i,result] of nextIssueResults.entries()){
-   const code=indexedCodes[i],notice=latestIssued.get(code),p=products[code];
-   if(result.status!=="fulfilled"||!notice||!p||!["active","geometry-unavailable"].includes(p.status))continue;
-   const nextIssue=verifyOriginalWarningNextIssue(code,result.value,notice.issuedUtc);
-   if(nextIssue){p.nextIssue=nextIssue.text;p.nextIssueFinal=nextIssue.final;p.nextIssueSource="https://www.bom.gov.au/fwo/"+code+".xml";p.nextIssueIssuedUtc=notice.issuedUtc;}
-  }
   // IDQ65652 is the separate detailed storm-LOCATION product. A published
   // IDQ65650 threat-area polygon must never be treated as an individual cell.
   // A source outage or no available cell geometries never implies "no storms".
@@ -250,6 +242,16 @@ export async function relayBomWarningPolygons(request,origin,corsHeaders){
    }
   }
   const enriched=await enrichedPending;
+  // Join ONLY the matching CAP issue edition. A future/older XML edition,
+  // missing next issue or failed read leaves the field explicitly unavailable.
+  const nextIssueResults=await nextIssuePending;
+  for(const [i,result] of nextIssueResults.entries()){
+   const code=indexedCodes[i],notice=latestIssued.get(code),p=products[code];
+   if(result.status!=="fulfilled"||!notice||!p||!["active","geometry-unavailable"].includes(p.status))continue;
+   const nextIssue=verifyOriginalWarningNextIssue(code,result.value,notice.issuedUtc);
+   if(nextIssue){p.nextIssue=nextIssue.text;p.nextIssueFinal=nextIssue.final;p.nextIssueSource="https://www.bom.gov.au/fwo/"+code+".xml";p.nextIssueIssuedUtc=notice.issuedUtc;}
+  }
+
   // Never label incomplete CAP source scans as confirmed "no warnings".
   const partial=sourceFailures>0||gisFailures>0||indexPossiblyTruncated||Object.values(products).some(p=>
     p.status==="unavailable"||p.status==="geometry-unavailable");
