@@ -6,15 +6,15 @@ import subprocess
 
 site=Path("_site")
 front=Path("frontend")
-for name in ("dashboard.html","src/qscope-wallboard-v1.css","src/qscope-wallboard-v1.js","src/qscope-wallboard-model-v1.js","src/qscope-cyclone-operational-v1.js","src/internal-cyclone-feed-v1.js","src/official-cyclone-track-contract-v1.js"):
+for name in ("dashboard.html","src/qscope-wallboard-v1.css","src/qscope-wallboard-v1.js","src/qscope-wallboard-model-v1.js","src/qscope-sdcc-activation-v1.js","src/qscope-cyclone-operational-v1.js","src/internal-cyclone-feed-v1.js","src/official-cyclone-track-contract-v1.js"):
     dest=site/name
     dest.parent.mkdir(parents=True,exist_ok=True)
     copy2(front/name,dest)
     if name.endswith(".js"):
         subprocess.run(["node","--check",str(dest)],check=True)
 html=(site/"dashboard.html").read_text()
-assert html.count('class="panel"')==8
-assert html.count('class="panel-icon"')==8
+assert html.count('class="panel"')==10
+assert html.count('class="panel-icon"')==10
 assert 'aepDropClip' in html and 'australian-states' in html
 for ident in ("aepPie","aepLegend","aepTotal","aepHourPie","aepHourLegend","aepHourTotal","aepHourPeak","aepHourCoverage","aepDayPeak","aepDayCoverage"):
     assert html.count('id="'+ident+'"')==1
@@ -73,6 +73,41 @@ headless.write_text(engine)
 assert map_engine.read_text()==original
 subprocess.run(["node","--check",str(headless)],check=True)
 assert not any(x in html for x in ("<button","<select","<input","<iframe"))
+# Verify SDCC activation parsing and fail-safe semantics against the packaged module.
+subprocess.run(["node","--input-type=module","-e",r'''
+import assert from "node:assert/strict";
+import {ACTIVATION_REFRESH_MS,activationRequest,parseActivationResponse,fetchActivations,activationPanelMessage} from "./_site/src/qscope-sdcc-activation-v1.js";
+const d=(name,Status)=>({attributes:{PROP_DD:name,Status}});
+const l=(LGA_CODE,LGA_NAME,Status)=>({attributes:{LGA_CODE,LGA_NAME,Status}});
+const active=[d("Cairns","Lean Forward"),d("Townsville","Stand Up"),d("Brisbane","Alert"),d("Ipswich","Stand Down")];
+const dp={features:[...active,...Array.from({length:19},(_,i)=>d("Other "+i,"Not Activated"))]};
+let parsed=parseActivationResponse("ddmg",dp);
+assert.equal(parsed.total,23);assert.equal(parsed.partial,false);
+assert.deepEqual(parsed.rows.map(x=>x.name),["Townsville","Cairns","Brisbane","Ipswich"]);
+const lp={features:[l(1,"TORRES","Stand Up"),l(2,"COOK","Lean Forward"),...Array.from({length:76},(_,i)=>l(i+3,"OTHER "+i,"Not Activated"))]};
+assert.equal(parseActivationResponse("ldmg",lp).total,78);
+assert.equal(parseActivationResponse("ldmg",lp).rows.length,2);
+assert.equal(parseActivationResponse("ldmg",lp).partial,false);
+const clear={features:Array.from({length:23},(_,i)=>d("District "+i,"Not Activated"))};
+assert.match(activationPanelMessage(parseActivationResponse("ddmg",clear)),/no current activations/);
+assert.match(activationPanelMessage(parsed,true),/retained/);
+assert.match(activationPanelMessage(null,true),/unavailable/);
+assert.equal(parseActivationResponse("ddmg",{features:[d("A","No Status")]}).partial,true);
+assert.equal(parseActivationResponse("ddmg",{features:[d("A","Not Activated")]}).partial,true);
+for(const payload of [{features:[]},{error:{code:403}}, {...dp,exceededTransferLimit:true},{features:[d("Cairns","Alert"),d("Cairns","Stand Up")]}]) assert.throws(()=>parseActivationResponse("ddmg",payload));
+assert.equal(ACTIVATION_REFRESH_MS,300000);
+for(const kind of ["ldmg","ddmg"]){
+ const url=new URL(activationRequest(kind));
+ assert.equal(url.hostname,"services-ap1.arcgis.com");
+ assert.equal(url.searchParams.get("returnGeometry"),"false");
+ assert.equal(url.searchParams.get("where"),"1=1");
+ assert(!url.searchParams.has("token"));
+ const result=await fetchActivations(kind,async(url,opts)=>{assert.equal(opts.credentials,"omit");return {ok:true,json:async()=>kind==="ldmg"?lp:dp};});
+ assert.equal(result.partial,false);
+}
+await assert.rejects(fetchActivations("ddmg",async()=>({ok:false,status:503})));
+console.log("SDCC activation source, schema, severity ordering, no activation, partial coverage and errors PASS");
+'''],check=True)
 # Verify the published module graph using the same files the browser imports.
 subprocess.run(["node","--input-type=module","-e",
 'import {formatCountdown,summariseRoads,summariseRain,summariseWind,summariseFloods,wallboardFloodHealth} from "./_site/src/qscope-wallboard-model-v1.js"; if(formatCountdown(61000,0)!=="01:01")throw Error("countdown"); if(summariseRoads([],null).total!==0)throw Error("road count"); if(summariseFloods([],[],null).total!==0)throw Error("flood count"); if(summariseWind([]).total!==0)throw Error("wind count"); const r=summariseRain({observations:{since9am:[],last24Hours:[]}},{}); if(r.total||r.notable)throw Error("rain count"); if(wallboardFloodHealth({}, {pending:12},{}).kind!=="ok")throw Error("routine checks are not a source fault"); if(wallboardFloodHealth({partial:true},{},{}).kind!=="warning")throw Error("partial data"); if(wallboardFloodHealth({kind:"error"},{},{}).kind!=="error")throw Error("actual source failure"); if(wallboardFloodHealth({historyScreeningAlertsAffected:2},{},{notable:4}).message.indexOf("2 signals")<0)throw Error("active signal checks");'],check=True)
@@ -127,17 +162,17 @@ const headless=createRiverGaugeLayer();assert.equal(typeof headless.enableBackgr
 globalThis.setInterval=()=>1;
 globalThis.fetch=()=>{throw Error("Unexpected background or clock-only request");};
 await import("./_site/src/qscope-wallboard-v1.js");
-for(const id of ["powerStatus","warningStatus","cycloneStatus","windStatus","floodStatus","rainStatus","aepStatus","roadStatus"]){
+for(const id of ["ddmgActivationStatus","ldmgActivationStatus","powerStatus","warningStatus","cycloneStatus","windStatus","floodStatus","rainStatus","aepStatus","roadStatus"]){
  const footer=nodes.get(id);assert.equal(footer.children.length,2,id);
  assert.equal(footer.children[1].className,"countdown",id);
  assert.equal(footer.children[1].children[1].textContent,"Paused",id);
 }
 assert.equal(nodes.get("warningStatus").children[1].children.length,3);
 globalThis.setInterval=realInterval;
-console.log("All eight wallboard countdowns mounted; hidden clocks do not fetch");
+console.log("All ten wallboard countdowns mounted; hidden clocks do not fetch");
 '''],check=True)
 with (site/"BUILD.txt").open("a") as f:
-    f.write("\nQ-SCOPE OPERATIONS WALLBOARD V1 2026-11-20: eight source-backed panels, independent refresh clocks, bidirectional same-tab navigation; map logic unchanged.\n")
+    f.write("\nQ-SCOPE OPERATIONS WALLBOARD V1 2026-11-20: ten source-backed panels, independent refresh clocks, bidirectional same-tab navigation; map logic unchanged.\n")
 
 
 # Update only the final accepted cyclone renderer, without changing map camera or other layers.
