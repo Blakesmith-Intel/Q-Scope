@@ -77,3 +77,24 @@ export async function fetchOriginalBoMFtpWarning(code,{
  }
  return verified;
 }
+
+// The original operational XML explicitly publishes the NEXT ISSUE wording.
+// CAP expiry is a separate validity field and is never used as a substitute.
+// Match exact official source identity and issue edition before joining text.
+export function verifyOriginalWarningNextIssue(code,xml,issuedUtc){
+ if(!FTP_WARNING_CODES.includes(code)||typeof xml!=="string"||xml.length>MAX_CAP_BYTES||/<!DOCTYPE|<!ENTITY/i.test(xml)||!/<product\b/i.test(xml))return null;
+ const one=(input,tag)=>{const matches=[...input.matchAll(new RegExp("<"+tag+"(?:\\s[^>]*)?>([\\s\\S]*?)<\\/"+tag+">","g"))];return matches.length===1?matches[0][1].trim():null;};
+ const amoc=one(xml,"amoc"),info=one(xml,"warning-info");
+ if(!amoc||!info||one(amoc,"identifier")!==code||one(amoc,"status")!=="O"||!/^Australian Government Bureau of Meteorology$/.test(one(amoc,"sender")??"")||!Number.isFinite(Date.parse(issuedUtc))||Date.parse(one(amoc,"issue-time-utc"))!==Date.parse(issuedUtc))return null;
+ const rows=[...info.matchAll(/<text\b[^>]*\btype=["']warning_next_issue["'][^>]*>([\s\S]*?)<\/text>/gi)];
+ if(rows.length!==1)return null;
+ const value=rows[0][1].replace(/<[^>]*>/g," ").replace(/&(?:amp|nbsp);/g," ").replace(/\s+/g," ").trim();
+ return value&&value.length<=350?{text:value,final:one(amoc,"phase")==="CAN"&&/^no further (?:severe (?:weather|thunderstorm) )?warnings? will be issued\b/i.test(value)}:null;
+}
+export async function fetchOriginalWarningNextIssue(code,{fetchImpl=fetch,force=false}={}){
+ if(!FTP_WARNING_CODES.includes(code))throw Error("Unknown next-issue product");
+ const res=await fetchImpl(OFFICIAL_BOM_FWO_URL+code+".xml",{headers:{Accept:"application/xml,text/xml"},signal:AbortSignal.timeout(6500),redirect:"manual",cf:{cacheEverything:!force,cacheTtl:force?0:75}});
+ if(!res.ok||res.redirected||Number(res.headers.get("content-length")||0)>MAX_CAP_BYTES)throw Error("Original BoM warning XML unavailable");
+ const xml=await res.text();if(xml.length>MAX_CAP_BYTES)throw Error("Original BoM warning XML oversized");
+ return xml;
+}

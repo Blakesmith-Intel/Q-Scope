@@ -582,13 +582,16 @@ jobs:
                grep -Fq 'id="ddmgActivations"' <<< "$board_html" &&
                grep -Fq 'id="ldmgActivations"' <<< "$board_html" &&
                grep -Fq 'qscope-sdcc-activation-v1.js?v=20261228-sdcc-v3' <<< "$board_js" &&
-               grep -Fq 'qscope-wallboard-warning-details-v1.js?v=20261228-v1' <<< "$board_js" &&
+               grep -Fq 'qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v2' <<< "$board_js" &&
                grep -Fq 'District_Disaster_Management_Groups_DDMG_Boundary_Status_Url' <<< "$board_activation" &&
                grep -Fq 'Local_Disaster_Management_Groups_LDMG_Boundary_Status_Url' <<< "$board_activation" &&
                grep -Fq 'readActivationCache' <<< "$board_activation" &&
                grep -Fq 'refreshActivation' <<< "$board_activation" &&
                grep -Fq 'sdcc-activation-data-v1/activation-current.json' <<< "$board_activation" &&
-               grep -Fq 'wallboardWarningDetails' <<< "$board_warning_details" &&
+               grep -Fq 'createStaticWarningDeck' <<< "$board_warning_details" &&
+               grep -Fq 'reconcileWallboardCyclones' <<< "$board_warning_details" &&
+               grep -Fq 'id="warningPager"' <<< "$board_html" &&
+               grep -Fq 'id="cyclonePager"' <<< "$board_html" &&
                grep -Fq 'Next refresh' <<< "$board_js" &&
                grep -Fq 'formatCountdown(t.next,at)' <<< "$board_js" &&
                grep -Fq '.countdown' <<< "$board_css" &&
@@ -2734,3 +2737,4 @@ jobs:
           test "$(git ls-remote origin "refs/heads/$restore" | cut -f1)" = "$release_sha"
           echo "IMMUTABLE PRODUCTION BASELINE SEALED $tag and $restore at $release_sha"
           echo "Older frozen tags/restore branches untouched; future changes require new releases"
+

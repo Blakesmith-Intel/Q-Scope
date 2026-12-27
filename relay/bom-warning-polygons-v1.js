@@ -2,7 +2,7 @@ import {bomCapRssLinks,parseOfficialBomCap,parseBomCapProductNotice}
  from "../frontend/src/context-layers/bom-warning-cap-source-v1.js";
 import {reconcileLatestBoMWarnings}
  from "./bom-warning-product-reconcile-v1.js";
-import {fetchOriginalBoMFtpWarning} from "./bom-warning-ftp-v1.js";
+import {fetchOriginalBoMFtpWarning,fetchOriginalWarningNextIssue,verifyOriginalWarningNextIssue} from "./bom-warning-ftp-v1.js";
 import {fetchCurrentQldBoMWarningsIndex}
  from "./bom-warning-qld-current-index-v1.js";
 import {fetchQldBomWfsGeometry,fetchQldBomWfsCurrentIndexGeometry,fetchQldBomStormLocations}
@@ -118,6 +118,7 @@ export async function relayBomWarningPolygons(request,origin,corsHeaders){
   // 75 seconds across clients and errors do not affect existing WMO/ArcGIS paths.
   const ftpPending=Promise.allSettled(indexedCodes.map(code=>
     fetchOriginalBoMFtpWarning(code,{nowMs:now,force})));
+  const nextIssuePending=Promise.allSettled(indexedCodes.map(code=>fetchOriginalWarningNextIssue(code,{force})));
   const indexedRequests=indexedCodes.map(code=>({code,
     run:()=>fetchQldBomWfsCurrentIndexGeometry(code,qldCurrentIndex,{nowMs:now,force})}));
   const indexedResultsPending=Promise.allSettled(indexedRequests.map(r=>r.run()));
@@ -241,6 +242,16 @@ export async function relayBomWarningPolygons(request,origin,corsHeaders){
    }
   }
   const enriched=await enrichedPending;
+  // Join ONLY the matching CAP issue edition. A future/older XML edition,
+  // missing next issue or failed read leaves the field explicitly unavailable.
+  const nextIssueResults=await nextIssuePending;
+  for(const [i,result] of nextIssueResults.entries()){
+   const code=indexedCodes[i],notice=latestIssued.get(code),p=products[code];
+   if(result.status!=="fulfilled"||!notice||!p||!["active","geometry-unavailable"].includes(p.status))continue;
+   const nextIssue=verifyOriginalWarningNextIssue(code,result.value,notice.issuedUtc);
+   if(nextIssue){p.nextIssue=nextIssue.text;p.nextIssueFinal=nextIssue.final;p.nextIssueSource="https://www.bom.gov.au/fwo/"+code+".xml";p.nextIssueIssuedUtc=notice.issuedUtc;}
+  }
+
   // Never label incomplete CAP source scans as confirmed "no warnings".
   const partial=sourceFailures>0||gisFailures>0||indexPossiblyTruncated||Object.values(products).some(p=>
     p.status==="unavailable"||p.status==="geometry-unavailable");
@@ -268,3 +279,4 @@ export async function relayBomWarningPolygons(request,origin,corsHeaders){
  for(const [k,v] of Object.entries(head))headers.set(k,v);
  return new Response(request.method==="HEAD"?null:JSON.stringify(payload),{status:200,headers});
 }
+
