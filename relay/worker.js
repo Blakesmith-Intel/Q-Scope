@@ -1686,6 +1686,10 @@ async function dispatchRelayRequest(request,env,ctx){
       const cyclone=await import("./qscope-cyclone-meteye-v1.js");
       return cyclone.relayCycloneMetEye(request,origin,corsHeaders);
     }
+    if (incoming.pathname === "/sdcc-activations" || incoming.pathname === "/sdcc-activation-notices") {
+      const sdcc=await import("./sdcc-activation-relay-v1.js");
+      return sdcc.relaySDCCActivations(request,incoming,origin,corsHeaders);
+    }
     if (incoming.pathname === "/bom-official-warning-editions") {
       return relayOfficialBoMWarningEditions(request,origin,corsHeaders);
     }

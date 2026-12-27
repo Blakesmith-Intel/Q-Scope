@@ -1,0 +1,30 @@
+name: QA Q-Scope activation resilience and warning details
+on:
+  pull_request:
+    paths:
+      - 'frontend/src/qscope-sdcc-activation-v1.js'
+      - 'frontend/src/qscope-wallboard*'
+      - 'frontend/src/context-layers/bom-warning-cap-source-v1.js'
+      - 'frontend/dashboard.html'
+      - 'relay/sdcc-activation-relay-v1.js'
+      - 'relay/worker.js'
+      - 'frontend/tests/run-qscope-wallboard-resilience-v2-tests.mjs'
+      - 'scripts/package-qscope-wallboard-v1.py'
+      - '.github/workflows/qa-qscope-wallboard-resilience-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node frontend/tests/run-qscope-wallboard-resilience-v2-tests.mjs
+      - run: |
+          node --check frontend/src/qscope-wallboard-v1.js
+          node --check relay/worker.js
+          node --check relay/sdcc-activation-relay-v1.js
+          python3 -m py_compile scripts/package-qscope-wallboard-v1.py

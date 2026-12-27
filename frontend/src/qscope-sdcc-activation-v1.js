@@ -1,5 +1,6 @@
-// SDCC SAP read-only operational activation layers, maintained by SDCC Watch Desk.
+// SDCC SAP public read-only operational activation layers. No credentials.
 const ROOT="https://services-ap1.arcgis.com/4z1c8UDtmlbV0cw9/arcgis/rest/services/";
+const RELAY="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
 export const ACTIVATION_REFRESH_MS=5*60000;
 export const ACTIVATION_SOURCES=Object.freeze({
  ddmg:{service:"District_Disaster_Management_Groups_DDMG_Boundary_Status_Url",name:"PROP_DD",key:"PROP_DD",minimum:23},
@@ -7,6 +8,10 @@ export const ACTIVATION_SOURCES=Object.freeze({
 });
 export const ACTIVATION_ORDER=Object.freeze(["Stand Up","Lean Forward","Alert","Stand Down"]);
 const rank=new Map(ACTIVATION_ORDER.map((status,i)=>[status,i]));
+const known=status=>rank.has(status)||status==="Not Activated";
+const identity=name=>String(name??"").trim().toUpperCase().replace(/\s+/g," ");
+const sorted=records=>records.filter(r=>rank.has(r.status)).sort((a,b)=>rank.get(a.status)-rank.get(b.status)||a.name.localeCompare(b.name,"en-AU"));
+const keyFor=kind=>"qscope:sdcc-activation:v2:"+kind;
 export function activationRequest(kind){
  const source=ACTIVATION_SOURCES[kind];
  if(!source)throw Error("Unknown activation group");
@@ -15,7 +20,7 @@ export function activationRequest(kind){
   returnGeometry:"false",f:"json"
  });
 }
-export function parseActivationResponse(kind,payload){
+export function parseActivationResponse(kind,payload,{checkedAt=Date.now(),transport="direct"}={}){
  const source=ACTIVATION_SOURCES[kind];
  if(!source||payload?.error||payload?.exceededTransferLimit||!Array.isArray(payload?.features)||!payload.features.length)
   throw Error("SDCC SAP unavailable or incomplete response");
@@ -25,21 +30,89 @@ export function parseActivationResponse(kind,payload){
   if(!key||!name)throw Error("Unidentified activation group");
   const status=String(a.Status??"").trim();
   if(groups.has(key)&&groups.get(key).status!==status)throw Error("Conflicting activation records");
-  groups.set(key,{name,status});
+  groups.set(key,{key,name,status,source:"SDCC Watch Desk",sourceUrl:activationRequest(kind),verifiedAt:checkedAt,transport});
  }
- const all=[...groups.values()];
- const unknown=all.filter(g=>!rank.has(g.status)&&g.status!=="Not Activated").length;
- const rows=all.filter(g=>rank.has(g.status)).sort((a,b)=>rank.get(a.status)-rank.get(b.status)||a.name.localeCompare(b.name,"en-AU"));
- return {rows,total:all.length,unknown,partial:unknown>0||all.length<source.minimum};
+ const records=[...groups.values()],unknown=records.filter(g=>!known(g.status)).length;
+ return {records,rows:sorted(records),total:records.length,unknown,partial:unknown>0||records.length<source.minimum,checkedAt,transport};
 }
-export async function fetchActivations(kind,fetcher=fetch){
- const res=await fetcher(activationRequest(kind),{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(20000)});
+export async function fetchActivations(kind,fetcher=fetch,{viaRelay=false,now=Date.now}={}){
+ const url=viaRelay?RELAY+"/sdcc-activations?kind="+kind:activationRequest(kind);
+ const res=await fetcher(url,{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(20000)});
  if(!res.ok)throw Error("SDCC SAP HTTP "+res.status);
- return parseActivationResponse(kind,await res.json());
+ const data=await res.json();
+ if(viaRelay){
+  if(data?.schema!=="QScopeSDCCActivationV1"||data.kind!==kind||!Number.isFinite(data.checkedAt)||data.checkedAt>now()+60000||now()-data.checkedAt>120000)throw Error("Unverified relay snapshot");
+  return parseActivationResponse(kind,data.payload,{checkedAt:data.checkedAt,transport:"relay"});
+ }
+ return parseActivationResponse(kind,data,{checkedAt:now()});
+}
+export function readActivationCache(kind,storage,now=Date.now()){
+ try{
+  const v=JSON.parse(storage?.getItem(keyFor(kind))??"null");
+  if(v?.schema!==2||v.kind!==kind||!Array.isArray(v.records)||v.records.length>200||!Number.isFinite(v.checkedAt)||v.checkedAt>now+60000)return null;
+  const records=v.records.filter(r=>typeof r.name==="string"&&known(r.status)&&typeof r.source==="string"&&/^https:\/\//.test(r.sourceUrl)&&Number.isFinite(r.verifiedAt)&&r.verifiedAt<=now+60000);
+  return {...v,records,rows:sorted(records),mode:"retained"};
+ }catch{return null;}
+}
+export function writeActivationCache(kind,snapshot,storage){
+ try{storage?.setItem(keyFor(kind),JSON.stringify({...snapshot,schema:2,kind}));}catch{/* storage can be disabled or full */}
+}
+// Partial results never silently drop a missing or unknown group. Explicit
+// source-reported Not Activated is the ONLY negative replacement allowed.
+export function reconcileActivationSnapshot(previous,incoming){
+ const old=previous?.records??[],reported=new Set(incoming.records.map(r=>identity(r.name)));
+ const missing=old.some(r=>!reported.has(identity(r.name)));
+ const partial=incoming.partial||missing;
+ const map=new Map((partial?old:[]).map(r=>[identity(r.name),r]));
+ for(const r of incoming.records)if(known(r.status))map.set(identity(r.name),r);
+ const records=[...map.values()];
+ return {...incoming,partial,records,rows:sorted(records),mode:partial?"partial":"primary"};
+}
+export function mergeActivationNotices(previous,notices,{now=Date.now()}={}){
+ const byName=new Map((previous?.records??[]).map(r=>[identity(r.name),r]));
+ const groups=new Map();
+ for(const r of notices??[]){
+  if(!r||typeof r.name!=="string"||!rank.has(r.status)||!Number.isFinite(r.verifiedAt)||
+    now-r.verifiedAt>48*3600000||r.verifiedAt>now+60000||!["QPS","Council"].includes(r.sourceType)||
+    !/^https:\/\//.test(r.sourceUrl))continue;
+  const k=identity(r.name),old=byName.get(k);
+  // A dated announcement cannot override a newer SAP check, including an
+  // explicit negative status. A tie or contradictory publication is ignored.
+  if(old&&old.verifiedAt>=r.verifiedAt)continue;
+  const p=groups.get(k);
+  if(!p||p.verifiedAt<r.verifiedAt)groups.set(k,r);
+  else if(p.verifiedAt===r.verifiedAt&&p.status!==r.status)groups.set(k,{...p,conflict:true});
+ }
+ for(const [k,r] of groups)if(!r.conflict)byName.set(k,r);
+ const records=[...byName.values()];
+ return {...previous,records,rows:sorted(records),partial:true,mode:"fallback",checkedAt:previous?.checkedAt??0,noticeCount:[...groups.values()].filter(r=>!r.conflict).length};
+}
+export async function refreshActivation(kind,previous,{fetcher=fetch,now=Date.now,storage}={}){
+ let partial=null;
+ for(const viaRelay of [false,true]){
+  try{
+   const incoming=await fetchActivations(kind,fetcher,{viaRelay,now});
+   if(!incoming.partial){const result=reconcileActivationSnapshot(previous,incoming);if(!result.partial){writeActivationCache(kind,result,storage);return result;}}
+   if(!partial||incoming.records.filter(r=>known(r.status)).length>partial.records.filter(r=>known(r.status)).length)partial=incoming;
+  }catch{/* retry on independent transport */}
+ }
+ let snapshot=partial?reconcileActivationSnapshot(previous,partial):previous;
+ try{
+  const response=await fetcher(RELAY+"/sdcc-activation-notices?kind="+kind,{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(22000)});
+  if(!response.ok)throw Error("Notice relay unavailable");
+  const body=await response.json();
+  if(body.schema!=="QScopeActivationNoticesV1"||body.kind!==kind||!Array.isArray(body.notices)||!Number.isFinite(body.checkedAt)||Math.abs(now()-body.checkedAt)>120000)throw Error("Invalid notices");
+  const fallback=mergeActivationNotices(snapshot,body.notices,{now:now()});
+  if(fallback.noticeCount){writeActivationCache(kind,fallback,storage);return fallback;}
+ }catch{/* retained snapshot, never a false all-clear */}
+ if(partial){writeActivationCache(kind,snapshot,storage);return snapshot;}
+ if(snapshot)return {...snapshot,mode:"retained"};
+ return null;
 }
 export function activationPanelMessage(snapshot,failed=false){
- if(failed)return snapshot?"Latest check failed · retained statuses":"Activation status unavailable";
+ if(failed||snapshot?.mode==="retained")return snapshot?"Latest check failed · retained statuses":"Activation status unavailable";
  if(!snapshot)return "Awaiting SDCC SAP";
+ if(snapshot.mode==="fallback")return "SDCC unavailable · partial official notices / retained";
  if(snapshot.partial)return "Partial SDCC SAP coverage"+(snapshot.unknown?" · "+snapshot.unknown+" unverified":"");
- return snapshot.rows.length?"SDCC Watch Desk · "+snapshot.total+" groups checked":"SDCC SAP confirmed no current activations";
+ return snapshot.rows.length?"SDCC Watch Desk · "+snapshot.total+" groups checked"+(snapshot.transport==="relay"?" · relay":""):"SDCC SAP confirmed no current activations";
 }
