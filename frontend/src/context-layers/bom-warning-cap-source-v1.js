@@ -70,7 +70,7 @@ function verifiedEventKind(event,headline,product){
  if(product?.kind==="severe-thunderstorm"&&/^Thunderstorm$/i.test(event)&&
    /severe\s+thunderstorm\s+warning/i.test(headline))
    return "severe-thunderstorm";
- if(product?.kind==="severe-weather"&&/^Severe Weather$/i.test(event)&&
+ if(product?.kind==="severe-weather"&&/^(?:Severe Weather|Weather)$/i.test(event)&&
    /severe\s+weather\s+warning/i.test(headline))
    return "severe-weather";
  return null;

@@ -89,3 +89,23 @@
 .activation-row[data-stage="Stand Down"]{--activation-color:#64db90}
 #ddmgActivations .empty,#ldmgActivations .empty{padding:.55em;font-size:.87em}
 @media(max-width:1279px){#ddmgActivations,#ldmgActivations{min-height:200px}}
+
+/* Compact activation provenance and source-backed warning details. */
+.activation-source{grid-column:1/-1;font-size:.78em;color:var(--muted);text-decoration:none;line-height:1.25;overflow-wrap:anywhere}
+.activation-source:hover,.warning-link:hover{text-decoration:underline}
+.activation-row[data-retained="true"]{border-style:dashed}
+.activation-row[data-retained="true"] .activation-source{color:var(--warn)}
+#warnings .body{gap:.4em;padding:.6em}
+#warnings .tiles{flex:none}
+#warnings .tile{padding:.35em .4em}
+#warnings .tile strong{font-size:1.7em}
+#warningRows .warning-card{display:grid;gap:.35em;padding:.55em .6em;background:#102e3d;border-radius:5px;border-left-color:#ffc96b;line-height:1.28;overflow-wrap:anywhere}
+.warning-headline{font-size:1.05em;color:#eef9fb}
+#warningRows .warning-high-end{color:#ff9a87}
+.warning-hazards{color:#ffdc87;font-weight:700}
+.warning-time,.warning-area{color:var(--muted);font-size:.94em}
+.warning-highlights{display:grid;gap:.25em}
+.warning-highlights p,.warning-full-bulletin p{margin:0 0 .3em;line-height:1.35}
+.warning-full-bulletin summary{cursor:pointer;color:#b0eaf4;font-weight:700}
+.warning-full-bulletin p{white-space:pre-line;margin-top:.5em}
+.warning-link{color:#a7f2f7;font-weight:700;text-decoration:none}

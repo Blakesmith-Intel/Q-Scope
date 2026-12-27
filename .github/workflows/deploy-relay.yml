@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - "relay/worker.js"
+      - "relay/sdcc-activation-relay-v1.js"
+      - "frontend/src/qscope-sdcc-activation-v1.js"
       - "relay/qscope-cyclone-private-cache-v1.js"
       - "relay/qscope-cyclone-advice-v1.js"
       - "relay/qscope-cyclone-meteye-v1.js"
@@ -45,6 +47,7 @@ jobs:
         run: |
           npm test
           node --check relay/worker.js
+          node frontend/tests/run-qscope-wallboard-resilience-v2-tests.mjs
           node frontend/tests/run-significant-rainfall-source-v1-tests.mjs
       - name: Test direct FTP parser and browser source contract
         run: node frontend/tests/run-ftp-direct-v1-tests.mjs
@@ -55,6 +58,27 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: relay
           command: deploy --config wrangler.jsonc
+      - name: Verify both production SDCC activation relay routes
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const origin='https://blakesmith-intel.github.io';
+          const base='https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev';
+          for(const kind of ['ddmg','ldmg']){
+            const r=await fetch(base+'/sdcc-activations?kind='+kind,{headers:{Origin:origin},signal:AbortSignal.timeout(20000)});
+            assert.equal(r.status,200);
+            assert.equal(r.headers.get('Access-Control-Allow-Origin'),origin);
+            const b=await r.json();
+            assert.equal(b.schema,'QScopeSDCCActivationV1');
+            assert(b.payload.features.length>=(kind==='ddmg'?23:78));
+            const n=await fetch(base+'/sdcc-activation-notices?kind='+kind,{headers:{Origin:origin},signal:AbortSignal.timeout(25000)});
+            assert.equal(n.status,200);
+            const data=await n.json();
+            assert.equal(data.schema,'QScopeActivationNoticesV1');
+            assert(Array.isArray(data.notices));
+            console.log('SDCC relay',kind,b.payload.features.length,'notice sources',data.sourcesChecked,'partial',data.sourceFailures);
+          }
+          NODE
       - name: Verify production cyclone forecast and advice retrieval
         run: |
           node --input-type=module <<'NODE'
