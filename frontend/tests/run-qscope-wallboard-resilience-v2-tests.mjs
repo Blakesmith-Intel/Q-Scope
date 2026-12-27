@@ -58,3 +58,53 @@ assert.equal(details.keyLines.length,2);assert.match(details.keyLines[0],/100 mm
 const without=wallboardWarningDetails("IDQ21037",{...cap,status:"active",description:""},[poly],{now});assert.equal(without.bulletin,null);assert.match(without.hazards.join(),/Heavy rainfall/);
 assert.equal(wallboardWarningDetails("IDQ21037",{...cap,status:"listed-active"},[],{now}).bulletin,null);
 console.log("PASS activation persistence, independent relay, partial data, explicit negative, dated fallback, QPS/council parsers and advisory details");
+
+// Static display: explicitly published schedule, source edition matching,
+// synonym deduplication, bounded cancellation and no track-only resurrection.
+const {compactNextIssue,compactHazards,staticWeatherWarning,staticCycloneWarning,isFinalCycloneAdvice,reconcileWallboardCyclones,verifiedFinalWeatherWarning,createStaticWarningDeck}=await import('../src/qscope-wallboard-warning-details-v1.js');
+const {verifyOriginalWarningNextIssue}=await import('../../relay/bom-warning-ftp-v1.js');
+const originalXml='<product><amoc><source><sender>Australian Government Bureau of Meteorology</sender></source><identifier>IDQ21037</identifier><status>O</status><issue-time-utc>2026-12-27T23:50:00Z</issue-time-utc><phase>NEW</phase></amoc><warning><warning-info><text type="warning_next_issue">The next Severe Weather Warning will be issued by 5:00 pm AEST Monday.</text></warning-info></warning></product>';
+const originalSchedule=verifyOriginalWarningNextIssue('IDQ21037',originalXml,cap.issuedUtc);assert.deepEqual(originalSchedule,{text:'The next Severe Weather Warning will be issued by 5:00 pm AEST Monday.',final:false});
+assert.equal(verifyOriginalWarningNextIssue('IDQ21038',originalXml,cap.issuedUtc),null);
+assert.equal(verifyOriginalWarningNextIssue('IDQ21037',originalXml,new Date(now).toISOString()),null);
+assert.equal(verifyOriginalWarningNextIssue('IDQ21037',originalXml.replace('Government Bureau','Government Office'),cap.issuedUtc),null);
+const terminalXml=originalXml.replace('NEW','CAN').replace(originalSchedule.text,'No further warnings will be issued.');assert.equal(verifyOriginalWarningNextIssue('IDQ21037',terminalXml,cap.issuedUtc).final,true);
+assert.equal(verifyOriginalWarningNextIssue('IDQ21037',terminalXml.replace('CAN','NEW'),cap.issuedUtc).final,false);
+const p={...cap,status:'active',bulletinIssuedUtc:cap.issuedUtc,nextIssue:originalSchedule.text,nextIssueSource:'https://www.bom.gov.au/fwo/IDQ21037.xml',nextIssueIssuedUtc:cap.issuedUtc};
+const model=staticWeatherWarning('IDQ21037','Severe weather',p,[poly],{now});assert.equal(model.id,'IDQ21037');assert.equal(model.next,'By 5:00 pm AEST Monday.');assert.equal(model.groups[0].label,'DDMG');assert.deepEqual(model.groups[1].names,['Cook Shire']);
+assert.equal(staticWeatherWarning('IDQ21037','Severe weather',{...p,nextIssueIssuedUtc:new Date(now).toISOString()},[poly],{now}).next,'Not published / verified');assert.equal(staticWeatherWarning('IDQ21037','Severe weather',{...p,nextIssue:undefined},[poly],{now}).next,'Not published / verified');
+assert.deepEqual(compactHazards(['Heavy rainfall','Heavy Rain','Intense Rain','Intense rainfall','Damaging wind gusts','Damaging winds']),['Heavy rainfall','Intense rainfall','Damaging winds']);
+assert.equal(verifiedFinalWeatherWarning('IDQ21037',{...p,nextIssueFinal:true,nextIssue:'No further warnings will be issued.'}),true);assert.equal(verifiedFinalWeatherWarning('IDQ21037',{...p,nextIssueFinal:true,nextIssue:'No further warnings will be issued.',nextIssueIssuedUtc:new Date(now).toISOString()}),false);
+const advisory={productId:'IDQ20023',systemId:'AU202627_04U',name:'Tropical Low 04U',headline:'Tropical low approaching the coast.',adviceNumber:'TROPICAL CYCLONE ADVICE NUMBER 18',issueUtc:cap.issuedUtc,expiresUtc:cap.expiresUtc,adviceUrl:'https://www.bom.gov.au/warning/tropical-cyclone-advice/IDQ20023',warningZone:'Cooktown to Cape Tribulation',watchZone:'None.',nextAdvice:'The next advice will be issued by 11:00 am AEST.',impacts:['DAMAGING WIND GUSTS are possible. Heavy rainfall may lead to flash flooding.']};
+const finalAdvice={...advisory,issueUtc:new Date(now).toISOString(),warningZone:'None.',nextAdvice:'No further advices will be issued for this system.'};
+assert(isFinalCycloneAdvice(finalAdvice));assert(!isFinalCycloneAdvice({...finalAdvice,warningZone:'Cooktown'}));assert(!isFinalCycloneAdvice({...finalAdvice,nextAdvice:'If the system weakens, no further advices will be issued.'}));
+const snapshot=(adviceStatus,advices)=>({adviceStatus,trackStatus:'active',advices,storms:[{systemId:advisory.systemId,productId:'IDQ65002'}]});
+const current=reconcileWallboardCyclones(null,snapshot('active',[advisory]),{now});assert.equal(current.advices.length,1);
+const end=reconcileWallboardCyclones(current,snapshot('active',[finalAdvice]),{now});assert.equal(end.advices.length,0);assert.equal(end.confirmedClear,true);assert(end.cancelled.IDQ20023);
+assert.equal(reconcileWallboardCyclones(end,snapshot('unavailable',[]),{now}).confirmedClear,false);assert.equal(reconcileWallboardCyclones(end,snapshot('active',[advisory]),{now}).advices.length,0);
+const restarted={...advisory,issueUtc:new Date(now+60000).toISOString()};assert.equal(reconcileWallboardCyclones(end,snapshot('active',[restarted]),{now:now+60000}).advices.length,1);
+const second={...advisory,productId:'IDQ20026',systemId:'AU202627_05U'};const multiple=reconcileWallboardCyclones(current,snapshot('active',[finalAdvice,second]),{now});assert.deepEqual(multiple.advices.map(x=>x.productId),['IDQ20026']);assert.equal(multiple.confirmedClear,false);
+assert.equal(reconcileWallboardCyclones(current,snapshot('partial',[finalAdvice]),{now}).confirmedClear,false);
+const cm=staticCycloneWarning({advice:advisory,areaGroups:{warning_area:{ddmgs:['CAIRNS'],ddmgStatus:'verified',ldmgs:['Cook Shire'],ldmgStatus:'verified'}}});assert.equal(cm.id,'IDQ20023 · Advice 18');assert(cm.hazards.includes('Damaging winds'));assert.deepEqual(cm.groups[1].names,['Cook Shire']);assert.equal(cm.groups.length,2);assert.equal(cm.next,'By 11:00 am AEST.');assert.equal(staticCycloneWarning({storm:{productId:'IDQ65002'}}),null);
+console.log('PASS static summary fields, exact BoM next issue edition, distinct hazards, explicit final cancellation, stale replay, live reissue and multiple incidents');
+// Deterministic display-height model: one card fits, multiple cards rotate,
+// long area lists retain every name. A measured real browser is checked
+// separately at production acceptance; this tests the pagination logic.
+class DeckNode{
+ constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.className='';this.value='';this.parent=null;this.clientHeight=0;this.clientWidth=340;}
+ get textContent(){return this.value+this.children.map(x=>x.textContent).join(' ')}set textContent(v){this.value=String(v);this.children=[];}
+ append(...xs){for(const n of xs){n.remove();n.parent=this;this.children.push(n);}}
+ replaceChildren(...xs){for(const n of this.children)n.parent=null;this.children=[];this.append(...xs);}
+ remove(){if(this.parent){const p=this.parent;p.children=p.children.filter(x=>x!==this);this.parent=null;}}
+ cloneNode(deep){const n=new DeckNode(this.tagName);n.className=this.className;n.value=this.value;n.href=this.href;if(deep)n.append(...this.children.map(c=>c.cloneNode(true)));return n;}
+ getBoundingClientRect(){return {height:5+this.children.reduce((sum,c)=>sum+12*Math.max(1,Math.ceil(c.textContent.length/42)),0)}}
+}
+const root=new DeckNode(),pager=new DeckNode();root.clientHeight=160;const doc={createElement:t=>new DeckNode(t)};let clockNow=now;
+globalThis.window={matchMedia:()=>({matches:true})};
+const deck=createStaticWarningDeck(root,pager,{documentRef:doc,now:()=>clockNow,interval:15000});
+const one={id:'IDQ21037',header:'Severe Weather Warning for Peninsula',hazards:['Heavy rainfall'],issued:cap.issuedUtc,next:'By 5 pm AEST',url:model.url,groups:[{label:'DDMG',names:['Cairns'],status:'verified'}]};
+deck.set([one],'No warnings');assert(root.textContent.includes('IDQ21037'));assert.equal(pager.dataset.visible,'false');
+deck.set([one,{...one,id:'IDQ21038'}],'No warnings');assert.match(pager.textContent,/1 \/ 2/);clockNow+=15000;deck.tick();assert.match(pager.textContent,/2 \/ 2/);assert(root.textContent.includes('IDQ21038'));
+const twenty=Array.from({length:20},(_,i)=>'Group '+String(i+1).padStart(2,'0'));deck.set([{...one,groups:[{label:'LDMG',names:twenty,status:'verified'}]}],'No warnings');let all=root.textContent;for(let i=0;i<20;i++){clockNow+=15000;deck.tick();all+=' '+root.textContent;}for(const name of twenty)assert(all.includes(name),name);
+deck.set([],'No current cyclone warnings');assert.equal(root.textContent,'No current cyclone warnings');assert.equal(pager.dataset.visible,'false');delete globalThis.window;
+console.log('PASS measured static panel packing, auto-rotation, boundary continuations and verified empty state');

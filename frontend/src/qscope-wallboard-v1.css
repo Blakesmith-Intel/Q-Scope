@@ -109,3 +109,23 @@
 .warning-full-bulletin summary{cursor:pointer;color:#b0eaf4;font-weight:700}
 .warning-full-bulletin p{white-space:pre-line;margin-top:.5em}
 .warning-link{color:#a7f2f7;font-weight:700;text-decoration:none}
+
+/* Static warning display: compact, readable cards, never an expandable or
+   scrolling bulletin. Only these two panel bodies change. */
+#cyclones .static-warning-body,#warnings .static-warning-body{gap:5px;padding:.5em;overflow:hidden}
+.static-warning-counts{gap:5px}
+#warnings .static-warning-counts .tile{padding:.2em .35em;gap:.3em;border-radius:4px}
+#warnings .static-warning-counts .tile strong{font-size:1.35em}
+.static-warning-counts .tile span{font-size:.7em;line-height:1.1}
+.static-warning-deck{min-height:0;min-width:0;flex:1;display:flex;flex-direction:column;align-items:stretch;gap:5px;overflow:hidden}
+.static-warning-card{flex:none;display:flex;flex-direction:column;gap:.21em;min-width:0;padding:.42em .5em;background:#102e3d;border-left:3px solid #ffcf64;border-radius:5px;line-height:1.2;font-size:clamp(11.5px,.82vw,18px);overflow-wrap:anywhere}
+.static-warning-id{align-self:flex-start;color:#9aece7;font-weight:800;letter-spacing:.035em;text-decoration:none;font-size:.87em}
+.static-warning-headline{font-size:1.04em;color:#eef9fb;line-height:1.19}
+.static-warning-hazards{color:#ffcf64;font-weight:700}
+.static-warning-meta,.static-warning-group{font-size:.9em;color:#c7e2eb}
+.static-warning-meta b,.static-warning-group b{color:#e8fafb;font-weight:700}
+.static-warning-pager{flex:none;min-height:1.1em;font-size:.69em;line-height:1.1;text-align:right;color:#a0bfcc;font-variant-numeric:tabular-nums}
+.static-warning-pager[data-visible="false"]{visibility:hidden}
+.static-warning-empty{margin:auto 0;text-align:center;background:#0a3948;border:1px solid #319b9f;padding:.8em .5em;border-radius:6px;color:#d8fffa;font-weight:720;line-height:1.25}
+@media(min-width:1280px) and (max-height:760px){.static-warning-card{gap:.11em;padding:.3em .4em;font-size:11.5px}.static-warning-meta,.static-warning-group{font-size:.92em}#cyclones .static-warning-body,#warnings .static-warning-body{gap:3px;padding:.35em}.static-warning-counts .tile span{font-size:.68em}}
+@media(max-width:1279px){.static-warning-deck{overflow:visible;flex:auto}.static-warning-card{font-size:13px}.static-warning-pager[data-visible="false"]{display:none}#cyclones .static-warning-body,#warnings .static-warning-body{overflow:visible}}

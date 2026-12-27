@@ -131,16 +131,19 @@ export async function decodeBoMCycloneAdvice(code,raw,{nowMs=Date.now()}={}){
  if(!/^[A-Za-z0-9_.-]{1,80}$/.test(systemId)||systemId!==field(period,"disturbance_id"))throw Error("Mismatched BoM system ID");
  const title=field(info,"warning_title"),headline=field(period,"headline");
  if(!/cyclone|tropical low/i.test(title)||!headline)throw Error("Missing advice headline");
- if(/\b(?:final|cancelled|cancellation)\b/i.test(title))return null;
+ const nextAdvice=field(info,"warning_next_issue"),warningZone=field(period,"warning_zones"),watchZone=field(period,"watch_zones");
+ const nil=s=>/^(?:none|nil|no (?:current )?(?:warning|watch)(?: areas?| zones?)?)\.?$/i.test(s.trim());
+ const final=/^no further (?:tropical cyclone )?(?:advices?|advisories|warnings?)(?: (?:or|and) (?:advices?|warnings?))? will be issued\b/i.test(nextAdvice)&&nil(warningZone)&&nil(watchZone);
+ if(/\b(?:final|cancelled|cancellation)\b/i.test(title)&&!final)return null;
  const details=lines(period,"details"),readDetail=key=>details.find(s=>s.toLowerCase().startsWith(key.toLowerCase()+":"))?.slice(key.length+1).trim()??"";
  const intensity=readDetail("Intensity"),location=readDetail("Location"),movement=readDetail("Movement");
- if(!intensity||!location||!movement)throw Error("Missing operational cyclone advice detail");
+ if(!final&&(!intensity||!location||!movement))throw Error("Missing operational cyclone advice detail");
  const clip=(s,n=1200)=>s.slice(0,n),list=k=>lines(period,k).slice(0,12).map(s=>clip(s));
  const named=field(period,"cyclone_name"),suffix=systemId.split("_").at(-1);
  return {productId:code,systemId,name:clip(named||[field(period,"dist_type"),suffix].filter(Boolean).join(" "),120),
   title:clip(title,160),headline:clip(headline,500),adviceNumber:clip(field(period,"advice_number"),120),issueUtc,expiresUtc,
-  nextAdvice:clip(field(info,"warning_next_issue"),250),
-  warningZone:clip(field(period,"warning_zones"),1000),watchZone:clip(field(period,"watch_zones"),1000),
+  nextAdvice:clip(nextAdvice,250),
+  warningZone:clip(warningZone,1000),watchZone:clip(watchZone,1000),
   cancelledZone:clip(field(period,"cancellation_zones"),1000),intensity:clip(intensity,800),location:clip(location,800),movement:clip(movement,800),
   details:details.slice(0,12).map(s=>clip(s)),impacts:list("impact_body"),recommendedAction:list("community_alert"),
   sourceUrl:SOURCE+code+".xml",sourceSha256:await sha256(raw),
@@ -303,5 +306,6 @@ export async function relayCycloneAdvice(request,origin,corsHeaders,options={}){
  const snap=await currentCycloneSnapshot(options);
  return new Response(request.method==="HEAD"?null:JSON.stringify(snap),{status:200,headers});
 }
+
 
 

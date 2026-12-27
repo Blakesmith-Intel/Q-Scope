@@ -2,7 +2,7 @@ import {bomCapRssLinks,parseOfficialBomCap,parseBomCapProductNotice}
  from "../frontend/src/context-layers/bom-warning-cap-source-v1.js";
 import {reconcileLatestBoMWarnings}
  from "./bom-warning-product-reconcile-v1.js";
-import {fetchOriginalBoMFtpWarning} from "./bom-warning-ftp-v1.js";
+import {fetchOriginalBoMFtpWarning,fetchOriginalWarningNextIssue,verifyOriginalWarningNextIssue} from "./bom-warning-ftp-v1.js";
 import {fetchCurrentQldBoMWarningsIndex}
  from "./bom-warning-qld-current-index-v1.js";
 import {fetchQldBomWfsGeometry,fetchQldBomWfsCurrentIndexGeometry,fetchQldBomStormLocations}
@@ -118,6 +118,7 @@ export async function relayBomWarningPolygons(request,origin,corsHeaders){
   // 75 seconds across clients and errors do not affect existing WMO/ArcGIS paths.
   const ftpPending=Promise.allSettled(indexedCodes.map(code=>
     fetchOriginalBoMFtpWarning(code,{nowMs:now,force})));
+  const nextIssuePending=Promise.allSettled(indexedCodes.map(code=>fetchOriginalWarningNextIssue(code,{force})));
   const indexedRequests=indexedCodes.map(code=>({code,
     run:()=>fetchQldBomWfsCurrentIndexGeometry(code,qldCurrentIndex,{nowMs:now,force})}));
   const indexedResultsPending=Promise.allSettled(indexedRequests.map(r=>r.run()));
@@ -127,12 +128,12 @@ export async function relayBomWarningPolygons(request,origin,corsHeaders){
   // When the bound is reached it is NOT a complete national BoM alert index.
   // Never convert "not encountered in the sample" to an official all-clear.
   const indexPossiblyTruncated=links.length>=22;
-  const [found,ftpResults]=await Promise.all([
+  const [found,ftpResults,nextIssueResults]=await Promise.all([
    Promise.allSettled(links.map(url=>textResponse(url,1500000,{force}).then(xml=>({
     notice:parseBomCapProductNotice(xml,{nowMs:now}),
     warnings:parseOfficialBomCap(xml,{nowMs:now})
    })))),
-   ftpPending
+   ftpPending,nextIssuePending
   ]);
   const sourceFailures=found.filter(x=>x.status==="rejected").length+
    (rssResult.status==="rejected"?1:0);
@@ -224,6 +225,14 @@ export async function relayBomWarningPolygons(request,origin,corsHeaders){
   for(const [code,notice] of latestIssued){
    if(products[code])products[code].bulletinIssuedUtc=notice.issuedUtc;
   }
+  // Join ONLY the matching CAP issue edition. A future/older XML edition,
+  // missing next issue or failed read leaves the field explicitly unavailable.
+  for(const [i,result] of nextIssueResults.entries()){
+   const code=indexedCodes[i],notice=latestIssued.get(code),p=products[code];
+   if(result.status!=="fulfilled"||!notice||!p||!["active","geometry-unavailable"].includes(p.status))continue;
+   const nextIssue=verifyOriginalWarningNextIssue(code,result.value,notice.issuedUtc);
+   if(nextIssue){p.nextIssue=nextIssue.text;p.nextIssueFinal=nextIssue.final;p.nextIssueSource="https://www.bom.gov.au/fwo/"+code+".xml";p.nextIssueIssuedUtc=notice.issuedUtc;}
+  }
   // IDQ65652 is the separate detailed storm-LOCATION product. A published
   // IDQ65650 threat-area polygon must never be treated as an individual cell.
   // A source outage or no available cell geometries never implies "no storms".
@@ -268,3 +277,4 @@ export async function relayBomWarningPolygons(request,origin,corsHeaders){
  for(const [k,v] of Object.entries(head))headers.set(k,v);
  return new Response(request.method==="HEAD"?null:JSON.stringify(payload),{status:200,headers});
 }
+

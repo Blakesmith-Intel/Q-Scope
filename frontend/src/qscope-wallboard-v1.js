@@ -11,11 +11,11 @@ import {SIGNIFICANT_RAINFALL_RELAY,SIGNIFICANT_RAINFALL_REFRESH_MS} from "./cont
 import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observations-operational-v1.js";
 import {WIND_OBS_REFRESH_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
-import {fetchLiveCycloneSnapshot,reconcileCycloneProducts,cycloneSystemRows,renderCycloneSystemCard,renderCycloneIndexLinks,cycloneMapCode,cycloneTrackEdition} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1";
+import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1";
 import {summarisePower,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-v3";
-import {wallboardWarningDetails} from "./qscope-wallboard-warning-details-v1.js?v=20261228-v1";
+import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v2";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
 const $=id=>document.getElementById(id),now=()=>Date.now(),fmt=n=>Number(n).toLocaleString("en-AU");
@@ -23,6 +23,8 @@ const time=ms=>new Date(ms).toLocaleTimeString("en-AU",{timeZone:"Australia/Bris
 const stamp=ms=>new Date(ms).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";
 const el=(tag,value,cls)=>{const x=document.createElement(tag);if(value!=null)x.textContent=value;if(cls)x.className=cls;return x;};
 const set=(id,value)=>{$(id).textContent=value;};
+const warningDeck=createStaticWarningDeck($("warningRows"),$("warningPager"));
+const cycloneDeck=createStaticWarningDeck($("cycloneRows"),$("cyclonePager"));
 const json=async(url,ms=25000)=>{const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(ms)});if(!r.ok)throw Error("HTTP "+r.status);return r.json();};
 const statusIds=["ddmgActivationStatus","ldmgActivationStatus","powerStatus","warningStatus","cycloneStatus","windStatus","floodStatus","rainStatus","aepStatus","roadStatus"];
 const statusMap=new Map();
@@ -70,6 +72,7 @@ async function execute(t){
 }
 function tick(){
  const at=now();
+ warningDeck.tick();cycloneDeck.tick();
  if(rainData&&rainRenderedDay!==rainfallReportingStart(at))renderRain();
  set("boardClock",new Date(at).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour12:false}));
  set("boardDate",new Date(at).toLocaleDateString("en-AU",{timeZone:"Australia/Brisbane",weekday:"short",day:"numeric",month:"short",year:"numeric"})+" AEST");
@@ -238,48 +241,26 @@ task("flood",DEFAULT_RIVER_GAUGE_REFRESH_MS,["floodStatus"],async()=>{
 const codes=[["IDQ21033","Regional thunderstorms"],["IDQ21035","Detailed SEQ thunderstorms"],["IDQ21037","Severe weather 1"],["IDQ21038","Severe weather 2"]];
 const active=p=>["active","geometry-unavailable","listed-active"].includes(p?.status);
 const clear=p=>["no-active","cancelled"].includes(p?.status);
-let warnings=[],cells=[],products={},warningAt=0,fullDue=0,recoveryPolls=0,temporaryFailures=0,editionKey="",editionAt=0,warningRenderKey="";
-function clearWarnings(){warningRenderKey="";set("thunderCount","—");set("weatherCount","—");$("warningRows").replaceChildren(el("div","Official warning status unavailable · no all-clear implied"));}
+let warnings=[],cells=[],products={},warningAt=0,fullDue=0,recoveryPolls=0,temporaryFailures=0,editionKey="",editionAt=0,warningRenderKey="",warningFetchFailed=false;
+function clearWarnings(){warningFetchFailed=true;renderWarnings();}
 function renderWarnings(){
- const at=now(),current=Object.fromEntries(Object.entries(products).map(([k,p])=>[k,active(p)&&p.expiresUtc&&Date.parse(p.expiresUtc)<=at?{status:"unavailable"}:p]));
- const count=range=>{const p=range.map(([k])=>current[k]);const n=p.filter(active).length;return p.every(x=>active(x)||clear(x))?String(n):n?n+"+":"—";};
+ const at=now(),current=Object.fromEntries(Object.entries(products).map(([k,p])=>[k,verifiedFinalWeatherWarning(k,p)?{status:"cancelled"}:active(p)&&p.expiresUtc&&Date.parse(p.expiresUtc)<=at?{status:"unavailable"}:p]));
+ const count=range=>{const p=range.map(([k])=>current[k]);const n=p.filter(active).length;return !warningFetchFailed&&p.every(x=>active(x)||clear(x))?String(n):n?n+"+":"—";};
  set("thunderCount",count(codes.slice(0,2)));set("weatherCount",count(codes.slice(2)));
  $("thunderCount").parentElement.dataset.active=String(codes.slice(0,2).some(([k])=>active(current[k])));
  $("weatherCount").parentElement.dataset.active=String(codes.slice(2).some(([k])=>active(current[k])));
  const list=[];
  for(const [k,name] of codes){
-  const p=current[k];if(clear(p))continue;
-  const d=el("div"),line=el("b",name+" · "+k);d.append(line);
-  if(active(p)){
-   const w=warnings.filter(x=>x.productCode===k&&isVerifiedActiveBomWarning(x,at));
-   const detail=wallboardWarningDetails(k,p,w,{now:at});
-   d.className="warning-card";
-   if(detail.headline)d.append(el("strong",detail.headline,"warning-headline"));
-   if(detail.highEnd.length)d.append(el("b",detail.highEnd.join(" · "),"warning-high-end"));
-   if(detail.hazards.length)d.append(el("span",detail.hazards.join(" · "),"warning-hazards"));
-   if(detail.issued||detail.expires)d.append(el("small",[detail.issued?"Issued "+stamp(Date.parse(detail.issued)):"",detail.expires?"Valid to "+stamp(Date.parse(detail.expires)):""].filter(Boolean).join(" · "),"warning-time"));
-   if(detail.bulletin?.area)d.append(el("span",detail.bulletin.area,"warning-area"));
-   if(detail.keyLines.length){
-    const highlights=el("div",null,"warning-highlights");
-    for(const sentence of detail.keyLines)highlights.append(el("p",sentence));
-    d.append(highlights);
-   }else d.append(el("span","Bulletin text unavailable · showing verified source hazards and areas","warning-time"));
-   if(detail.dd.length)d.append(el("span","DDMG: "+detail.dd.join(", "),"warning-area"));
-   if(detail.lg.length)d.append(el("span","LDMG / LGA: "+detail.lg.join(", ")+(detail.areaPartial?" · partial intersections":""),"warning-area"));
-   d.append(el("small",p.geometryUpdatePending&&w.length?w.length+" last published polygon(s) · update pending":w.length?w.length+" verified polygon(s)":"Polygon awaiting verification","warning-time"));
-   if(k==="IDQ21035"){const dangerous=cells.filter(x=>x.veryDangerous===true&&Date.parse(x.expiresUtc)>at).length;if(dangerous)d.append(el("b",dangerous+" VERY DANGEROUS storm cells","warning-high-end"));}
-   if(detail.bulletin){
-    const more=el("details",null,"warning-full-bulletin");more.append(el("summary","Full BoM bulletin and advice"),el("p",detail.bulletin.description));
-    if(detail.bulletin.instruction)more.append(el("p",detail.bulletin.instruction));d.append(more);
-   }
-   const link=el("a","Official BoM warning","warning-link");link.href=detail.url;link.target="_blank";link.rel="noopener noreferrer";d.append(link);
-  }else d.append(el("span","Status unverified"));
-  list.push(d);
+  const p=current[k];if(!active(p))continue;
+  const w=warnings.filter(x=>x.productCode===k&&isVerifiedActiveBomWarning(x,at));
+  const dangerous=k==="IDQ21035"?cells.filter(x=>x.veryDangerous===true&&Date.parse(x.expiresUtc)>at).length:0;
+  list.push(staticWeatherWarning(k,name,p,w,{now:at,dangerous}));
  }
- const allClear=codes.every(([k])=>clear(current[k]));
- const renderKey=JSON.stringify([current,warnings.map(({geometry,...metadata})=>metadata),cells.filter(x=>Date.parse(x.expiresUtc)>at).map(x=>[x.id,x.veryDangerous])]);
- if(renderKey!==warningRenderKey){warningRenderKey=renderKey;$("warningRows").replaceChildren(...(list.length?list:[el("div",allClear?"No current severe weather or thunderstorm warnings":"Awaiting official verification")]));}
- health("warningStatus",codes.every(([k])=>clear(current[k])||(current[k]?.status==="active"&&!current[k]?.geometryUpdatePending&&warnings.some(w=>w.productCode===k&&isVerifiedActiveBomWarning(w,at))))?"ok":"warning",allClear?"BoM confirmed no current products":"BoM bulletin & verified warning areas",warningAt);
+ const allClear=!warningFetchFailed&&codes.every(([k])=>clear(current[k]));
+ const renderKey=JSON.stringify([list,allClear,warningFetchFailed]);
+ if(renderKey!==warningRenderKey){warningRenderKey=renderKey;warningDeck.set(list,allClear?"No current severe weather or thunderstorm warnings":"Warning status unverified · awaiting official verification");}
+ const complete=codes.every(([k])=>clear(current[k])||(current[k]?.status==="active"&&!current[k]?.geometryUpdatePending&&warnings.some(w=>w.productCode===k&&isVerifiedActiveBomWarning(w,at))));
+ health("warningStatus",warningFetchFailed?"error":complete?"ok":"warning",warningFetchFailed?"Latest check failed · retained unexpired warnings":allClear?"BoM confirmed no current products":complete?"BoM bulletin & verified warning areas":"BoM warning / area coverage incomplete",warningAt);
 }
 async function fullWarnings({force=false}={}){
  try{
@@ -288,13 +269,13 @@ async function fullWarnings({force=false}={}){
   if(d?.schema!=="StormTrackerOfficialBoMWarningPolygonsV1"||!Array.isArray(d.warnings)||!["active","no-verified-current-polygons","partial-source-unavailable"].includes(d.status))throw Error("Invalid warning source");
   warnings=d.warnings.filter(w=>isVerifiedActiveBomWarning(w,now())&&isSourceMatchedOfficialWarningPolygon(w));
   cells=(d.stormCells??[]).filter(c=>c.official===true&&c.issuer==="Bureau of Meteorology"&&c.sourceProduct==="IDQ65652"&&Date.parse(c.expiresUtc)>now());
-  products=d.products??{};warningAt=now();temporaryFailures=0;
+  products=d.products??{};warningAt=now();temporaryFailures=0;warningFetchFailed=false;
   const interval=officialWarningRefreshInterval({products,warnings,recoveryPolls,temporaryFailures});
   recoveryPolls=interval===120000?recoveryPolls+1:0;fullDue=now()+interval;renderWarnings();
  }catch(e){
-  products={};warnings=[];cells=[];temporaryFailures=Math.min(3,temporaryFailures+1);
+  warningFetchFailed=true;temporaryFailures=Math.min(3,temporaryFailures+1);
   fullDue=now()+officialWarningRefreshInterval({products,warnings,recoveryPolls,temporaryFailures});
-  unavailable(["warningStatus"],clearWarnings,"BoM warnings unavailable");
+  renderWarnings();
   if(!cycloneCheckedAt||now()-cycloneCheckedAt>120000) updateCycloneWarnings(null);
  }
 }
@@ -311,32 +292,34 @@ task("warnings",WARNING_EDITION_POLL_MS,["warningStatus"],async()=>{
   updateCycloneWarnings(null);
  }
  renderWarnings();
-},()=>unavailable(["warningStatus"],clearWarnings,"BoM warnings unavailable"));
+},clearWarnings);
 
 // The cyclone product feed is authoritative for its own current advice and
 // forecast. Warning-index metadata is useful only as a fallback; it must not
 // discard valid product data or control the dedicated refresh schedule.
 let cycloneCheckedAt=0,cycloneState=null,cycloneData=null,cycloneFetchFailed=false,cycloneRenderKey="";
 function renderCyclones(){
- const rows=$("cycloneRows"),at=now(),systems=cycloneSystemRows(cycloneData,{nowMs:at});
- const matched=systems.flatMap(({advice:a,storm:s})=>[...(a?[a.productId]:[]),...(s?.trackMapUrl?[s.productId]:a&&s&&s.geometrySource!=="advice-polygons-only"?[cycloneMapCode(a)]:[])]);
- const clear=cycloneData?.adviceStatus==="no-active-products"&&cycloneData?.trackStatus==="no-active-products"&&!cycloneFetchFailed;
+ const at=now(),systems=cycloneSystemRows(cycloneData,{nowMs:at}).filter(x=>x.advice);
+ const cards=systems.map(staticCycloneWarning).filter(Boolean);
+ const matched=new Set(systems.map(x=>x.advice.productId));
+ const cancelled=cycloneData?.cancelled??{};
  const currentIndex=cycloneState&&at-Date.parse(cycloneState.checkedUtc)<=20*60000?cycloneState:null;
- const key=JSON.stringify([systems.map(({advice,storm,areaGroups})=>[advice?.sourceSha256,areaGroups,cycloneTrackEdition(storm),storm?.geometrySource,storm?.features?.filter(f=>!f.expiresUtc||Date.parse(f.expiresUtc)>at).map(f=>f.role)]),clear,currentIndex?.headlines,currentIndex?.trackMaps,cycloneFetchFailed]);
- if(key!==cycloneRenderKey){
-  cycloneRenderKey=key;
-  const cards=systems.map(x=>renderCycloneSystemCard(document,x));
-  const links=clear?[]:renderCycloneIndexLinks(document,currentIndex,matched);
-  const empty=clear?el("div","No current warnings","cyclone-clear"):
-   el("div","Cyclone details unavailable · check current BoM warnings","empty");
-  if(!clear&&!cards.length&&!links.length){
-   const link=el("a","Open official BoM cyclone warnings");link.href="https://www.bom.gov.au/weather-and-climate/specialised-forecasts-and-observations/tropical-cyclone";link.target="_blank";link.rel="noopener noreferrer";empty.append(document.createElement("br"),link);
+ // Track listings are not warning products. An explicit final advice clears
+ // its own slot even while the previous index and map remain published.
+ const indexCards=[];
+ if(currentIndex?.status==="active"&&(!cycloneData?.confirmedClear||Date.parse(currentIndex.checkedUtc)>cycloneCheckedAt)){
+  for(const item of currentIndex.headlines){
+   const code=String(item.url).match(/IDQ\d{5}/i)?.[0]?.toUpperCase();
+   if(!["IDQ20023","IDQ20026","IDQ20029"].includes(code)||matched.has(code)||cancelled[code])continue;
+   indexCards.push({id:code,header:item.headline,url:"https://www.bom.gov.au/warning/tropical-cyclone-advice/"+code,issued:null,next:"Not verified",hazards:[],groups:[]});
+   matched.add(code);
   }
-  rows.replaceChildren(...(cards.length||links.length?[...cards,...links]:[empty]));
  }
- const partial=cycloneFetchFailed||!cycloneData||cycloneData.adviceStatus!=="active"||cycloneData.trackStatus!=="active"||systems.some(x=>!x.advice||!x.storm||(x.advice.warningAreaStatus!=="verified"&&!x.storm.features.some(f=>["watch_area","warning_area"].includes(f.role))));
- health("cycloneStatus",clear?"ok":systems.length?partial?"warning":"ok":"warning",
-  clear?"BoM confirmed no current cyclone products":cycloneFetchFailed?"Latest check failed · unexpired verified products retained":systems.length?partial?"BoM cyclone products · partial source coverage":"BoM current cyclone products":"Cyclone details not verified",cycloneCheckedAt);
+ const clear=!!cycloneData?.confirmedClear&&!cycloneFetchFailed&&!cards.length&&!indexCards.length;
+ const key=JSON.stringify([cards,indexCards,clear,cycloneFetchFailed]);
+ if(key!==cycloneRenderKey){cycloneRenderKey=key;cycloneDeck.set([...cards,...indexCards],clear?"No current cyclone warnings":"Cyclone warning status unverified · awaiting official advice");}
+ const partial=cycloneFetchFailed||!cycloneData||cycloneData.adviceStatus!=="active"&&cycloneData.adviceStatus!=="no-active-products"||indexCards.length>0||cards.some(c=>c.groups.some(g=>g.status!=="verified"));
+ health("cycloneStatus",clear?"ok":partial?"warning":"ok",clear?"BoM confirmed no current cyclone warnings":cycloneFetchFailed?"Latest advice check incomplete · retained current advice":cards.length?partial?"BoM advice · area coverage incomplete":"BoM current cyclone advice":"Cyclone advice not verified",cycloneCheckedAt);
 }
 function updateCycloneWarnings(value){
  const at=Date.parse(value?.checkedUtc),valid=Number.isFinite(at)&&at<=now()+300000&&now()-at<=20*60000;
@@ -352,8 +335,8 @@ task("cyclone",5*60000,["cycloneStatus"],async(t)=>{
  const data=await fetchLiveCycloneSnapshot(fetch,{nowMs:now()});
  // Retain independently current last verified components if only one upstream
  // product failed. An explicit verified all-clear supersedes retained data.
- const failed=data.adviceStatus==="unavailable"||data.trackStatus==="unavailable";
- cycloneData=reconcileCycloneProducts(cycloneData,data,{nowMs:now()});
+ const failed=data.adviceStatus==="unavailable"||data.adviceStatus==="partial";
+ cycloneData=reconcileWallboardCyclones(cycloneData,data,{now:now()});
  cycloneFetchFailed=failed;
  if(!failed)cycloneCheckedAt=now();
  if(failed)t.next=now()+60000;
