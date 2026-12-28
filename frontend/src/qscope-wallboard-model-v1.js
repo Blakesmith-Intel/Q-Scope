@@ -29,6 +29,19 @@ export function summarisePower(result){
   availableProviders:result.providers,failedProviders:result.failedProviders
  });
 }
+// Presentation only: distinguish a verified statewide nil from unavailable
+// or incomplete provider LGA coverage. Never turn an empty partial/retained
+// list into a current zero report.
+export function powerLgaDisplay(ranking){
+ const hasRows=Array.isArray(ranking?.rows)&&ranking.rows.length>0;
+ const status=ranking?.status;
+ const kind=hasRows?"ranked":status==="current"?"clear":"unavailable";
+ const empty=hasRows?"":kind==="clear"?"No affected LGAs reported":"Provider LGA data temporarily unavailable";
+ const source=status==="partial"?"Partial provider LGA listing":
+  status==="retained"?"Last verified provider LGA listing":
+  status==="current"?"Provider-published customer counts":"Provider LGA listing unavailable";
+ return {kind,empty,source};
+}
 export function summariseRoads(features,ownership){
  const classified=groupedRoadOwnershipFeatures(features,ownership);
  const groups=groupRoadClosureItemsByHazard(groupRoadClosuresByLga(classified.state).flatMap(x=>x.items));
@@ -137,3 +150,4 @@ export function wallboardFloodHealth(status={},coverage={},summary={}){
   return {kind:"ok",message:"Monitoring active · additional station checks underway"};
  return {kind:"ok",message:"Monitoring active"};
 }
+
