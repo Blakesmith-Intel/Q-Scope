@@ -7,6 +7,12 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/s
  await page.evaluate(()=>{
   const set=(id,text)=>document.getElementById(id).textContent=text;
   for(const id of ['ddmgActivationStatus','ldmgActivationStatus','powerStatus','warningStatus','cycloneStatus','windStatus','floodStatus','rainStatus','aepStatus','roadStatus'])document.getElementById(id).innerHTML='<span class="health">'+(id==='aepStatus'?'BoM design depths · both periods · Exact-cell IFD unavailable for some gauges · checked 28 Dec, 14:17 AEST':'Energex / Ergon only · checked 28 Dec, 14:17 AEST')+'</span><span class="countdown"><small>Next refresh</small><b>04:55</b></span>';
+  // Dense rain fixture exercises a long station name, its timestamp, all
+  // four operational metrics, and larger totals than today's values.
+  set('rainPeak','386.0 mm');
+  set('rainStation','Mossman South Treatment Plant Overflow Station · 28 Dec, 14:34 AEST');
+  document.getElementById('rainRows').innerHTML=[['Gauges reporting','1,824'],['50+ mm gauges','999'],['100+ mm gauges','999'],['Highest 24h to 9 am','998.8 mm']].map(([name,value])=>'<div><span>'+name+'</span><b>'+value+'</b></div>').join('');
+  document.querySelector('#rainStatus .health').textContent='BoM network · includes border gauges · checked 28 Dec, 14:34 AEST';
   set('powerTotal','9,999');set('powerEvents','101 distinct unplanned incidents · Energex / Ergon only · partial coverage');
   set('powerLgaStatus','Partial provider LGA listing · 28 Dec, 14:01 AEST');
   const bars=(id,names)=>document.getElementById(id).innerHTML=names.map((name,i)=>'<div class="barline"><span>'+name+'</span><b>'+[12345,1523,1234,567,4][i].toLocaleString('en-AU')+'</b><div class="track"><i style="width:80%"></i></div></div>').join('');
@@ -37,6 +43,20 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/s
    assert(data.power[1]<=data.power[0]+1,`Power scroll at ${width}×${height}`);
    assert(data.pie>0,`Pie collapsed at ${width}×${height}`);
   }
+ }
+ // Verify the rain tile separately at ordinary and unusually squat wall
+ // viewports; assert each row is within the body rather than simply hidden.
+ for(const [width,height] of [[1920,1080],[1363,768],[1536,864],[1280,720],[2560,1440],[390,844],[1280,620],[1920,800],[1920,720],[3840,2160]]){
+  await page.setViewportSize({width,height});
+  const result=await page.evaluate(()=>{
+   const body=document.querySelector('#rain .body'),rows=[...document.querySelectorAll('#rainRows>div')],hero=body.querySelector('.hero'),b=body.getBoundingClientRect();
+   const clipped=[hero,...hero.children,...rows,...rows.flatMap(r=>[...r.children])].filter(e=>{const r=e.getBoundingClientRect();return r.top<b.top-1||r.bottom>b.bottom+1||r.left<b.left-1||r.right>b.right+1||e.scrollWidth>e.clientWidth+1}).map(e=>e.textContent);
+   return {height:body.clientHeight,scrollHeight:body.scrollHeight,rows:rows.length,clipped};
+  });
+  console.log('Rain fit',width,height,JSON.stringify(result));
+  assert.equal(result.rows,4);
+  assert.deepEqual(result.clipped,[],`Rain clipping at ${width}×${height}`);
+  assert(result.scrollHeight<=result.height+1,`Rain scroll at ${width}×${height}`);
  }
  await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

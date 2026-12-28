@@ -584,6 +584,8 @@ jobs:
                grep -Fq 'id="activationColumn"' <<< "$board_html" &&
                grep -Fq 'id="warningProductSlots"' <<< "$board_html" &&
                grep -Fq 'wall-fit-v1' <<< "$board_html" &&
+               grep -Fq 'rain-fit-v1' <<< "$board_html" &&
+               grep -Fq 'container-name:rain-body' <<< "$board_css" &&
                grep -Fq 'id="powerProviderPage"' <<< "$board_html" &&
                grep -Fq 'id="powerLgaPage"' <<< "$board_html" &&
                grep -Fq 'POWER_PAGE_MS=15000' <<< "$board_js" &&
