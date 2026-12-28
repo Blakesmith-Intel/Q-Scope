@@ -588,6 +588,10 @@ jobs:
                grep -Fq 'container-name:rain-body' <<< "$board_css" &&
                grep -Fq 'id="powerProviderPage"' <<< "$board_html" &&
                grep -Fq 'id="powerLgaPage"' <<< "$board_html" &&
+               grep -Fq 'id="powerLgaEmpty"' <<< "$board_html" &&
+               grep -Fq 'lga-empty-v1' <<< "$board_html" &&
+               grep -Fq 'powerLgaDisplay(ranking)' <<< "$board_js" &&
+               grep -Fq 'Provider LGA data temporarily unavailable' <<< "$board_model" &&
                grep -Fq 'POWER_PAGE_MS=15000' <<< "$board_js" &&
                grep -Fq 'aep-plot' <<< "$board_css" &&
                grep -Fq 'singleProduct:true' <<< "$board_js" &&

@@ -21,7 +21,7 @@ assert activation.count('id="ddmgActivations"')==1 and activation.count('id="ldm
 assert activation.count('</section>')==2 and activation.rstrip().endswith('<section class="panel"')
 assert html.count('id="warningProductSlots"')==1
 assert html.count('class="aep-plot"')==2
-for ident in ("powerProviderPage","powerLgaPage","powerPager"):
+for ident in ("powerProviderPage","powerLgaPage","powerPager","powerLgaEmpty"):
     assert html.count('id="'+ident+'"')==1
 assert 'aepDropClip' in html and 'australian-states' in html
 for ident in ("aepPie","aepLegend","aepTotal","aepHourPie","aepHourLegend","aepHourTotal","aepHourPeak","aepHourCoverage","aepDayPeak","aepDayCoverage"):
@@ -119,6 +119,26 @@ console.log("SDCC activation source, schema, severity ordering, no activation, p
 # Verify the published module graph using the same files the browser imports.
 subprocess.run(["node","--input-type=module","-e",
 'import {formatCountdown,summariseRoads,summariseRain,summariseWind,summariseFloods,wallboardFloodHealth} from "./_site/src/qscope-wallboard-model-v1.js"; if(formatCountdown(61000,0)!=="01:01")throw Error("countdown"); if(summariseRoads([],null).total!==0)throw Error("road count"); if(summariseFloods([],[],null).total!==0)throw Error("flood count"); if(summariseWind([]).total!==0)throw Error("wind count"); const r=summariseRain({observations:{since9am:[],last24Hours:[]}},{}); if(r.total||r.notable)throw Error("rain count"); if(wallboardFloodHealth({}, {pending:12},{}).kind!=="ok")throw Error("routine checks are not a source fault"); if(wallboardFloodHealth({partial:true},{},{}).kind!=="warning")throw Error("partial data"); if(wallboardFloodHealth({kind:"error"},{},{}).kind!=="error")throw Error("actual source failure"); if(wallboardFloodHealth({historyScreeningAlertsAffected:2},{},{notable:4}).message.indexOf("2 signals")<0)throw Error("active signal checks");'],check=True)
+# Verify the power LGA display distinguishes absence, partial nil, retained
+# nil, verified statewide nil and recovery without inventing any counts.
+subprocess.run(["node","--input-type=module","-e",r'''
+import assert from "node:assert/strict";
+import {powerLgaDisplay} from "./_site/src/qscope-wallboard-model-v1.js";
+for(const status of ["unavailable","partial","retained"]){
+ const result=powerLgaDisplay({status,rows:[]});
+ assert.equal(result.kind,"unavailable");
+ assert.equal(result.empty,"Provider LGA data temporarily unavailable");
+}
+assert.equal(powerLgaDisplay({status:"current",rows:[]}).empty,"No affected LGAs reported");
+for(const status of ["current","partial","retained"]){
+ const result=powerLgaDisplay({status,rows:[{name:"Cairns",count:10}]});
+ assert.equal(result.kind,"ranked");
+ assert.equal(result.empty,"");
+}
+assert.equal(powerLgaDisplay({status:"partial",rows:[{name:"Cairns",count:10}]}).source,"Partial provider LGA listing");
+assert.equal(powerLgaDisplay({status:"retained",rows:[]}).source,"Last verified provider LGA listing");
+console.log("Power LGA empty, partial, retained, verified nil and restoration states PASS");
+'''],check=True)
 # Exercise both reporting periods against actual packaged classifiers.
 subprocess.run(["node","--input-type=module","-e",r'''
 import assert from "node:assert/strict";

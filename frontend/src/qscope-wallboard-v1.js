@@ -12,7 +12,7 @@ import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observati
 import {WIND_OBS_REFRESH_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
 import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1";
-import {summarisePower,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3";
+import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3-lga-empty-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3";
@@ -161,8 +161,11 @@ scheduleActivationFit();
 function renderPowerLgas(state){
  const ranking=summariseTopPowerLgas(state);
  bars("powerLgaRows",ranking.rows);
- const message=ranking.status==="unavailable"?"Provider LGA listing unavailable":ranking.status==="partial"?"Partial provider LGA listing":ranking.status==="retained"?"Last verified provider LGA listing":ranking.rows.length?"Provider-published customer counts":"Nil reported";
- set("powerLgaStatus",message+(ranking.at?" · "+stamp(Date.parse(ranking.at)):""));
+ const display=powerLgaDisplay(ranking),notice=$("powerLgaEmpty");
+ notice.hidden=display.kind==="ranked";
+ notice.dataset.kind=display.kind;
+ notice.textContent=display.empty;
+ set("powerLgaStatus",display.source+(ranking.at?" · "+stamp(Date.parse(ranking.at)):""));
 }
 function clearPower(){set("powerTotal","—");set("powerEvents","");bars("powerRows",[]);}
 task("power",DEFAULT_POWER_OUTAGE_REFRESH_MS,["powerStatus"],async()=>{
