@@ -98,6 +98,11 @@
 #power .power-lga-ranking h3{margin:0;color:var(--text);font-size:.9em;text-transform:uppercase;line-height:1.15}
 #powerLgaRows .barline{font-size:.91em}
 #powerLgaStatus{font-size:.72em;line-height:1.2}
+#power .power-lga-empty{padding:.7em .45em;text-align:center;font-size:.9em;font-weight:700;line-height:1.25;border:1px solid #396475;border-radius:6px;background:#0a3948;color:var(--muted)}
+#power .power-lga-empty[data-kind="unavailable"]{color:var(--warn);border-color:#a78649;background:#352d20}
+#power .power-lga-empty[data-kind="clear"]{color:#b8fbf3}
+#power .power-lga-empty[hidden],#powerLgaRows:empty{display:none}
+
 #power .power-pager{flex:none;text-align:right;font-size:.7em;line-height:1.15;color:var(--muted)}
 #power[data-stale=true] .body{opacity:1}
 #power[data-stale=true] #powerProviderPage{opacity:.67}
