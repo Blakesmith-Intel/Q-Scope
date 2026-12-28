@@ -20,6 +20,9 @@ activation=html.split('id="activationColumn"',1)[1].split('id="power"',1)[0]
 assert activation.count('id="ddmgActivations"')==1 and activation.count('id="ldmgActivations"')==1
 assert activation.count('</section>')==2 and activation.rstrip().endswith('<section class="panel"')
 assert html.count('id="warningProductSlots"')==1
+assert html.count('class="aep-plot"')==2
+for ident in ("powerProviderPage","powerLgaPage","powerPager"):
+    assert html.count('id="'+ident+'"')==1
 assert 'aepDropClip' in html and 'australian-states' in html
 for ident in ("aepPie","aepLegend","aepTotal","aepHourPie","aepHourLegend","aepHourTotal","aepHourPeak","aepHourCoverage","aepDayPeak","aepDayCoverage"):
     assert html.count('id="'+ident+'"')==1
