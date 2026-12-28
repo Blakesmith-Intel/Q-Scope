@@ -1,3 +1,4 @@
+import {mappedLdmgNames} from "./qscope-ldmg-identity-v1.js?v=20261228-verified-identity-v1";
 import {createUnifiedBoMWarningTerrainPolygons,warningContainsPoint} from "./bom-warning-terrain-imagery-v1.js?v=20261102-unified-terrain-warning-polygon-v1";
 import {formatAgencyTimestamp} from "./agency-source-time-v1.js?v=20261027-agency-panels-v1";
 import {QLD_WARNING_PRODUCTS} from "./bom-qld-warning-product-catalogue-v1.js?v=20261102-idq-source-isolation-v1";
@@ -108,7 +109,7 @@ export function warningProductAffectedGroups(warnings,productCode="all"){
  for(const w of visible){
   if(w.ldmgStatus!=="verified")ldmgComplete=false;
   if(w.ddmgStatus!=="verified")ddmgComplete=false;
-  for(const name of w.ldmgs??w.lgas??[])if(String(name).trim())ldmgs.add(String(name).trim());
+  for(const name of mappedLdmgNames(w.ldmgs??w.lgas??[]))if(String(name).trim())ldmgs.add(String(name).trim());
   for(const name of w.ddmgs??[])if(String(name).trim())ddmgs.add(String(name).trim());
  }
  return {count:visible.length,ldmgs:[...ldmgs].sort((a,b)=>a.localeCompare(b,"en-AU")),
@@ -412,8 +413,9 @@ export function initialiseOfficialBomWarningPolygons({viewer,CesiumRef=globalThi
      " — regional warning area; individual cells are not identified":""));
   textRow(content,"BoM warning details",warning.description);
   textRow(content,"Safety advice",warning.instruction);
-  textRow(content,"Affected LDMGs (by LGA)",warning.ldmgStatus==="verified"?
-   (warning.ldmgs??warning.lgas??[]).length?(warning.ldmgs??warning.lgas).join(" · "):
+  const mappedLdmgs=mappedLdmgNames(warning.ldmgs??warning.lgas??[]);
+  textRow(content,"Affected LDMGs",warning.ldmgStatus==="verified"?
+   mappedLdmgs.length?mappedLdmgs.join(" · "):
     "None intersect the published polygon":
    "Official boundary verification unavailable — not an all-clear");
   textRow(content,"Affected Queensland LGAs",warning.lgaStatus==="verified"?
@@ -422,7 +424,7 @@ export function initialiseOfficialBomWarningPolygons({viewer,CesiumRef=globalThi
   textRow(content,"Affected disaster districts (DDMGs)",warning.ddmgStatus==="verified"?
    warning.ddmgs.length?warning.ddmgs.join(" · "):"None intersect the published polygon":
    "Official boundary verification unavailable — not an all-clear");
-  textRow(content,"Intersection rule","Every genuine intersecting LDMG/LGA and DDMG, regardless of overlap size.");
+  textRow(content,"Intersection rule","Every genuine intersecting LGA and DDMG, regardless of overlap size; verified LGA-to-LDMG identity mapping only.");
   const link=document.createElement("a");
   link.href=officialUrl(warning.bulletinUrl);
   link.textContent="Read official BoM warning";link.target="_blank";link.rel="noopener noreferrer";
