@@ -17,6 +17,7 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/s
   set('powerLgaStatus','Partial provider LGA listing · 28 Dec, 14:01 AEST');
   const bars=(id,names)=>document.getElementById(id).innerHTML=names.map((name,i)=>'<div class="barline"><span>'+name+'</span><b>'+[12345,1523,1234,567,4][i].toLocaleString('en-AU')+'</b><div class="track"><i style="width:80%"></i></div></div>').join('');
   bars('powerRows',['Energex · unavailable','Ergon']);
+  document.getElementById('powerLgaEmpty').hidden=true;
   bars('powerLgaRows',['Northern Peninsula Area Regional','Torres Strait Island Regional','Wujal Wujal Aboriginal Shire','Cherbourg Aboriginal Shire','Central Highlands Regional']);
   set('aepDayPeak','136.0 mm · Wallaman Escarpment');set('aepHourPeak','100.8 mm · Mossman Treatment Plant');
   set('aepDayCoverage','1,823 reporting · 1,234 wet gauges');set('aepHourCoverage','1,229 reporting · 1,234 wet gauges');
@@ -43,6 +44,32 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/s
    assert(data.power[1]<=data.power[0]+1,`Power scroll at ${width}×${height}`);
    assert(data.pie>0,`Pie collapsed at ${width}×${height}`);
   }
+ }
+ // Verify live display semantics and bounds for unavailable, partial,
+ // retained, genuinely clear and recovered rankings.
+ const {powerLgaDisplay}=await import('../src/qscope-wallboard-model-v1.js');
+ await page.setViewportSize({width:1280,height:720});
+ const recovery=[{name:'Cairns Regional',count:530},{name:'Torres Strait Island Regional',count:47}];
+ for(const [status,rows] of [['unavailable',[]],['partial',[]],['retained',[]],['current',[]],['current',recovery],['partial',recovery]]){
+  const display=powerLgaDisplay({status,rows});
+  const outcome=await page.evaluate(({rows,display})=>{
+   const body=document.querySelector('#power .body'),rank=document.getElementById('powerLgaRows'),notice=document.getElementById('powerLgaEmpty');
+   document.getElementById('powerProviderPage').hidden=true;
+   document.getElementById('powerLgaPage').hidden=false;
+   rank.replaceChildren(...rows.map(r=>{const row=document.createElement('div');row.className='barline';row.textContent=r.name+' '+r.count;return row;}));
+   notice.hidden=display.kind==='ranked';notice.dataset.kind=display.kind;notice.textContent=display.empty;
+   document.getElementById('powerLgaStatus').textContent=display.source;
+   const b=body.getBoundingClientRect(),r=notice.getBoundingClientRect();
+   return {rows:rank.children.length,hidden:notice.hidden,text:notice.innerText,kind:notice.dataset.kind,
+    clipped:!notice.hidden&&(r.top<b.top-1||r.bottom>b.bottom+1||r.left<b.left-1||r.right>b.right+1),
+    overflow:body.scrollHeight>body.clientHeight+1};
+  },{rows,display});
+  assert.equal(outcome.hidden,rows.length>0);
+  assert.equal(outcome.rows,rows.length);
+  assert.equal(outcome.clipped,false);
+  assert.equal(outcome.overflow,false);
+  if(!rows.length)assert.equal(outcome.text,status==='current'?'No affected LGAs reported':'Provider LGA data temporarily unavailable');
+  console.log('Power LGA state',status,JSON.stringify(outcome));
  }
  // Verify the rain tile separately at ordinary and unusually squat wall
  // viewports; assert each row is within the body rather than simply hidden.
