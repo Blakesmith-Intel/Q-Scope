@@ -56,6 +56,33 @@
  #aep .legend{font-size:.77em}
 }
 
+/* Rain-gauge wall display: keep the peak, its station/time and all four
+   metrics visible. Scale only this tile's contents against its allocated
+   body height, not the whole display or the source data. */
+#rain .body{gap:.34em;padding:.48em .55em}
+#rain .hero{gap:.12em;padding:.34em .25em}
+#rain .hero small{font-size:.73em;line-height:1.14}
+#rain .hero strong{font-size:clamp(24px,2.55vw,57px);line-height:1.04}
+#rain .hero span{font-size:.75em;line-height:1.15;overflow-wrap:anywhere}
+#rain .metrics{gap:.30em;flex:none}
+#rain .metrics>div{padding:.32em .45em;font-size:.86em;line-height:1.15}
+#rain .metrics b{font-size:1.16em}
+@media(min-width:1280px) and (min-height:620px){
+ #rain .body{container-type:size;container-name:rain-body}
+ #rain .hero,#rain .metrics{font-size:clamp(10px,min(1em,5.7cqh),22px)}
+ #rain .hero strong{font-size:clamp(23px,min(2.55vw,17cqh),57px)}
+}
+@container rain-body (max-height:220px){
+ #rain .hero{padding:.26em .22em}
+ #rain .metrics{gap:.22em}
+ #rain .metrics>div{padding:.24em .4em}
+}
+@container rain-body (max-height:175px){
+ #rain .hero strong{font-size:clamp(21px,15cqh,32px)}
+ #rain .hero span{font-size:.72em}
+ #rain .metrics>div{padding:.16em .38em;font-size:.82em}
+}
+
 /* Power switches between two complete pages inside the same tile. Each has
    the full body height and an independent source-backed data state. */
 #power .body{gap:.35em;padding:.55em .65em}
