@@ -47,6 +47,7 @@ assert(faqAnchor.includes('href="https://github.com/Blakesmith-Intel/Q-Scope/blo
 assert.match(faqAnchor,/target="_blank"/);
 assert.match(faqAnchor,/rel="noopener noreferrer"/);
 assert(faqAnchor.includes('class="operator-guide-link"'),"Use existing compact link styling");
+assert(!faqAnchor.includes("Q-SCOPE"),"Unbranded source must remain compatible with the production branding guard");
 assert(build.includes("faq_link_start='<a id=\"faqTroubleshootingLink\"'"));
 assert(build.includes("guide_link+faq_link+'</header>'"));
 const pdf=readFileSync(new URL("../../docs/QScope_FAQ_Troubleshooting.pdf",import.meta.url));
