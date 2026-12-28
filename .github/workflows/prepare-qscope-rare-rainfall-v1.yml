@@ -1,0 +1,55 @@
+name: Prepare verified BoM Rare rainfall tables (migration only)
+on:
+  push:
+    branches: [main]
+    paths: [scripts/build-bom-rare-rainfall-cells-v1.py, scripts/test-bom-rare-rainfall-cells-v1.py, .github/workflows/prepare-qscope-rare-rainfall-v1.yml]
+  schedule:
+    - cron: '40 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: qscope-rare-reference-migration
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify strict source parser
+        run: python scripts/test-bom-rare-rainfall-cells-v1.py
+      - name: Read conventional catalogue coordinates and current observations only
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin radar-ftp-feed
+          git show FETCH_HEAD:ifd.json > /tmp/standard.json
+          if git ls-remote --exit-code --heads origin rare-rainfall-reference-v1 >/dev/null; then
+            git fetch --depth=1 origin rare-rainfall-reference-v1
+            git show FETCH_HEAD:rare-rainfall.json > /tmp/rare-existing.json
+          fi
+          curl -fsSL --max-time 30 -H 'Origin: https://blakesmith-intel.github.io' 'https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/qld-significant-rainfall' -o /tmp/live.json || rm -f /tmp/live.json
+      - name: Retrieve at most 48 genuine cells with four concurrent requests
+        run: |
+          set -euo pipefail
+          python scripts/build-bom-rare-rainfall-cells-v1.py --standard /tmp/standard.json --stations /tmp/live.json --existing /tmp/rare-existing.json --out /tmp/rare-rainfall.json --max-new 48 --workers 4
+      - name: Publish to isolated data branch (never modify standard IFD, relay or Pages)
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch=rare-rainfall-reference-v1
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git switch -C "$branch" FETCH_HEAD
+            # Refuse to publish from a stale base if another process somehow
+            # changed the data branch after retrieving the old catalogue.
+            if [ -f /tmp/rare-existing.json ]; then cmp /tmp/rare-existing.json rare-rainfall.json; else exit 1; fi
+          else
+            git switch --orphan "$branch"
+          fi
+          cp /tmp/rare-rainfall.json rare-rainfall.json
+          git add -f rare-rainfall.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Publish independently verified BoM Rare rainfall references"
+          git push origin "HEAD:refs/heads/$branch"
