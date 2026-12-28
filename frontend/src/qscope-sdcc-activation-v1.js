@@ -162,3 +162,19 @@ export function activationPanelMessage(snapshot,failed=false){
  if(snapshot.partial)return "Partial SDCC SAP coverage"+(snapshot.unknown?" · "+snapshot.unknown+" unverified":"");
  return snapshot.rows.length?"SDCC Watch Desk · "+snapshot.total+" groups checked"+(snapshot.transport==="relay"?" · relay":""):"SDCC SAP confirmed no current activations";
 }
+
+// Display-only projection. Never create an activation, modify a source record,
+// or consolidate provenance unless every displayed source field matches.
+export function activationDisplayGroups(snapshot){
+ const primary=snapshot?.mode==="primary",retained=snapshot?.mode==="retained";
+ const groups=ACTIVATION_ORDER.map(stage=>({stage,records:[],batches:[]}));
+ for(const r of snapshot?.rows??[]){
+  const group=groups.find(g=>g.stage===r.status);if(!group)continue;
+  const stale=!primary&&(retained||snapshot.mode==="mirror"||snapshot.mode==="fallback"||r.verifiedAt!==snapshot.checkedAt||r.sourceType||r.transport==="mirror");
+  const provenance={source:r.source,sourceUrl:r.sourceUrl,sourceType:r.sourceType??null,transport:r.transport??null,verifiedAt:r.verifiedAt,stale:!!stale};
+  const key=JSON.stringify(provenance);let batch=group.batches.find(b=>b.key===key);
+  if(!batch){batch={key,...provenance,records:[]};group.batches.push(batch);}
+  group.records.push(r);batch.records.push(r);
+ }
+ return groups.filter(g=>g.records.length);
+}
