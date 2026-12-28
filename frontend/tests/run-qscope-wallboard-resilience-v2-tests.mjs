@@ -129,3 +129,41 @@ clockNow+=15000;onePerId.tick();assert.equal(seen.at(-1),'IDQ21033');
 onePerId.set([one],'No warnings');assert.equal(seen.at(-1),'IDQ21037');assert(root2.textContent.includes('Cairns'));assert.match(pager2.textContent,/1 \/ 1 active/);clockNow+=15000;onePerId.tick();assert.equal(seen.at(-1),'IDQ21037');
 onePerId.set([],'No current warnings');assert.equal(root2.textContent,'No current warnings');assert.equal(seen.at(-1),null);delete globalThis.window;
 console.log('PASS ordered posture groups, preserved per-record provenance, exactly one page per active weather ID, overflow mapping omission, rotation and cancellation');
+
+// Shared presentation phase: late first loads, revised bulletins, resizing
+// and background suspension must never start a private warning timer.
+const {createWallboardRotationClock,WALLBOARD_ROTATION_MS}=await import('../src/qscope-wallboard-warning-details-v1.js');
+assert.equal(WALLBOARD_ROTATION_MS,15000);
+let elapsed=0;const shared=createWallboardRotationClock(()=>elapsed);
+const weatherRoot=new DeckNode(),weatherPager=new DeckNode(),cycloneRoot=new DeckNode(),cyclonePager=new DeckNode();
+weatherRoot.clientHeight=cycloneRoot.clientHeight=160;
+const resizeCallbacks=[];
+globalThis.window={matchMedia:()=>({matches:true})};
+globalThis.ResizeObserver=class{constructor(fn){resizeCallbacks.push(fn);}observe(){}};
+const options={documentRef:doc,rotationPhase:shared.phase};
+let activeId;
+const weatherDeck=createStaticWarningDeck(weatherRoot,weatherPager,{...options,singleProduct:true,onPage:id=>activeId=id});
+const tropicalDeck=createStaticWarningDeck(cycloneRoot,cyclonePager,options);
+const weatherRecords=weatherIds.map(id=>({...one,id}));
+const cycloneRecords=[{...one,id:'CYCLONE A'},{...one,id:'CYCLONE B'}];
+function checkPhase(at,expected){
+ elapsed=at;const phase=shared.tick();assert.equal(phase,expected);
+ weatherDeck.tick();tropicalDeck.tick();
+ assert.equal(activeId,weatherIds[expected%4]);
+ assert.match(cycloneRoot.textContent,new RegExp('CYCLONE '+(expected%2?'B':'A')));
+}
+elapsed=3700;weatherDeck.set(weatherRecords,'No warnings');
+elapsed=11200;tropicalDeck.set(cycloneRecords,'No cyclone warnings');
+checkPhase(14999,0);checkPhase(15000,1);
+elapsed=18750;weatherDeck.set(weatherRecords.map(r=>({...r,header:r.header+' · revised'})),'No warnings');
+assert.equal(activeId,weatherIds[1]);assert.match(weatherRoot.textContent,/revised/);
+elapsed=24000;tropicalDeck.set(cycloneRecords,'No cyclone warnings');
+weatherRoot.clientWidth=300;cycloneRoot.clientWidth=300;resizeCallbacks.forEach(fn=>fn());
+checkPhase(29999,1);checkPhase(30000,2);checkPhase(45000,3);checkPhase(60000,4);
+checkPhase(105000,7); // resume after three missed boundaries, no drift
+weatherDeck.set([one],'No warnings');assert.equal(activeId,one.id);
+weatherDeck.set([],'No warnings');assert.equal(activeId,null);
+weatherDeck.set(weatherRecords,'No warnings');assert.equal(activeId,weatherIds[3]);
+checkPhase(120000,8);
+delete globalThis.ResizeObserver;delete globalThis.window;
+console.log('PASS shared 15-second wallboard phase, asynchronous warning loads/reissues, resizing, cancellations and suspension');

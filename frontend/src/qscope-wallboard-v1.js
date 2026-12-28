@@ -17,7 +17,7 @@ import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-opera
 import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3-lga-empty-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
-import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3";
+import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
 const $=id=>document.getElementById(id),now=()=>Date.now(),fmt=n=>Number(n).toLocaleString("en-AU");
@@ -25,10 +25,11 @@ const time=ms=>new Date(ms).toLocaleTimeString("en-AU",{timeZone:"Australia/Bris
 const stamp=ms=>new Date(ms).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";
 const el=(tag,value,cls)=>{const x=document.createElement(tag);if(value!=null)x.textContent=value;if(cls)x.className=cls;return x;};
 const set=(id,value)=>{$(id).textContent=value;};
-const warningDeck=createStaticWarningDeck($("warningRows"),$("warningPager"),{singleProduct:true,onPage:code=>{
+const rotationClock=createWallboardRotationClock();
+const warningDeck=createStaticWarningDeck($("warningRows"),$("warningPager"),{singleProduct:true,rotationPhase:rotationClock.phase,onPage:code=>{
  for(const slot of $("warningProductSlots").children){slot.dataset.current=String(slot.dataset.code===code);if(slot.dataset.code===code)slot.setAttribute("aria-current","true");else slot.removeAttribute("aria-current");}
 }});
-const cycloneDeck=createStaticWarningDeck($("cycloneRows"),$("cyclonePager"));
+const cycloneDeck=createStaticWarningDeck($("cycloneRows"),$("cyclonePager"),{rotationPhase:rotationClock.phase});
 const json=async(url,ms=25000)=>{const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(ms)});if(!r.ok)throw Error("HTTP "+r.status);return r.json();};
 const statusIds=["ddmgActivationStatus","ldmgActivationStatus","powerStatus","warningStatus","cycloneStatus","windStatus","aimsStatus","floodStatus","rainStatus","aimsRainStatus","aepStatus","roadStatus"];
 const statusMap=new Map();
@@ -71,10 +72,9 @@ function unavailable(ids,clear,message){clear();for(const id of ids)health(id,"e
 
 // Rotate presentation only; both existing provider fetches and their
 // independent health messages continue on the original refresh schedule.
-const POWER_PAGE_MS=15000,powerPageStart=now();
 let powerPage=-1;
-function showPowerPage(at){
- const next=Math.floor(Math.max(0,at-powerPageStart)/POWER_PAGE_MS)%2;
+function showPowerPage(phase){
+ const next=phase%2;
  if(next===powerPage)return;powerPage=next;
  $("powerProviderPage").hidden=next!==0;
  $("powerLgaPage").hidden=next!==1;
@@ -88,7 +88,8 @@ async function execute(t){
 }
 function tick(){
  const at=now();
- warningDeck.tick();cycloneDeck.tick();showPowerPage(at);showWindPage(at);showRainPage(at);
+ const phase=rotationClock.tick();
+ warningDeck.tick();cycloneDeck.tick();showPowerPage(phase);showWindPage(phase);showRainPage(phase);
  if(rainData&&rainRenderedDay!==rainfallReportingStart(at))renderRain();
  set("boardClock",new Date(at).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour12:false}));
  set("boardDate",new Date(at).toLocaleDateString("en-AU",{timeZone:"Australia/Brisbane",weekday:"short",day:"numeric",month:"short",year:"numeric"})+" AEST");
@@ -203,10 +204,9 @@ task("roads",5*60000,["roadStatus"],async()=>{
 },()=>unavailable(["roadStatus"],clearRoads,"Road closure feed unavailable"));
 
 // Source-specific rain pages; never merge AIMS into the BoM/AEP classifications.
-const RAIN_PAGE_MS=15000,rainPageStart=now();
 let rainPage=-1,aimsRainData=[],aimsRainAt=0;
-function showRainPage(at){
- const page=Math.floor(Math.max(0,at-rainPageStart)/RAIN_PAGE_MS)%2;
+function showRainPage(phase){
+ const page=phase%2;
  if(page===rainPage)return;rainPage=page;
  $("rainBomPage").hidden=page!==0;$("rainAimsPage").hidden=page!==1;
  $("rainStatus").hidden=page!==0;$("aimsRainStatus").hidden=page!==1;
@@ -276,10 +276,9 @@ task("rain",SIGNIFICANT_RAINFALL_REFRESH_MS,["rainStatus","aepStatus"],async()=>
 },()=>{rainData=null;unavailable(["rainStatus","aepStatus"],clearRain,"BoM rainfall source unavailable");});
 
 // Rotate only within the existing tile; weather sources and health stay independent.
-const WIND_PAGE_MS=15000,windPageStart=now();
 let windPage=-1,aimsData=null,aimsAt=0,aimsFailed=false;
-function showWindPage(at){
- const page=Math.floor(Math.max(0,at-windPageStart)/WIND_PAGE_MS)%2;
+function showWindPage(phase){
+ const page=phase%2;
  if(page===windPage)return;windPage=page;
  $("windBomPage").hidden=page!==0;$("windAimsPage").hidden=page!==1;
  $("windStatus").hidden=page!==0;$("aimsStatus").hidden=page!==1;

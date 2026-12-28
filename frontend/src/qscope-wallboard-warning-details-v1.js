@@ -105,10 +105,18 @@ export function staticCycloneWarning(row){
   hazards:hazardsFromWording((a.impacts??[]).join(" ")),groups};
 }
 
+// One presentation phase for the entire dashboard, advanced only by its
+// clock tick. Data refreshes and layout changes cannot reset this clock.
+export const WALLBOARD_ROTATION_MS=15000;
+export function createWallboardRotationClock(now=()=>performance.now()){
+ const start=now();let phase=0;
+ return {tick(){phase=Math.max(phase,Math.floor((now()-start)/WALLBOARD_ROTATION_MS));return phase;},phase:()=>phase};
+}
+
 // Each panel shows all cards that fit. If several products or unusually long
 // boundary lists exceed the physical panel, automatically page them rather
 // than clip, scroll, shrink to illegible text or silently omit names.
-export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=>Date.now(),interval=15000,singleProduct=false,onPage=()=>{}}={}){
+export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=>Date.now(),interval=WALLBOARD_ROTATION_MS,singleProduct=false,onPage=()=>{},rotationPhase=null}={}){
  let records=[],message="Awaiting official BoM verification",pages=[],page=0,due=0,lastHeight=0,lastWidth=0;
  const el=(tag,value,cls)=>{const n=documentRef.createElement(tag);if(value!=null)n.textContent=value;if(cls)n.className=cls;return n;};
  const stamp=ms=>new Date(ms).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";
@@ -123,11 +131,13 @@ export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=
   for(const g of groups){const line=el("div",null,"static-warning-group");line.append(el("b",g.label+": "),el("span",groupText(g)));n.append(line);}
   return n;
  };
+ const sharedPage=()=>rotationPhase()%Math.max(1,pages.length);
  function show(){
+  if(rotationPhase)page=sharedPage();
   root.replaceChildren(...(pages[page]??[]));
   if(singleProduct){const current=records[page];pager.textContent=current?(page+1)+" / "+pages.length+" active"+(pages.length>1?" · auto rotates every 15 sec":""):"";pager.dataset.visible=String(!!current);onPage(current?.id??null);}
   else{pager.textContent=pages.length>1?"Page "+(page+1)+" / "+pages.length+" · rotates automatically":"";pager.dataset.visible=String(pages.length>1);}
-  due=now()+interval;
+  if(!rotationPhase)due=now()+interval;
  }
  function layout(){
   lastHeight=root.clientHeight;lastWidth=root.clientWidth;
@@ -152,7 +162,7 @@ export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=
    });
    page=Math.min(page,pages.length-1);show();return;
   }
-  // The cyclone deck retains its accepted independent layout.
+  // The cyclone deck retains its accepted independent page layout.
   if(!constrained){pages=[records.map(r=>card(r,r.groups))];page=0;show();return;}
   root.replaceChildren();
   const pieces=[];
@@ -208,5 +218,5 @@ export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=
  }
  // The viewport, not the amount of data, determines the display capacity.
  if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(root.clientWidth!==lastWidth||root.clientHeight!==lastHeight||!pages.length)layout();}).observe(root);
- return {set(next,empty){const current=singleProduct?records[page]?.id:null;records=singleProduct?[...new Map(next.map(r=>[r.id,r])).values()]:next;message=empty;page=singleProduct?Math.max(0,records.findIndex(r=>r.id===current)):0;layout();},tick(){if(pages.length>1&&now()>=due){page=(page+1)%pages.length;show();}}};
+ return {set(next,empty){const current=singleProduct?records[page]?.id:null;records=singleProduct?[...new Map(next.map(r=>[r.id,r])).values()]:next;message=empty;page=singleProduct?Math.max(0,records.findIndex(r=>r.id===current)):0;layout();},tick(){if(pages.length<=1)return;if(rotationPhase){if(page!==sharedPage())show();}else if(now()>=due){page=(page+1)%pages.length;show();}}};
 }
