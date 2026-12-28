@@ -423,11 +423,17 @@ assert operator_html.count(guide_link_start)==1
 link_start=operator_html.index(guide_link_start)
 link_end=operator_html.index('</a>',link_start)+len('</a>')
 guide_link=operator_html[link_start:link_end]
+faq_link_start='<a id="faqTroubleshootingLink"'
+assert operator_html.count(faq_link_start)==1
+faq_start=operator_html.index(faq_link_start)
+faq_end=operator_html.index('</a>',faq_start)+len('</a>')
+faq_link=operator_html[faq_start:faq_end]
+assert faq_start==link_end
 assert html.count('<header class="dashboard-heading">')==1
-assert html.count('id="operatorGuideLink"')==0
+assert html.count('id="operatorGuideLink"')==0 and html.count('id="faqTroubleshootingLink"')==0
 old_heading='<span>Live weather map</span></div></header>'
 assert html.count(old_heading)==1
-html=html.replace(old_heading,'<span>Live weather map</span></div>'+guide_link+'</header>',1)
+html=html.replace(old_heading,'<span>Live weather map</span></div>'+guide_link+faq_link+'</header>',1)
 html_path.write_text(html,encoding="utf-8")
 
 style_source=Path("frontend/src/single-interface-v1.css").read_text(encoding="utf-8")
