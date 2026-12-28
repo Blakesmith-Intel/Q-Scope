@@ -66,6 +66,17 @@ function pie(id,legendId,rows){
 }
 function unavailable(ids,clear,message){clear();for(const id of ids)health(id,"error",message);}
 
+// Rotate presentation only; both existing provider fetches and their
+// independent health messages continue on the original refresh schedule.
+const POWER_PAGE_MS=15000,powerPageStart=now();
+let powerPage=-1;
+function showPowerPage(at){
+ const next=Math.floor(Math.max(0,at-powerPageStart)/POWER_PAGE_MS)%2;
+ if(next===powerPage)return;powerPage=next;
+ $("powerProviderPage").hidden=next!==0;
+ $("powerLgaPage").hidden=next!==1;
+ set("powerPager",next===0?"Provider totals · 1 / 2":"Top 5 LGAs · 2 / 2");
+}
 const tasks=[];
 function task(name,interval,ids,run,onError){const t={name,interval,ids,run,onError,next:0,busy:false};tasks.push(t);return t;}
 async function execute(t){
@@ -74,7 +85,7 @@ async function execute(t){
 }
 function tick(){
  const at=now();
- warningDeck.tick();cycloneDeck.tick();
+ warningDeck.tick();cycloneDeck.tick();showPowerPage(at);
  if(rainData&&rainRenderedDay!==rainfallReportingStart(at))renderRain();
  set("boardClock",new Date(at).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour12:false}));
  set("boardDate",new Date(at).toLocaleDateString("en-AU",{timeZone:"Australia/Brisbane",weekday:"short",day:"numeric",month:"short",year:"numeric"})+" AEST");
