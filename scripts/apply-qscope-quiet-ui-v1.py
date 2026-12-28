@@ -256,7 +256,7 @@ shutil.copyfile(FRONT/css_name,JS/css_name)
 shutil.copyfile(FRONT/script_name,JS/script_name)
 html=html.replace('</head>',
  '  <link rel="stylesheet" href="./src/'+css_name+'?v=20261112-v1">\n'
- '  <script src="./src/'+script_name+'?v=20261112-v1" defer></script>\n'
+ '  <script src="./src/'+script_name+'?v=20261112-v1-aims-rain-v1" defer></script>\n'
  '</head>',1)
 HTML.write_text(html,encoding="utf-8")
 

@@ -11,6 +11,7 @@ import {SIGNIFICANT_RAINFALL_RELAY,SIGNIFICANT_RAINFALL_REFRESH_MS} from "./cont
 import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observations-operational-v1.js";
 import {WIND_OBS_REFRESH_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
 import {AIMS_REFRESH_MS,fetchAimsMarine,summariseAims} from "./context-layers/qscope-aims-marine-observations-v1.js";
+import {AIMS_RAIN_REFRESH_MS,fetchAimsRainfall,summariseAimsRain} from "./context-layers/qscope-aims-rainfall-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
 import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1";
 import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3-lga-empty-v1";
@@ -29,7 +30,7 @@ const warningDeck=createStaticWarningDeck($("warningRows"),$("warningPager"),{si
 }});
 const cycloneDeck=createStaticWarningDeck($("cycloneRows"),$("cyclonePager"));
 const json=async(url,ms=25000)=>{const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(ms)});if(!r.ok)throw Error("HTTP "+r.status);return r.json();};
-const statusIds=["ddmgActivationStatus","ldmgActivationStatus","powerStatus","warningStatus","cycloneStatus","windStatus","aimsStatus","floodStatus","rainStatus","aepStatus","roadStatus"];
+const statusIds=["ddmgActivationStatus","ldmgActivationStatus","powerStatus","warningStatus","cycloneStatus","windStatus","aimsStatus","floodStatus","rainStatus","aimsRainStatus","aepStatus","roadStatus"];
 const statusMap=new Map();
 for(const id of statusIds){
  const footer=$(id),health=el("span",footer.textContent,"health"),timer=el("span",null,"countdown");
@@ -87,7 +88,7 @@ async function execute(t){
 }
 function tick(){
  const at=now();
- warningDeck.tick();cycloneDeck.tick();showPowerPage(at);showWindPage(at);
+ warningDeck.tick();cycloneDeck.tick();showPowerPage(at);showWindPage(at);showRainPage(at);
  if(rainData&&rainRenderedDay!==rainfallReportingStart(at))renderRain();
  set("boardClock",new Date(at).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour12:false}));
  set("boardDate",new Date(at).toLocaleDateString("en-AU",{timeZone:"Australia/Brisbane",weekday:"short",day:"numeric",month:"short",year:"numeric"})+" AEST");
@@ -200,6 +201,32 @@ task("roads",5*60000,["roadStatus"],async()=>{
  set("roadUnverified",fmt(s.unverified)+" unverified ownership · excluded from state total");
  health("roadStatus",!roadOwnership||s.unverified?"warning":"ok",roadOwnership?"QLDTraffic · ownership checked "+time(ownershipAt):"Road ownership unavailable · no state total",now());
 },()=>unavailable(["roadStatus"],clearRoads,"Road closure feed unavailable"));
+
+// Source-specific rain pages; never merge AIMS into the BoM/AEP classifications.
+const RAIN_PAGE_MS=15000,rainPageStart=now();
+let rainPage=-1,aimsRainData=[],aimsRainAt=0;
+function showRainPage(at){
+ const page=Math.floor(Math.max(0,at-rainPageStart)/RAIN_PAGE_MS)%2;
+ if(page===rainPage)return;rainPage=page;
+ $("rainBomPage").hidden=page!==0;$("rainAimsPage").hidden=page!==1;
+ $("rainStatus").hidden=page!==0;$("aimsRainStatus").hidden=page!==1;
+ $("rain").dataset.stale=(page===0?$("rainStatus"):$("aimsRainStatus")).dataset.stale??"false";
+ if(page===1&&aimsRainAt)renderAimsRain();
+}
+function renderAimsRain(){
+ const s=summariseAimsRain(aimsRainData,now());
+ for(const [prefix,entry] of [["aimsRainDay",s.dayPeak],["aimsRainHour",s.hourPeak]]){
+  set(prefix+"Peak",entry?entry.reading.mm.toFixed(1)+" mm":"—");
+  set(prefix+"Station",entry?entry.row.name+" · "+time(Date.parse(entry.reading.observedUtc)):"No current period verified");
+ }
+ metrics("aimsRainRows",[["Since 9 am / hourly coverage",s.dayCount+"/"+s.total+" · "+s.hourCount+"/"+s.total]]);
+ const unavailable=!s.dayCount&&!s.hourCount;
+ health("aimsRainStatus",unavailable?"error":s.dayCount===s.total&&s.hourCount===s.total?"ok":"warning",
+  "AIMS station tables · "+(unavailable?"No verified current rainfall":s.failed?s.failed+" station requests unavailable":"QC'd source accumulations"),aimsRainAt);
+}
+task("aims-rain",AIMS_RAIN_REFRESH_MS,["aimsRainStatus"],async()=>{
+ aimsRainData=await fetchAimsRainfall();aimsRainAt=now();renderAimsRain();
+},()=>{aimsRainData=[];aimsRainAt=now();renderAimsRain();});
 
 let grid={schema:"StormTrackerBoM2016IFDCellsV1",source:"BoM verified IFD",cells:loadPersistedIfdCells()},gridAt=0,rainData=null,rainAt=0,rainRenderedDay=null;
 function clearRain(){set("rainPeak","—");set("rainStation","");metrics("rainRows",[]);pie("aepPie","aepLegend",[]);set("aepTotal","Awaiting since-9-am data");set("aepDayPeak","—");set("aepDayCoverage","No current since-9-am data verified");pie("aepHourPie","aepHourLegend",[]);set("aepHourTotal","Hourly rainfall data unavailable");set("aepHourCoverage","No current hourly data verified");set("aepHourPeak","—");}
