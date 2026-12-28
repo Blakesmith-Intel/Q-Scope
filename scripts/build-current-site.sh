@@ -1104,6 +1104,10 @@ test "$(find _site/preview -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 6
 python3 scripts/apply-qscope-bom-wind-observations-v1.py
 node --check _site/src/context-layers/qscope-bom-wind-observation-model-v1.js
 node --check _site/src/context-layers/qscope-bom-wind-observations-operational-v1.js
+node --check _site/src/context-layers/qscope-aims-marine-observations-v1.js
+node --check _site/src/context-layers/qscope-aims-marine-operational-v1.js
+grep -Fq 'initialiseAimsMarine({viewer})' _site/src/live3d-operational-v9.js
+grep -Fq 'id="showAimsMarineObservations"' _site/live3d-operational-v9.html
 node --check _site/src/live3d-operational-v9.js
 grep -Fq 'BO_M WIND OBSERVATION PRODUCT 20261111-bom-wind-observations-v1' _site/BUILD.txt
 grep -Fq 'initialiseOperationalBomWindObservations({viewer})' _site/src/live3d-operational-v9.js

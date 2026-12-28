@@ -196,6 +196,7 @@ import {initialiseOperationalSignificantRainfall} from
   "./context-layers/significant-rainfall-operational-v1.js?v=20261018-rain-v1";
 import {initialiseOperationalBomWindObservations} from
   "./context-layers/qscope-bom-wind-observations-operational-v1.js?v=20261111-wind-obs-v1";
+import {initialiseAimsMarine} from "./context-layers/qscope-aims-marine-operational-v1.js";
 
 import {
   addVolumeDisplayPoint,
@@ -829,6 +830,8 @@ initialiseOperationalSignificantRainfall({viewer});
 // Independent BoM station observation layer; all accepted sources untouched.
 try{initialiseOperationalBomWindObservations({viewer});}
 catch(error){console.warn("Q-SCOPE BoM wind observation layer unavailable",error);}
+try{initialiseAimsMarine({viewer});}
+catch(error){console.warn("Q-SCOPE AIMS marine observation layer unavailable",error);}
 
 
 let hybridFrames = [];

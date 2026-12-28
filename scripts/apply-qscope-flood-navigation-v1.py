@@ -74,11 +74,14 @@ def reorganise(html):
     # Move complete original gauge group and wind controls, including countdowns.
     html,gauge=cut(html,by_class(html,"severe-weather-flood"))
     a=html.index("<!-- Official station-observed wind; separate from passive radar wind alerts. -->")
-    _,b,*_=by_id(html,"bomWindObservationsStatus")
+    _,b,*_=by_id(html,"aimsMarineStatus" if 'id="aimsMarineStatus"' in html else "bomWindObservationsStatus")
     if not a<b:raise ValueError("Wind group boundary")
     wind=html[a:b];html=html[:a]+html[b:]
     for id in ("showBomWindObservations","openBomWindGustReport","bomWindObservationsStatus"):
         if 'id="'+id+'"' not in wind:raise ValueError("Lost wind control")
+    if 'id="aimsMarineStatus"' in original:
+        for id in ("showAimsMarineObservations","refreshAimsMarine","aimsMarineStatus"):
+            if 'id="'+id+'"' not in wind:raise ValueError("Lost AIMS marine control")
     html=before_close(html,"rainfallObservationsDetails",'<div class="operational-subtitle">Observed wind</div>'+wind)
     html,shortcut=cut(html,by_id(html,"openQscopeCommunityImpactReport"))
     # Preserve original road/power quick actions and their exact listeners.

@@ -217,3 +217,23 @@
 .static-warning-tight{gap:.1em;padding:.3em .35em;font-size:clamp(10.5px,.72vw,15px);line-height:1.14}
 #warningRows{overflow:hidden}
 @media(max-width:1279px){#warningRows{overflow:visible}}
+
+/* Two independent wind pages, same footprint and no wallboard scrolling. */
+#winds .wind-display{gap:.25em;padding:.45em .55em;overflow:hidden}
+#winds .wind-page{display:flex;flex-direction:column;gap:.28em;min-height:0;flex:1}
+#winds [hidden]{display:none!important}
+#winds .hero{gap:.11em;padding:.28em .25em}
+#winds .hero strong{font-size:clamp(23px,2.4vw,58px)}
+#winds .hero small{font-size:.73em}
+#winds .hero span{font-size:.74em;line-height:1.1;overflow-wrap:anywhere}
+#winds .metrics{gap:.22em}
+#winds .metrics>div{padding:.21em .42em;font-size:.79em;line-height:1.1}
+#winds .metrics b{font-size:1.15em}
+#winds .note{font-size:.72em;line-height:1.12}
+#winds .power-pager{font-size:.7em}
+#aimsStatus .health{line-height:1.12}
+@media(min-width:1280px) and (min-height:620px){
+ #winds .wind-display{container-type:size}
+ #winds .wind-page{font-size:clamp(10px,min(1em,7.0cqh),21px)}
+ #winds .hero strong{font-size:clamp(21px,min(2.4vw,18cqh),57px)}
+}
