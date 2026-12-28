@@ -42,7 +42,7 @@ coordinates; proximity is neither grounds to merge nor a substitute observation.
   Source fetch failure must not display a verified nil. Last available readings
   only while individually current; no fabricated values.
 - Wallboard Wind summary alternates BoM daily gust and AIMS marine mean/pressure
-  every 15 seconds; independent refresh and status, no new panel. AIMS refresh
+  every 15 seconds on the common dashboard presentation clock; independent refresh and status, no new panel. AIMS refresh
   every 10 minutes: one small direct GET, no additional relay traffic.
 - No changes to BoM, rainfall/AEP, flooding, radar, cyclone warning, impact or
   activation logic. AIMS is supplementary context, not a warning or a substitute
@@ -81,7 +81,7 @@ is missing, report since-9-am unavailable, not zero.
   mm marker, clickable station detail with both periods and direct source
   table link, plus all-station report. No mixing with BoM station identifiers.
 - Dashboard: existing Rain gauges tile rotates between BoM and the two
-  AIMS observation periods; independent countdown and per-period coverage.
+  AIMS observation periods on the common 15-second clock; independent countdown and per-period coverage.
   No new panel and no alterations to BoM rain or AEP logic.
 - AIMS rain refresh: 11 station-detail requests, at most three in flight,
   every ten minutes while visible; no polling when map rainfall/report is

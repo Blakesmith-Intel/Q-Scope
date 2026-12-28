@@ -592,7 +592,12 @@ jobs:
                grep -Fq 'lga-empty-v1' <<< "$board_html" &&
                grep -Fq 'powerLgaDisplay(ranking)' <<< "$board_js" &&
                grep -Fq 'Provider LGA data temporarily unavailable' <<< "$board_model" &&
-               grep -Fq 'POWER_PAGE_MS=15000' <<< "$board_js" &&
+               grep -Fq 'sync-rotation-v1' <<< "$board_html" &&
+               grep -Fq 'WALLBOARD_ROTATION_MS=15000' <<< "$board_warning_details" &&
+               grep -Fq 'const rotationClock=createWallboardRotationClock();' <<< "$board_js" &&
+               grep -Fq 'const phase=rotationClock.tick();' <<< "$board_js" &&
+               grep -Fq 'warningDeck.tick();cycloneDeck.tick();showPowerPage(phase);showWindPage(phase);showRainPage(phase);' <<< "$board_js" &&
+               grep -Fq 'rotationPhase:rotationClock.phase' <<< "$board_js" &&
                grep -Fq 'aep-plot' <<< "$board_css" &&
                grep -Fq 'singleProduct:true' <<< "$board_js" &&
                grep -Fq 'activationDisplayGroups' <<< "$board_activation" &&
