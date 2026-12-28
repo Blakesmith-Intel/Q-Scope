@@ -179,6 +179,7 @@ controls={
  "refreshSignificantRainfallButton":"rainfall",
  "refreshSignificantRainfallReport":"rainfall",
  "refreshBomWindObservations":"observed-wind",
+ "refreshAimsMarine":"aims-marine",
  "refreshBomWindGustReport":"observed-wind",
  "refreshRoadLgaExplorer":"roads",
  "refreshRoadTypeReport":"road-classes",

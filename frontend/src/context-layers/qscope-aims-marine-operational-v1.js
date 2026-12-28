@@ -83,9 +83,10 @@ export function initialiseAimsMarine({viewer,CesiumRef=globalThis.Cesium,fetchIm
  window.addEventListener("pointerdown",down,{capture:true,passive:true});
  window.addEventListener("pointerup",up,{capture:true,passive:true});
  window.addEventListener("pointercancel",cancel,{capture:true,passive:true});
- const timer=setInterval(()=>{if(source.show&&!document.hidden)void refresh();},AIMS_REFRESH_MS);
+ const timer=setInterval(()=>{globalThis.__qscopePollClock?.tick("aims-marine",AIMS_REFRESH_MS);if(source.show&&!document.hidden)void refresh();},AIMS_REFRESH_MS);
+ globalThis.__qscopePollClock?.arm("aims-marine",AIMS_REFRESH_MS);
  const resume=()=>{if(source.show&&!document.hidden){render();if(now()-checked>=AIMS_REFRESH_MS)void refresh();}};
  document.addEventListener("visibilitychange",resume);
- window.addEventListener("pagehide",()=>{clearInterval(timer);document.removeEventListener("visibilitychange",resume);window.removeEventListener("pointerdown",down,true);window.removeEventListener("pointerup",up,true);window.removeEventListener("pointercancel",cancel,true);},{once:true});
+ window.addEventListener("pagehide",()=>{clearInterval(timer);globalThis.__qscopePollClock?.stop("aims-marine");document.removeEventListener("visibilitychange",resume);window.removeEventListener("pointerdown",down,true);window.removeEventListener("pointerup",up,true);window.removeEventListener("pointercancel",cancel,true);},{once:true});
  return {dataSource:source,refresh};
 }

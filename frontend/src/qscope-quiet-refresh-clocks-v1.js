@@ -30,6 +30,7 @@
   rainfall:()=>Boolean(status("showSignificantRainfall")?.checked),
   "observed-wind":()=>Boolean(status("showBomWindObservations")?.checked||
     status("bomWindGustReport")?.open),
+  "aims-marine":()=>Boolean(status("showAimsMarineObservations")?.checked),
   qfd:()=>Boolean(status("showQfdTechnicalRescues")?.checked),
   "road-classes":()=>Boolean(status("roadTypeReport")?.open)
  };
