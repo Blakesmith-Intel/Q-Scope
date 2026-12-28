@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import shutil
 
-VERSION = "20261111-bom-wind-observations-v1-station-links-20261117-gust-time-20261126-aims-marine-v1"
+VERSION = "20261111-bom-wind-observations-v1-station-links-20261117-gust-time-20261126-aims-marine-v1-aims-rain-v1"
 SOURCE = Path("frontend")
 SITE = Path("_site")
 MODULES = (
@@ -19,6 +19,8 @@ MODULES = (
     "src/qscope-bom-wind-observations-v1.css",
     "src/context-layers/qscope-aims-marine-observations-v1.js",
     "src/context-layers/qscope-aims-marine-operational-v1.js",
+    "src/context-layers/qscope-aims-rainfall-v1.js",
+    "src/context-layers/qscope-aims-rainfall-operational-v1.js",
 )
 UI_START = "      <!-- Official station-observed wind; separate from passive radar wind alerts. -->"
 UI_END = '      <div class="layer-row basemap-row"'
@@ -29,6 +31,7 @@ JS_IMPORT = (
     '"./context-layers/qscope-bom-wind-observations-operational-v1.js?v='
     + VERSION + '";\n'
     'import {initialiseAimsMarine} from "./context-layers/qscope-aims-marine-operational-v1.js";\n'
+    'import {initialiseAimsRainfall} from "./context-layers/qscope-aims-rainfall-operational-v1.js";\n'
 )
 JS_INIT = (
     "\n// Independent measured BoM ground winds: does not modify passive "
@@ -37,6 +40,8 @@ JS_INIT = (
     'catch(error){console.warn("BoM observed wind layer unavailable",error);}\n'
     "try{initialiseAimsMarine({viewer});}\n"
     'catch(error){console.warn("AIMS marine observation layer unavailable",error);}\n'
+    "try{initialiseAimsRainfall({viewer});}\n"
+    'catch(error){console.warn("AIMS rainfall layer unavailable",error);}\n'
 )
 
 def once(body: str, old: str, new: str, name: str) -> str:
@@ -69,7 +74,7 @@ def main() -> None:
     dialog = original_html[original_html.index(DIALOG_START):original_html.index(DIALOG_END)]
     needed = ('showBomWindObservations', 'openBomWindGustReport',
               'bomWindObservationsStatus', 'bomWindGustReportRows',
-              'showAimsMarineObservations', 'aimsMarineInfo')
+              'showAimsMarineObservations', 'aimsMarineInfo', 'showAimsRainfall', 'aimsRainReport')
     for control in needed:
         if menu.count(control) + dialog.count(control) < 1:
             raise ValueError(f"Missing required observed-wind control {control}")
@@ -93,7 +98,7 @@ def main() -> None:
         raise ValueError("Observation report mounted before isolated release overlay")
     if has_menu:
         for control in ("showBomWindObservations", "openBomWindGustReport",
-                        "bomWindObservationsStatus", "showAimsMarineObservations", "aimsMarineStatus"):
+                        "bomWindObservationsStatus", "showAimsMarineObservations", "aimsMarineStatus", "showAimsRainfall", "aimsRainStatusMap"):
             if html.count('id="' + control + '"') != 1:
                 raise ValueError("Duplicated source-derived wind menu ID " + control)
         if not (html.index('id="severeWeatherDetails"') <
@@ -143,7 +148,7 @@ def main() -> None:
     )
     for control in ("showBomWindObservations", "openBomWindGustReport",
                     "bomWindObservationInfo", "bomWindGustReport",
-                    "showAimsMarineObservations", "aimsMarineInfo", "aimsMarineStatus"):
+                    "showAimsMarineObservations", "aimsMarineInfo", "aimsMarineStatus", "showAimsRainfall", "aimsRainInfo", "aimsRainReport"):
         if html.count('id="' + control + '"') != 1:
             raise ValueError("Missing/duplicated observed wind control " + control)
     for control in ("showOfficialBomWarnings", "openOfficialBomWarningGroups",

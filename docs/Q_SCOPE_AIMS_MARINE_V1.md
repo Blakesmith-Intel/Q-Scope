@@ -50,10 +50,47 @@ coordinates; proximity is neither grounds to merge nor a substitute observation.
 - Darwin and Ningaloo intentionally excluded. Review newly published station
   IDs before adding them.
 
-## Future expansion
+## Rainfall extension (28 December 2026)
 
-A tested station detail endpoint returned 12-hour series for maximum wind over
-10 minutes and cumulative rainfall. Their aggregation windows, gust definition
-and rainfall reset behaviour must be verified before integration with official
-gust/day maxima or rainfall/AEP. No derived rainfall, historical maximum or
-pressure tendency is presented as part of this initial integration.
+The AIMS station table at `https://weather.aims.gov.au/#/table/{site_id}`
+uses the public `https://api.aims.gov.au/weather/station/{site_id}` JSON
+endpoint. All eleven station details were successfully fetched and
+RainAccumulation (mm) sensor-series IDs were checked. The portal's seven-day
+hourly table contains NoQaqc records; these were inspected only to establish
+reset schedules, never used to calculate current operational totals.
+
+Ten station counters reset after the 09:00 AEST closing record, with the
+09:10 record being the first of the new reporting day. Evidence includes
+Lizard Island's 193.2 mm at 09:00 followed by 0 mm at 09:10, and
+Agincourt Reef's 22.7 mm followed by 0 mm. Masig Island's 09:10 value
+can exceed the earlier day's closing total, so detecting resets only by
+falling readings is invalid. Yongala's seven-day record instead shows
+its counter falling between 19:00 and 20:00 AEST; the 09:00 baseline must
+be subtracted from a complete, non-decreasing QC'd 10-minute sequence.
+If that baseline, a complete sequence or a verified non-reset interval
+is missing, report since-9-am unavailable, not zero.
+
+- Rolling last hour: exactly six ten-minute intervals ending at the latest
+  verified station observation. Compute counter differences and account
+  for the reviewed 09:00 rollover; unexpected decreases, missing values,
+  duplicate timestamps, stale or bad-quality records invalidate the period.
+- Since 9 am: reviewed AIMS daily counter (not a sum of samples), excludes
+  yesterday's closing reading and unexpected same-day counter decreases.
+  Yongala uses the different baseline method described above.
+- Map: independent AIMS rainfall toggle, period selector, source-labelled
+  mm marker, clickable station detail with both periods and direct source
+  table link, plus all-station report. No mixing with BoM station identifiers.
+- Dashboard: existing Rain gauges tile rotates between BoM and the two
+  AIMS observation periods; independent countdown and per-period coverage.
+  No new panel and no alterations to BoM rain or AEP logic.
+- AIMS rain refresh: 11 station-detail requests, at most three in flight,
+  every ten minutes while visible; no polling when map rainfall/report is
+  inactive. Failures shown as unavailable, not zero.
+- Live audit at 16:50 AEST: Agincourt Reef 34.1 mm since 9 am, 0.7 mm last
+  hour; Masig Island 22.1 mm since 9 am; all eleven stations provided both
+  verified periods at the audit time. Source: Australian Institute of Marine
+  Science (AIMS).
+
+No pressure tendency enhancement is included. AIMS rainfall is not included
+in BoM AEP rarity: offshore cells and source-specific IFD suitability have
+not been validated. The BoM products and associated warnings remain unchanged.

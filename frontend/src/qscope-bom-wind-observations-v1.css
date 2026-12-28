@@ -22,3 +22,10 @@
  .qscope-bom-wind-row{align-items:flex-start}
  .qscope-bom-wind-report[open]{width:96vw;max-height:88dvh}
 }
+
+.aims-rain-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
+.aims-rain-table th,.aims-rain-table td{padding:8px 6px;border-bottom:1px solid #415b70;vertical-align:top}
+.aims-rain-table th{color:#cbefff}
+.aims-rain-table a{color:#a5e6ff}
+
+.qscope-aims-rain-report-actions{display:flex;margin:4px 0}.qscope-aims-rain-report-actions button{width:100%;white-space:normal}

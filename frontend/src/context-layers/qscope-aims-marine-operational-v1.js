@@ -20,6 +20,7 @@ export function initialiseAimsMarine({viewer,CesiumRef=globalThis.Cesium,fetchIm
  function show(station){
   if(!station){info.hidden=true;selected=null;return;}
   selected=station.id;title.textContent=station.name;rows.replaceChildren();
+  const rainInfo=$("aimsRainInfo");if(rainInfo)rainInfo.hidden=true;
   const add=(k,v)=>{const a=document.createElement("span"),b=document.createElement("strong");a.textContent=k;b.textContent=v;rows.append(a,b);};
   const at=now(),wind=aimsReading(station,"wind",at),direction=aimsReading(station,"direction",at);
   add("10-minute mean wind",readingText(wind,"km/h",0));
@@ -48,7 +49,7 @@ export function initialiseAimsMarine({viewer,CesiumRef=globalThis.Cesium,fetchIm
   say((failed?"AIMS check failed · ":"")+"AIMS · "+summary.windCount+"/"+summary.total+" current wind stations · "+
    summary.pressureCount+"/"+summary.total+" current pressure"+(checked?" · checked "+time(checked):"")+
    (failed?" · last available readings only":""));
-  if(selected)show(stations.find(s=>s.id===selected));
+  if(selected&&!info.hidden)show(stations.find(s=>s.id===selected));
  }
  async function refresh(){
   if(loading)return loading;
@@ -69,7 +70,9 @@ export function initialiseAimsMarine({viewer,CesiumRef=globalThis.Cesium,fetchIm
   const b=canvas.getBoundingClientRect(),point=new CesiumRef.Cartesian2(e.clientX-b.left,e.clientY-b.top);
   if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)return;
   for(const hit of viewer.scene.drillPick?.(point,20,30,30)??[]){
-   const id=(hit?.id??hit?.primitive?.id)?.qscopeAimsStationId;
+   const picked=hit?.id??hit?.primitive?.id;
+   if(picked?.qscopeAimsRainId)return;
+   const id=picked?.qscopeAimsStationId;
    const s=stations.find(x=>x.id===id);if(s){show(s);return;}
   }
  }

@@ -1106,6 +1106,10 @@ node --check _site/src/context-layers/qscope-bom-wind-observation-model-v1.js
 node --check _site/src/context-layers/qscope-bom-wind-observations-operational-v1.js
 node --check _site/src/context-layers/qscope-aims-marine-observations-v1.js
 node --check _site/src/context-layers/qscope-aims-marine-operational-v1.js
+node --check _site/src/context-layers/qscope-aims-rainfall-v1.js
+node --check _site/src/context-layers/qscope-aims-rainfall-operational-v1.js
+grep -Fq 'initialiseAimsRainfall({viewer})' _site/src/live3d-operational-v9.js
+grep -Fq 'id="showAimsRainfall"' _site/live3d-operational-v9.html
 grep -Fq 'initialiseAimsMarine({viewer})' _site/src/live3d-operational-v9.js
 grep -Fq 'id="showAimsMarineObservations"' _site/live3d-operational-v9.html
 node --check _site/src/live3d-operational-v9.js
