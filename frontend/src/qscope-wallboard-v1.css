@@ -146,6 +146,7 @@
 .activation-posture[data-stage="Lean Forward"]{--activation-color:#ffb65d}
 .activation-posture[data-stage="Alert"]{--activation-color:#ffe16a}
 .activation-posture[data-stage="Stand Down"]{--activation-color:#64db90}
+.activation-posture[data-stage="Unverified"]{--activation-color:#c4a5df}
 .activation-posture h3{display:flex;justify-content:space-between;align-items:center;gap:.35em;margin:0;font-size:.84em;line-height:1.18;text-transform:uppercase;letter-spacing:.045em;color:var(--activation-color);font-weight:800}
 .activation-posture h3 b{font-size:.9em;font-weight:750}
 .activation-batch{display:grid;gap:.18em;min-width:0}

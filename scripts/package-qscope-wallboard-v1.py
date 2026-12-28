@@ -6,7 +6,7 @@ import subprocess
 
 site=Path("_site")
 front=Path("frontend")
-for name in ("dashboard.html","src/qscope-wallboard-v1.css","src/qscope-wallboard-v1.js","src/qscope-wallboard-model-v1.js","src/qscope-sdcc-activation-v1.js","src/qscope-wallboard-warning-details-v1.js","src/qscope-cyclone-operational-v1.js","src/internal-cyclone-feed-v1.js","src/official-cyclone-track-contract-v1.js"):
+for name in ("dashboard.html","src/qscope-wallboard-v1.css","src/qscope-wallboard-v1.js","src/qscope-wallboard-model-v1.js","src/qscope-sdcc-activation-v1.js","src/qscope-wallboard-warning-details-v1.js","src/qscope-cyclone-operational-v1.js","src/internal-cyclone-feed-v1.js","src/official-cyclone-track-contract-v1.js","src/context-layers/qscope-ldmg-identity-v1.js"):
     dest=site/name
     dest.parent.mkdir(parents=True,exist_ok=True)
     copy2(front/name,dest)

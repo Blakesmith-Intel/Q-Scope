@@ -1,3 +1,4 @@
+import {mappedLdmgNames} from "./context-layers/qscope-ldmg-identity-v1.js?v=20261228-verified-identity-v1";
 // Q-Scope cyclone-only shared advice / issued geometry contract and presentation.
 // The live relay retrieves original BoM current advice; the same validator accepts independently checked forecast products.
 // Never use a track alone as evidence of an official warning.
@@ -197,7 +198,8 @@ export function cycloneAreaGroups(advice,{nowMs=Date.now()}={}){
   const report={areaStatus:active.length?"issued":geometryComplete?"empty":"unavailable"};
   for(const [key,status] of [["ldmgs","ldmgStatus"],["ddmgs","ddmgStatus"]]){
    const verified=active.filter(f=>f[status]==="verified");
-   report[key]=[...new Set(verified.flatMap(f=>f[key]))].sort((a,b)=>a.localeCompare(b,"en-AU"));
+   const names=verified.flatMap(f=>f[key]);
+   report[key]=(key==="ldmgs"?mappedLdmgNames(names):[...new Set(names)]).sort((a,b)=>a.localeCompare(b,"en-AU"));
    report[status]=geometryComplete&&verified.length===active.length?"verified":verified.length?"partial":"unavailable";
   }
   result[role]=report;

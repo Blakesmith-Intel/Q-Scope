@@ -1,3 +1,4 @@
+import {projectLdmgActivation} from "./context-layers/qscope-ldmg-identity-v1.js?v=20261228-verified-identity-v1";
 import {loadPowerOutages,DEFAULT_POWER_OUTAGE_REFRESH_MS} from "./context-layers/power-outages-v1.js";
 import {wallboardPublishedProviderLga} from "./context-layers/power-outage-published-lga-v1.js?v=20261214-wallboard-list-v1";
 import {summariseTopPowerLgas} from "./context-layers/power-outage-lga-ranking-v1.js?v=20261214-geographic-v1";
@@ -13,11 +14,11 @@ import {WIND_OBS_REFRESH_MS} from "./context-layers/qscope-bom-wind-observation-
 import {AIMS_REFRESH_MS,fetchAimsMarine,summariseAims} from "./context-layers/qscope-aims-marine-observations-v1.js";
 import {AIMS_RAIN_REFRESH_MS,fetchAimsRainfall,summariseAimsRain} from "./context-layers/qscope-aims-rainfall-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
-import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1";
+import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1-ldmg-identity-v1";
 import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3-lga-empty-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
-import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1";
+import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
 const $=id=>document.getElementById(id),now=()=>Date.now(),fmt=n=>Number(n).toLocaleString("en-AU");
@@ -132,15 +133,17 @@ for(const kind of ["ddmg","ldmg"]){
  let snapshot=readActivationCache(kind,activationStorage);
  const id=kind+"ActivationStatus",rowsId=kind+"ActivationRows";
  function render(){
-  const primary=snapshot?.mode==="primary",retained=snapshot?.mode==="retained",failed=!snapshot||retained,groups=activationDisplayGroups(snapshot);
+  const primary=snapshot?.mode==="primary",retained=snapshot?.mode==="retained",failed=!snapshot||retained;
+  const projection=kind==="ldmg"?projectLdmgActivation(snapshot):{snapshot,issues:[]};
+  const groups=activationDisplayGroups(projection.snapshot),issues=projection.issues;
   const sharedPrimary=primary&&new Set(groups.flatMap(g=>g.batches.map(b=>b.key))).size===1;
-  $(rowsId).replaceChildren(...(groups.length?groups.map(g=>{
+  const sections=groups.map(g=>{
    const node=el("section",null,"activation-posture");node.dataset.stage=g.stage;
    const heading=el("h3");heading.append(el("span",g.stage),el("b",String(g.records.length)));node.append(heading);
    for(const batch of g.batches){
     const part=el("div",null,"activation-batch");part.dataset.retained=String(batch.stale);
     const list=el("ul",null,"activation-names");
-    for(const r of batch.records){const li=el("li"),link=el("a",activationName(r.name),"activation-name");link.href=r.sourceUrl;link.target="_blank";link.rel="noopener noreferrer";link.title=r.name+" · "+r.source+" · "+new Date(r.verifiedAt).toISOString()+(batch.stale?" · last reported, current status unverified":"");li.append(link);list.append(li);}
+    for(const r of batch.records){const li=el("li"),link=el("a",activationName(r.name),"activation-name");link.href=r.sourceUrl;link.target="_blank";link.rel="noopener noreferrer";link.title=r.name+" · "+r.source+" · "+new Date(r.verifiedAt).toISOString()+(r.members?" · Combined LDMG: "+r.members.map(m=>m.name).join(" + "):"")+(batch.stale?" · last reported, current status unverified":"");li.append(link);list.append(li);}
     part.append(list);
     // The footer covers a shared healthy primary source/time. Every name
     // still links to its own source. Mixed or degraded records keep their
@@ -149,9 +152,28 @@ for(const kind of ["ddmg","ldmg"]){
     node.append(part);
    }
    return node;
-  }):[el("div",primary?"No current activations":snapshot?"No currently verified activations · last data only":"Activation status unavailable","empty")]));
+  });
+  if(issues.length){
+   const node=el("section",null,"activation-posture");node.dataset.stage="Unverified";
+   const heading=el("h3");heading.append(el("span","Posture unverified"),el("b",String(issues.length)));node.append(heading);
+   for(const issue of issues){
+    const part=el("div",null,"activation-batch");part.dataset.retained="true";
+    part.append(el("strong",issue.name+" · "+issue.reason,"activation-source"));
+    const list=el("ul",null,"activation-names");
+    for(const r of issue.members){
+     const li=el("li"),link=el("a",activationName(r.name)+" · "+(r.status||"Unverified"),"activation-name");
+     link.href=r.sourceUrl;link.target="_blank";link.rel="noopener noreferrer";
+     link.title=r.source+" · "+new Date(r.verifiedAt).toISOString();li.append(link);list.append(li);
+    }
+    part.append(list);node.append(part);
+   }
+   sections.push(node);
+  }
+  if(!sections.length)sections.push(el("div",primary?"No current activations":snapshot?"No currently verified activations · last data only":"Activation status unavailable","empty"));
+  $(rowsId).replaceChildren(...sections);
   if(snapshot?.checkedAt)statusMap.get(id).last=snapshot.checkedAt;
-  health(id,failed?"error":primary?"ok":"warning",activationPanelMessage(snapshot,failed),primary?snapshot.checkedAt:0);
+  const message=primary&&issues.length?"SDCC Watch Desk · "+projection.snapshot.total+" LDMGs checked":activationPanelMessage(projection.snapshot,failed);
+  health(id,failed?"error":primary&&!issues.length?"ok":"warning",message+(issues.length?" · "+issues.length+" posture unverified":""),primary?snapshot.checkedAt:0);
   scheduleActivationFit();
  }
  if(snapshot)render();
