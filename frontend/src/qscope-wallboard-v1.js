@@ -14,8 +14,8 @@ import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officia
 import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1";
 import {summarisePower,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3";
 
-import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-v3";
-import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v2";
+import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
+import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
 const $=id=>document.getElementById(id),now=()=>Date.now(),fmt=n=>Number(n).toLocaleString("en-AU");
@@ -23,7 +23,9 @@ const time=ms=>new Date(ms).toLocaleTimeString("en-AU",{timeZone:"Australia/Bris
 const stamp=ms=>new Date(ms).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";
 const el=(tag,value,cls)=>{const x=document.createElement(tag);if(value!=null)x.textContent=value;if(cls)x.className=cls;return x;};
 const set=(id,value)=>{$(id).textContent=value;};
-const warningDeck=createStaticWarningDeck($("warningRows"),$("warningPager"));
+const warningDeck=createStaticWarningDeck($("warningRows"),$("warningPager"),{singleProduct:true,onPage:code=>{
+ for(const slot of $("warningProductSlots").children){slot.dataset.current=String(slot.dataset.code===code);if(slot.dataset.code===code)slot.setAttribute("aria-current","true");else slot.removeAttribute("aria-current");}
+}});
 const cycloneDeck=createStaticWarningDeck($("cycloneRows"),$("cyclonePager"));
 const json=async(url,ms=25000)=>{const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(ms)});if(!r.ok)throw Error("HTTP "+r.status);return r.json();};
 const statusIds=["ddmgActivationStatus","ldmgActivationStatus","powerStatus","warningStatus","cycloneStatus","windStatus","floodStatus","rainStatus","aepStatus","roadStatus"];
@@ -87,23 +89,55 @@ function tick(){
 }
 
 // Each activation dataset maintains its own last verified snapshot, even
-// across restarts. A source outage never creates a verified nil report.
+// across restarts. The two panels share the *entire* desktop left column;
+// only presentation changes here, never the verified status or source.
 let activationStorage;try{activationStorage=globalThis.localStorage;}catch{}
+const activationColumn=$("activationColumn");
+let activationFitQueued=false;
+function fitActivationColumn(){
+ activationFitQueued=false;
+ if(!window.matchMedia?.("(min-width:1280px) and (min-height:620px)").matches||!activationColumn.clientHeight){activationColumn.dataset.density="normal";activationColumn.style.removeProperty("--ddmg-height");return;}
+ const panels=[$("ddmgActivations"),$("ldmgActivations")];
+ const available=activationColumn.clientHeight-(parseFloat(getComputedStyle(activationColumn).gap)||0);
+ const needed=panel=>{const body=panel.querySelector(".activation-body"),rows=body.firstElementChild,style=getComputedStyle(body);return Math.ceil(panel.querySelector("h2").getBoundingClientRect().height+panel.querySelector("footer").getBoundingClientRect().height+rows.getBoundingClientRect().height+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom)+2);};
+ let desired=panels.map(needed);
+ for(const density of ["normal","compact","dense"]){activationColumn.dataset.density=density;desired=panels.map(needed);if(desired[0]+desired[1]<=available)break;}
+ // Give DDMG its natural height and LDMG the remainder. Only if even the
+ // dense, wrapped list physically exceeds the wall do both share the limit.
+ const fits=desired[0]+desired[1]<=available;
+ const ddmgHeight=fits?desired[0]:Math.round(available*desired[0]/Math.max(1,desired[0]+desired[1]));
+ activationColumn.style.setProperty("--ddmg-height",Math.max(0,ddmgHeight)+"px");
+ activationColumn.dataset.overflow=String(!fits);
+}
+function scheduleActivationFit(){if(typeof requestAnimationFrame!=="function"||activationFitQueued)return;activationFitQueued=true;requestAnimationFrame(fitActivationColumn);}
+if(typeof ResizeObserver!=="undefined")new ResizeObserver(scheduleActivationFit).observe(activationColumn);
+const activationName=name=>name===name.toUpperCase()?name.toLowerCase().replace(/(^|[\s-])\p{L}/gu,s=>s.toUpperCase()):name;
+const provenanceLabel=b=>(b.sourceType?(b.sourceType==="QPS"?"QPS":b.source.replace("Regional Council","RC").replace("Shire Council","SC"))+" · published ":b.transport==="relay"?"SAP relay · checked ":b.transport==="mirror"?"SAP mirror · checked ":"SAP · checked ")+stamp(b.verifiedAt)+(b.stale?" · last reported":"");
 for(const kind of ["ddmg","ldmg"]){
  let snapshot=readActivationCache(kind,activationStorage);
  const id=kind+"ActivationStatus",rowsId=kind+"ActivationRows";
  function render(){
-  const rows=snapshot?.rows??[],primary=snapshot?.mode==="primary",retained=snapshot?.mode==="retained",failed=!snapshot||retained;
-  $(rowsId).replaceChildren(...(rows.length?rows.map(r=>{
-   const node=el("div",null,"activation-row");node.dataset.stage=r.status;
-   const stale=!primary&&(retained||snapshot.mode==="mirror"||r.verifiedAt!==snapshot.checkedAt||r.sourceType||r.transport==="mirror");
-   node.dataset.retained=String(!!stale);
-   const source=el("a",(r.sourceType?(r.sourceType==="QPS"?"QPS":r.source.replace("Regional Council","RC").replace("Shire Council","SC"))+" · published ":r.transport==="relay"?"SAP relay · checked ":r.transport==="mirror"?"SAP mirror · checked ":"SAP · checked ")+stamp(r.verifiedAt),"activation-source");
-   source.href=r.sourceUrl;source.target="_blank";source.rel="noopener noreferrer";source.title=r.source+" · "+new Date(r.verifiedAt).toISOString()+(stale?" · last reported, current status unverified":"");
-   node.append(el("span",r.name),el("b",r.status),source);return node;
+  const primary=snapshot?.mode==="primary",retained=snapshot?.mode==="retained",failed=!snapshot||retained,groups=activationDisplayGroups(snapshot);
+  const sharedPrimary=primary&&new Set(groups.flatMap(g=>g.batches.map(b=>b.key))).size===1;
+  $(rowsId).replaceChildren(...(groups.length?groups.map(g=>{
+   const node=el("section",null,"activation-posture");node.dataset.stage=g.stage;
+   const heading=el("h3");heading.append(el("span",g.stage),el("b",String(g.records.length)));node.append(heading);
+   for(const batch of g.batches){
+    const part=el("div",null,"activation-batch");part.dataset.retained=String(batch.stale);
+    const list=el("ul",null,"activation-names");
+    for(const r of batch.records){const li=el("li"),link=el("a",activationName(r.name),"activation-name");link.href=r.sourceUrl;link.target="_blank";link.rel="noopener noreferrer";link.title=r.name+" · "+r.source+" · "+new Date(r.verifiedAt).toISOString()+(batch.stale?" · last reported, current status unverified":"");li.append(link);list.append(li);}
+    part.append(list);
+    // The footer covers a shared healthy primary source/time. Every name
+    // still links to its own source. Mixed or degraded records keep their
+    // exact visible provenance beside their respective batch.
+    if(!sharedPrimary){const source=el("a",provenanceLabel(batch),"activation-source");source.href=batch.sourceUrl;source.target="_blank";source.rel="noopener noreferrer";part.append(source);}
+    node.append(part);
+   }
+   return node;
   }):[el("div",primary?"No current activations":snapshot?"No currently verified activations · last data only":"Activation status unavailable","empty")]));
   if(snapshot?.checkedAt)statusMap.get(id).last=snapshot.checkedAt;
   health(id,failed?"error":primary?"ok":"warning",activationPanelMessage(snapshot,failed),primary?snapshot.checkedAt:0);
+  scheduleActivationFit();
  }
  if(snapshot)render();
  task(kind+"-activations",ACTIVATION_REFRESH_MS,[id],async()=>{
@@ -111,6 +145,7 @@ for(const kind of ["ddmg","ldmg"]){
   render();
  },()=>{if(snapshot)snapshot={...snapshot,mode:"retained"};render();});
 }
+scheduleActivationFit();
 
 function renderPowerLgas(state){
  const ranking=summariseTopPowerLgas(state);
@@ -249,6 +284,7 @@ function renderWarnings(){
  set("thunderCount",count(codes.slice(0,2)));set("weatherCount",count(codes.slice(2)));
  $("thunderCount").parentElement.dataset.active=String(codes.slice(0,2).some(([k])=>active(current[k])));
  $("weatherCount").parentElement.dataset.active=String(codes.slice(2).some(([k])=>active(current[k])));
+ for(const slot of $("warningProductSlots").children){const p=current[slot.dataset.code];slot.dataset.status=active(p)?"active":clear(p)&&!warningFetchFailed?"clear":"unverified";slot.title=slot.dataset.code+" · "+(active(p)?"Active warning":clear(p)&&!warningFetchFailed?"No current warning":"Status unverified");}
  const list=[];
  for(const [k,name] of codes){
   const p=current[k];if(!active(p))continue;

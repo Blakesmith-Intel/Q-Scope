@@ -72,29 +72,47 @@
 #cycloneRows .cyclone-official-graphic{padding:.35em;background:#102c3d;border-radius:4px}
 #cycloneRows .cyclone-official-graphic img{max-width:100%;height:auto}
 
-/* Independent SDCC activation groups at the left of the existing wallboard. */
+/* Both independently sourced activation panels occupy one dedicated full-height
+   desktop column. Only their internal height allocation changes. */
+.activation-column{display:contents;min-width:0;min-height:0}
 @media(min-width:1280px){
  .board{grid-template-columns:minmax(190px,.88fr) repeat(4,minmax(0,1fr))}
- #ddmgActivations{grid-column:1;grid-row:1}
- #ldmgActivations{grid-column:1;grid-row:2}
+ .activation-column{display:grid;grid-column:1;grid-row:1/span 2;grid-template-rows:var(--ddmg-height,max-content) minmax(0,1fr);gap:clamp(8px,.8vw,15px);min-width:0;min-height:0}
+ #ddmgActivations,#ldmgActivations{min-height:0;min-width:0}
 }
-.activation-body{gap:.4em;padding:.55em .55em}
-.activation-rows{display:grid;align-content:start;gap:.3em;min-width:0}
-.activation-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.35em;padding:.38em .4em;border:1px solid #37677b;border-left:4px solid var(--activation-color);border-radius:5px;background:#102e3d;font-size:.82em}
-.activation-row span{min-width:0;overflow-wrap:anywhere;font-weight:650}
-.activation-row b{color:var(--activation-color);font-size:.87em;text-align:right;overflow-wrap:anywhere}
-.activation-row[data-stage="Stand Up"]{--activation-color:#ff7878}
-.activation-row[data-stage="Lean Forward"]{--activation-color:#ffb65d}
-.activation-row[data-stage="Alert"]{--activation-color:#ffe16a}
-.activation-row[data-stage="Stand Down"]{--activation-color:#64db90}
+.activation-body{gap:.4em;padding:.55em .55em;overflow:auto}
+.activation-rows{display:grid;align-content:start;gap:.4em;min-width:0;flex:none}
+.activation-posture{display:grid;gap:.28em;padding:.48em .5em;border-left:4px solid var(--activation-color);border-radius:5px;background:#102e3d;min-width:0}
+.activation-posture[data-stage="Stand Up"]{--activation-color:#ff7878}
+.activation-posture[data-stage="Lean Forward"]{--activation-color:#ffb65d}
+.activation-posture[data-stage="Alert"]{--activation-color:#ffe16a}
+.activation-posture[data-stage="Stand Down"]{--activation-color:#64db90}
+.activation-posture h3{display:flex;justify-content:space-between;align-items:center;gap:.35em;margin:0;font-size:.84em;line-height:1.18;text-transform:uppercase;letter-spacing:.045em;color:var(--activation-color);font-weight:800}
+.activation-posture h3 b{font-size:.9em;font-weight:750}
+.activation-batch{display:grid;gap:.18em;min-width:0}
+.activation-names{list-style:none;display:grid;gap:.12em;margin:0;padding:0;min-width:0}
+.activation-names li{display:flex;gap:.35em;align-items:baseline;min-width:0;line-height:1.25;font-size:.84em;font-weight:650}
+.activation-names li::before{content:"•";color:var(--activation-color);font-size:.85em;flex:none}
+.activation-name{color:var(--text);text-decoration:none;overflow-wrap:anywhere;min-width:0}
+.activation-name:hover,.activation-name:focus-visible{text-decoration:underline}
+.activation-batch[data-retained="true"] .activation-source{color:var(--warn)}
+.activation-source{display:block;font-size:.69em;line-height:1.15}
+/* Content-density fallbacks preserve every name, rather than adding scroll
+   pages. At normal wallboard sizes these are not needed for short lists. */
+.activation-column[data-density="compact"] .activation-names{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:.4em;row-gap:.15em}
+.activation-column[data-density="compact"] .activation-posture,.activation-column[data-density="dense"] .activation-posture{padding:.32em .4em;gap:.15em}
+.activation-column[data-density="dense"] .activation-rows,.activation-column[data-density="dense"] .activation-body{gap:.22em}
+.activation-column[data-density="dense"] .activation-names{display:flex;flex-wrap:wrap;gap:.08em .35em}
+.activation-column[data-density="dense"] .activation-names li{display:inline-flex;font-size:clamp(10.5px,.68vw,16px);line-height:1.13}
+.activation-column[data-density="dense"] .activation-names li::before{font-size:.75em}
+.activation-column[data-density="dense"] .activation-source{font-size:clamp(10px,.62vw,14px)}
+.activation-column[data-overflow="false"] .activation-body{overflow:hidden}
 #ddmgActivations .empty,#ldmgActivations .empty{padding:.55em;font-size:.87em}
 @media(max-width:1279px){#ddmgActivations,#ldmgActivations{min-height:200px}}
 
 /* Compact activation provenance and source-backed warning details. */
-.activation-source{grid-column:1/-1;font-size:.78em;color:var(--muted);text-decoration:none;line-height:1.25;overflow-wrap:anywhere}
+.activation-source{color:var(--muted);text-decoration:none;overflow-wrap:anywhere}
 .activation-source:hover,.warning-link:hover{text-decoration:underline}
-.activation-row[data-retained="true"]{border-style:dashed}
-.activation-row[data-retained="true"] .activation-source{color:var(--warn)}
 #warnings .body{gap:.4em;padding:.6em}
 #warnings .tiles{flex:none}
 #warnings .tile{padding:.35em .4em}
@@ -129,3 +147,14 @@
 .static-warning-empty{margin:auto 0;text-align:center;background:#0a3948;border:1px solid #319b9f;padding:.8em .5em;border-radius:6px;color:#d8fffa;font-weight:720;line-height:1.25}
 @media(min-width:1280px) and (max-height:760px){.static-warning-card{gap:.11em;padding:.3em .4em;font-size:11.5px}.static-warning-meta,.static-warning-group{font-size:.92em}#cyclones .static-warning-body,#warnings .static-warning-body{gap:3px;padding:.35em}.static-warning-counts .tile span{font-size:.68em}}
 @media(max-width:1279px){.static-warning-deck{overflow:visible;flex:auto}.static-warning-card{font-size:13px}.static-warning-pager[data-visible="false"]{display:none}#cyclones .static-warning-body,#warnings .static-warning-body{overflow:visible}}
+
+/* One severity product in the tile at a time, never a second page for areas. */
+.warning-product-slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;flex:none}
+.warning-product-slots span{border:1px solid #315568;border-radius:4px;background:#0a2534;color:#91afbc;font-size:.67em;font-weight:650;text-align:center;padding:.21em .07em;white-space:nowrap;line-height:1.1}
+.warning-product-slots span[data-status="active"]{border-color:#aa8747;color:#ffdc87}
+.warning-product-slots span[data-status="unverified"]{border-style:dashed;color:#ffcf64}
+.warning-product-slots span[data-current="true"]{background:#0e414b;border-color:#35dfd0;color:#bcfff5}
+.static-warning-area-omitted{font-size:.75em;color:var(--muted)}
+.static-warning-tight{gap:.1em;padding:.3em .35em;font-size:clamp(10.5px,.72vw,15px);line-height:1.14}
+#warningRows{overflow:hidden}
+@media(max-width:1279px){#warningRows{overflow:visible}}

@@ -108,7 +108,7 @@ export function staticCycloneWarning(row){
 // Each panel shows all cards that fit. If several products or unusually long
 // boundary lists exceed the physical panel, automatically page them rather
 // than clip, scroll, shrink to illegible text or silently omit names.
-export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=>Date.now(),interval=15000}={}){
+export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=>Date.now(),interval=15000,singleProduct=false,onPage=()=>{}}={}){
  let records=[],message="Awaiting official BoM verification",pages=[],page=0,due=0,lastHeight=0,lastWidth=0;
  const el=(tag,value,cls)=>{const n=documentRef.createElement(tag);if(value!=null)n.textContent=value;if(cls)n.className=cls;return n;};
  const stamp=ms=>new Date(ms).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";
@@ -124,17 +124,37 @@ export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=
   return n;
  };
  function show(){
-  root.replaceChildren(...(pages[page]??[]));pager.textContent=pages.length>1?"Page "+(page+1)+" / "+pages.length+" · rotates automatically":"";
-  pager.dataset.visible=String(pages.length>1);due=now()+interval;
+  root.replaceChildren(...(pages[page]??[]));
+  if(singleProduct){const current=records[page];pager.textContent=current?(page+1)+" / "+pages.length+" active"+(pages.length>1?" · auto rotates every 15 sec":""):"";pager.dataset.visible=String(!!current);onPage(current?.id??null);}
+  else{pager.textContent=pages.length>1?"Page "+(page+1)+" / "+pages.length+" · rotates automatically":"";pager.dataset.visible=String(pages.length>1);}
+  due=now()+interval;
  }
  function layout(){
   lastHeight=root.clientHeight;lastWidth=root.clientWidth;
   if(!records.length){pages=[[el("div",message,"static-warning-empty")]];page=0;show();return;}
-  // Mobile/non-wallboard layout may grow vertically: show every record.
   const constrained=typeof window!=="undefined"&&window.matchMedia?.("(min-width:1280px) and (min-height:620px)").matches&&lastHeight>0;
-  if(!constrained){pages=[records.map(r=>card(r,r.groups))];page=0;show();return;}
-  root.replaceChildren();const capacity=lastHeight-2,gap=5;
+  const capacity=lastHeight-2,gap=5;
   const measured=n=>{root.replaceChildren(n);return n.getBoundingClientRect().height;};
+  // A severe weather/thunderstorm warning is exactly one page per product.
+  // Its optional group lists are all-or-nothing; no continuation pages,
+  // no scrolling, and no splitting warning text to accommodate names.
+  if(singleProduct){
+   pages=records.map(r=>{
+    let n=card(r,r.groups);
+    if(constrained&&measured(n)>capacity){
+     n=card(r,[]);n.dataset.areasOmitted=String(!!r.groups.length);
+     if(measured(n)>capacity){n.className+=" static-warning-tight";measured(n);}
+     // The core fields take precedence. Only use a short explanatory marker
+     // when there is spare space after keeping them all in view.
+     if(r.groups.length){const note=el("small","Areas omitted to fit","static-warning-area-omitted");n.append(note);if(measured(n)>capacity)note.remove();}
+    }
+    return [n];
+   });
+   page=Math.min(page,pages.length-1);show();return;
+  }
+  // The cyclone deck retains its accepted independent layout.
+  if(!constrained){pages=[records.map(r=>card(r,r.groups))];page=0;show();return;}
+  root.replaceChildren();
   const pieces=[];
   // On especially short displays even the core fields may not fit. Preserve
   // every field by splitting the card itself, repeating its warning ID.
@@ -188,5 +208,5 @@ export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=
  }
  // The viewport, not the amount of data, determines the display capacity.
  if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(root.clientWidth!==lastWidth||root.clientHeight!==lastHeight||!pages.length)layout();}).observe(root);
- return {set(next,empty){records=next;message=empty;page=0;layout();},tick(){if(pages.length>1&&now()>=due){page=(page+1)%pages.length;show();}}};
+ return {set(next,empty){const current=singleProduct?records[page]?.id:null;records=singleProduct?[...new Map(next.map(r=>[r.id,r])).values()]:next;message=empty;page=singleProduct?Math.max(0,records.findIndex(r=>r.id===current)):0;layout();},tick(){if(pages.length>1&&now()>=due){page=(page+1)%pages.length;show();}}};
 }

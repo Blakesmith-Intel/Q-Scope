@@ -15,6 +15,11 @@ for name in ("dashboard.html","src/qscope-wallboard-v1.css","src/qscope-wallboar
 html=(site/"dashboard.html").read_text()
 assert html.count('class="panel"')==10
 assert html.count('class="panel-icon"')==10
+# DDMG and LDMG are the only two panels inside the dedicated left column.
+activation=html.split('id="activationColumn"',1)[1].split('id="power"',1)[0]
+assert activation.count('id="ddmgActivations"')==1 and activation.count('id="ldmgActivations"')==1
+assert activation.count('</section>')==2 and activation.rstrip().endswith('<section class="panel"')
+assert html.count('id="warningProductSlots"')==1
 assert 'aepDropClip' in html and 'australian-states' in html
 for ident in ("aepPie","aepLegend","aepTotal","aepHourPie","aepHourLegend","aepHourTotal","aepHourPeak","aepHourCoverage","aepDayPeak","aepDayCoverage"):
     assert html.count('id="'+ident+'"')==1

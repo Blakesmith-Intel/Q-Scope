@@ -108,3 +108,24 @@ deck.set([one,{...one,id:'IDQ21038'}],'No warnings');assert.match(pager.textCont
 const twenty=Array.from({length:20},(_,i)=>'Group '+String(i+1).padStart(2,'0'));deck.set([{...one,groups:[{label:'LDMG',names:twenty,status:'verified'}]}],'No warnings');let all=root.textContent;for(let i=0;i<20;i++){clockNow+=15000;deck.tick();all+=' '+root.textContent;}for(const name of twenty)assert(all.includes(name),name);
 deck.set([],'No current cyclone warnings');assert.equal(root.textContent,'No current cyclone warnings');assert.equal(pager.dataset.visible,'false');delete globalThis.window;
 console.log('PASS measured static panel packing, auto-rotation, boundary continuations and verified empty state');
+
+// Approved activation posture view: preserve records, distinct source
+// editions, and the operational order; never surface missing data as inactive.
+const {activationDisplayGroups}=await import('../src/qscope-sdcc-activation-v1.js');
+const postureRows=[{...original.rows[0],name:'Douglas',status:'Alert'},{...original.rows[0],name:'Torres',status:'Stand Up'},{...original.rows[0],name:'Torres Strait Island',status:'Stand Up'},{...original.rows[0],name:'Hope Vale',status:'Lean Forward'},{...original.rows[0],name:'Cook',status:'Lean Forward'},{...original.rows[0],name:'Wujal Wujal',status:'Alert'},{...original.rows[0],name:'Another',status:'Stand Down'},{...original.rows[0],name:'Unknown',status:'No status'}];
+const posture=activationDisplayGroups({mode:'primary',checkedAt:older,rows:postureRows});
+assert.deepEqual(posture.map(g=>g.stage),['Stand Up','Lean Forward','Alert','Stand Down']);assert.deepEqual(posture[0].records.map(r=>r.name),['Torres','Torres Strait Island']);assert.equal(posture.flatMap(g=>g.records).length,7);assert.equal(posture[0].batches.length,1);
+const partialPosture=activationDisplayGroups({mode:'fallback',checkedAt:older,rows:[{...postureRows[1]},{...postureRows[2],source:notice.source,sourceUrl:notice.sourceUrl,sourceType:'QPS',verifiedAt:notice.verifiedAt}]});
+assert.equal(partialPosture[0].batches.length,2);assert(partialPosture[0].batches.every(b=>b.stale));assert.equal(partialPosture[0].batches[1].records[0].verifiedAt,notice.verifiedAt);assert.equal(activationDisplayGroups(null).length,0);
+// The exact four severe-warning slots contribute at most one page each.
+// This differs deliberately from the accepted cyclone pagination.
+const root2=new DeckNode(),pager2=new DeckNode();root2.clientHeight=160;globalThis.window={matchMedia:()=>({matches:true})};const seen=[];
+const onePerId=createStaticWarningDeck(root2,pager2,{documentRef:doc,now:()=>clockNow,interval:15000,singleProduct:true,onPage:id=>seen.push(id)});
+const weatherIds=['IDQ21033','IDQ21035','IDQ21037','IDQ21038'];
+const large={...one,groups:[{label:'DDMG',names:['Cairns'],status:'verified'},{label:'LDMG',names:Array.from({length:78},(_,i)=>'Long Regional Council Name '+i),status:'verified'}]};
+onePerId.set(weatherIds.map(id=>({...large,id})),'No warnings');assert.equal(root2.children.length,1);assert.match(pager2.textContent,/1 \/ 4 active/);assert(root2.textContent.includes('IDQ21033'));assert(root2.textContent.includes('Next issue'));assert(!root2.textContent.includes('Long Regional Council Name'));assert(!root2.textContent.includes('areas cont.'));
+for(let i=1;i<4;i++){clockNow+=15000;onePerId.tick();assert(root2.textContent.includes(weatherIds[i]));assert.equal(root2.children.length,1);assert.match(pager2.textContent,new RegExp((i+1)+' / 4 active'));}
+clockNow+=15000;onePerId.tick();assert.equal(seen.at(-1),'IDQ21033');
+onePerId.set([one],'No warnings');assert.equal(seen.at(-1),'IDQ21037');assert(root2.textContent.includes('Cairns'));assert.match(pager2.textContent,/1 \/ 1 active/);clockNow+=15000;onePerId.tick();assert.equal(seen.at(-1),'IDQ21037');
+onePerId.set([],'No current warnings');assert.equal(root2.textContent,'No current warnings');assert.equal(seen.at(-1),null);delete globalThis.window;
+console.log('PASS ordered posture groups, preserved per-record provenance, exactly one page per active weather ID, overflow mapping omission, rotation and cancellation');

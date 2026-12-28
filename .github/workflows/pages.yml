@@ -581,8 +581,12 @@ jobs:
             if [[ "$(grep -o 'class="panel"' <<< "$board_html" | wc -l)" -eq 10 ]] &&
                grep -Fq 'id="ddmgActivations"' <<< "$board_html" &&
                grep -Fq 'id="ldmgActivations"' <<< "$board_html" &&
-               grep -Fq 'qscope-sdcc-activation-v1.js?v=20261228-sdcc-v3' <<< "$board_js" &&
-               grep -Fq 'qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v2' <<< "$board_js" &&
+               grep -Fq 'id="activationColumn"' <<< "$board_html" &&
+               grep -Fq 'id="warningProductSlots"' <<< "$board_html" &&
+               grep -Fq 'singleProduct:true' <<< "$board_js" &&
+               grep -Fq 'activationDisplayGroups' <<< "$board_activation" &&
+               grep -Fq 'qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4' <<< "$board_js" &&
+               grep -Fq 'qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3' <<< "$board_js" &&
                grep -Fq 'District_Disaster_Management_Groups_DDMG_Boundary_Status_Url' <<< "$board_activation" &&
                grep -Fq 'Local_Disaster_Management_Groups_LDMG_Boundary_Status_Url' <<< "$board_activation" &&
                grep -Fq 'readActivationCache' <<< "$board_activation" &&
