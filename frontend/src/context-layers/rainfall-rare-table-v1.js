@@ -1,7 +1,7 @@
-// Candidate replacement for operational rarity classification. Use ONLY
+// Operational Rare rainfall classification. Use ONLY
 // official BoM Rare depth-table rows; no interpolation, extrapolation,
 // neighbouring stations, conventional IFD columns or calculated thresholds.
-import {ifdCellKey,rainfallWindowMinutes} from "./rainfall-ifd-aep-v1.js";
+import {ifdCellKey,rainfallWindowMinutes} from "./rainfall-ifd-aep-v1.js"; // shared coordinate/window helpers only
 export const RARE_SCHEMA="QScopeBoM2016RareRainfallCellsV1";
 export const RARE_SOURCE="Bureau of Meteorology 2016 Rare Design Rainfall Depth (mm)";
 export const RARE_DURATIONS=Object.freeze([1,2,3,4,5,10,15,20,25,30,45,60,90,120,180,270,360,540,720,1080,1440]);

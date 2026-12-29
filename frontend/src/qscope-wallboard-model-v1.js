@@ -5,8 +5,7 @@ import {groupRoadClosuresByLga} from "./context-layers/road-closure-lga-model-v1
 import {stationFloodLevels,observedFloodClass} from "./context-layers/river-flood-thresholds-v1.js";
 import {parseQueenslandObservationTime,FLOOD_SIGNAL_MAX_AGE_MS} from "./context-layers/river-flood-signals-v1.js";
 import {publishedCrossingForFeature} from "./context-layers/river-crossing-state-v1.js";
-import {qualifiesRainfallSnapshot,dedupeSignificantRainfall,validatedRainfallPayload} from "./context-layers/significant-rainfall-source-v1.js?v=20261126-rollover-v1";
-import {classifyRainfallAep} from "./context-layers/rainfall-ifd-aep-v1.js";
+import {summariseRareRainfall,RARE_CHART_BANDS} from './context-layers/rainfall-rare-consumers-v1.js';
 import {windStationSeverity,WIND_OBS_VALID_AGE_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
 
 export const FLOOD_BANDS=[
@@ -14,12 +13,7 @@ export const FLOOD_BANDS=[
  ["minor","Minor","#2db76f"],["moderate","Moderate","#ffd43b"],["major","Major","#e53935"],
  ["crossing","Crossing reached","#f5a21b"],["unknown","Unclassified","#8292a2"],["stale","Stale / unverified","#42515e"]
 ];
-export const AEP_BANDS=[
- ["below","Below 20% AEP","#647986"],["20","Notable · 20%","#39734e"],
- ["10","Unusual · 10%","#c39b31"],["5","Rare · 5%","#d47b26"],
- ["2","Very rare · 2%","#d44953"],["1","Exceptional · 1%","#a25ac7"],
- ["unknown","IFD unverified","#66717b"]
-];
+export const AEP_BANDS=RARE_CHART_BANDS.filter(x=>!['below','unknown'].includes(x.key));
 const sum=(values)=>values.reduce((a,b)=>a+b,0);
 const bands=(defs,counts)=>defs.map(([key,label,color])=>({key,label,color,count:counts[key]??0}));
 const finite=v=>typeof v==="number"&&Number.isFinite(v);
@@ -80,40 +74,7 @@ export function summariseFloods(source,alerts,catalogue,now=Date.now()){
  return {rows:bands(FLOOD_BANDS,counts),total:sum(Object.values(counts)),notable,staleSignals,crossings,rapid};
 }
 export function summariseRain(data,grid,now=Date.now()){
- const period="since9am";
- const raw=dedupeSignificantRainfall(validatedRainfallPayload(data).observations[period],period,{minimumMm:0});
- const rows=raw.filter(x=>qualifiesRainfallSnapshot(x,period,now,90*60000,{minimumMm:0}));
- const notable=rows.filter(x=>x.mm>=50),counts={};
- for(const row of notable){
-  const aep=classifyRainfallAep({...row,grid});
-  const key=aep.classification==="below-20pct-aep"?"below":
-   aep.aepDesignThreshold?String(aep.aepDesignThreshold):"unknown";
-  counts[key]=(counts[key]??0)+1;
- }
- // Use the independently published rolling hour, including sub-50 mm
- // observations only when the exact-cell IFD establishes Notable or higher.
- const hourRaw=dedupeSignificantRainfall(data.observations.lastHour,"lastHour",{minimumMm:0});
- const hourRows=hourRaw.filter(x=>qualifiesRainfallSnapshot(x,"lastHour",now,90*60000,{minimumMm:0}));
- const hourCounts={};
- let hourUnverified=0,hourNotable=0,hourWet=0;
- for(const row of hourRows){
-  if(row.mm<=0)continue;
-  hourWet++;
-  const grade=classifyRainfallAep({...row,grid});
-  const key=grade.classification==="below-20pct-aep"?"below":
-   grade.aepDesignThreshold?String(grade.aepDesignThreshold):"unknown";
-  if(key==="unknown")hourUnverified++;
-  if(grade.aepDesignThreshold)hourNotable++;
-  if(row.mm<50&&!grade.aepDesignThreshold)continue;
-  hourCounts[key]=(hourCounts[key]??0)+1;
- }
- const hourly={aep:bands(AEP_BANDS,hourCounts),included:sum(Object.values(hourCounts)),
-  notable:hourNotable,unverified:hourUnverified,total:hourRows.length,wet:hourWet,peak:hourRows[0]??null,stale:hourRaw.length-hourRows.length};
- const max24=dedupeSignificantRainfall(data.observations.last24Hours,"last24Hours",{minimumMm:0})
-  .filter(x=>qualifiesRainfallSnapshot(x,"last24Hours",now,90*60000,{minimumMm:0}))[0]??null;
- return {total:rows.length,wet:rows.filter(x=>x.mm>0).length,notable:notable.length,heavy:rows.filter(x=>x.mm>=100).length,
-  peak:rows[0]??null,peak24:max24,stale:raw.length-rows.length,failed:data.failed?.length??0,
-  aep:bands(AEP_BANDS,counts),unknown:counts.unknown??0,hourly};
+ return summariseRareRainfall(data,grid,now);
 }
 export function summariseWind(rows,now=Date.now()){
  const day=ms=>new Date(ms+10*3600000).toISOString().slice(0,10);

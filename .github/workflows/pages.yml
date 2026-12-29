@@ -486,6 +486,12 @@ jobs:
       - name: Apply and audit final flood navigation
         run: python3 scripts/apply-qscope-flood-navigation-v1.py
 
+      - name: Package independently verified BoM Rare catalogue and activate map runtime
+        run: |
+          bash scripts/package-qscope-rare-catalogue-v1.sh --require-complete
+          python scripts/apply-qscope-rare-rainfall-v1.py
+          node scripts/verify-qscope-rare-package-v1.mjs
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
@@ -711,13 +717,14 @@ jobs:
           rainfall_style="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/single-interface-v1.css")"
           grep -Fq 'grid-template-columns:repeat(2,minmax(0,1fr))' <<< "$rainfall_style"
           grep -Fq 'id="significantRainfallReport"' <<< "$rainfall_html"
-          grep -Fq '1 in 20' <<< "$rainfall_html"
+          grep -Fq '1 in 2,000' <<< "$rainfall_html"
           grep -Fq '1 in 100' <<< "$rainfall_html"
           rainfall_engine="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/live3d-operational-v9.js")"
           grep -Fq 'initialiseOperationalSignificantRainfall({viewer})' <<< "$rainfall_engine"
+          grep -Fq 'significant-rainfall-rare-operational-v1.js?v=20261230-rare-v1-' <<< "$rainfall_engine"
           rainfall_source="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/significant-rainfall-source-v1.js")"
           grep -Fq 'parseBomRainfallMap' <<< "$rainfall_source"
-          rainfall_layer="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/significant-rainfall-operational-v1.js")"
+          rainfall_layer="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/significant-rainfall-rare-operational-v1.js")"
           severity_source="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/severity-marker-layer-v1.js")"
           grep -Fq 'One scene collection per rank makes order explicit' <<< "$severity_source"
           grep -Fq 'Never replace original BoM longitude/latitude' <<< "$severity_source"
@@ -730,12 +737,13 @@ jobs:
           ! grep -Fq 'chooseVisibleSeverityMarkers' <<< "$severity_source"
           ! grep -Fq 'safeguardOverlap' <<< "$severity_source"
           grep -Fq 'SIGNIFICANT_RAINFALL_RELAY' <<< "$rainfall_layer"
-          grep -Fq 'classifyRainfallAep' <<< "$rainfall_layer"
-          grep -Fq 'queueIfdLookups' <<< "$rainfall_layer"
-          grep -Fq 'buildSignificantRainfallReport' <<< "$rainfall_layer"
-          report_logic="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/significant-rainfall-report-v1.js")"
-          grep -Fq 'AEP_REPORT_TIERS' <<< "$report_logic"
-          grep -Fq 'Below' <<< "$report_logic" || grep -Fq 'below-20pct' <<< "$report_logic" || grep -Fq '100 mm or more' <<< "$report_logic"
+          grep -Fq 'prepareRareRainfallPeriod' <<< "$rainfall_layer"
+          grep -Fq 'buildRareRainfallReport' <<< "$rainfall_layer"
+          grep -Fq 'rainfallRareReportExportHtml' <<< "$rainfall_layer"
+          ! grep -Eq 'classifyRainfallAep|queueIfdLookups|qld-ifd-point|/ifd\.json' <<< "$rainfall_layer"
+          report_logic="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/rainfall-rare-consumers-v1.js")"
+          grep -Fq 'RARE_CHART_BANDS' <<< "$report_logic"
+          grep -Fq '100 mm or more' <<< "$report_logic"
           grep -Fq '"Catchment"' <<< "$rainfall_layer"
           grep -Fq 'rainfall-aep-catchment-v10-2-8-ifd-fast-20261022' <<< "$rainfall_engine"
           basin_code="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/rainfall-catchment-v1.js")"
@@ -743,14 +751,14 @@ jobs:
           basin_json="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/data/qld-rainfall-basins-v1.json")"
           grep -Fq '"543013"' <<< "$basin_json"
           grep -Fq 'Condamine' <<< "$basin_json"
-          rainfall_ifd="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/rainfall-ifd-aep-v1.js")"
-          grep -Fq 'AEP_GRADES' <<< "$rainfall_ifd"
-          grep -Fq 'IFD_LOOKUP_CONCURRENCY=6' <<< "$rainfall_ifd"
-          grep -Fq 'loadPersistedIfdCells' <<< "$rainfall_layer"
-          grep -Fq 'persistVerifiedIfdCell' <<< "$rainfall_layer"
-          grep -Fq 'rainfall-ifd-aep-v1.js?v=20261022-v10-2-8-verified-ifd-persistence' <<< "$rainfall_layer"
-          grep -Fq 'scheduleAepRender' <<< "$rainfall_layer"
-          grep -Fq 'running<IFD_LOOKUP_CONCURRENCY' <<< "$rainfall_layer"
+          rare_logic="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/rainfall-rare-table-v1.js")"
+          grep -Fq 'RARE_ODDS=Object.freeze([100,200,500,1000,2000])' <<< "$rare_logic"
+          grep -Fq 'rareComparisonMinutes' <<< "$rare_logic"
+          rare_loader="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/rainfall-rare-catalogue-v1.js")"
+          grep -Fq 'rare-rainfall-reference-v1/rare-rainfall.json' <<< "$rare_loader"
+          grep -Fq 'verifiedRareCell' <<< "$rare_loader"
+          curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/data/rare-rainfall.json" -o /tmp/published-rare.json
+          node -e 'const p=require("/tmp/published-rare.json");if(p.schema!=="QScopeBoM2016RareRainfallCellsV1"||p.coverage.verifiedStandardCells!==p.coverage.requiredStandardCells)process.exit(1)'
           hires="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/hires-radar-loop-policy-v1.js")"
           grep -Fq 'isVerifiedHiResRadarFrame' <<< "$hires"
           grep -Fq 'measuredHiResRainWindow' <<< "$hires"

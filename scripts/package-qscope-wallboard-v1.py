@@ -6,7 +6,7 @@ import subprocess
 
 site=Path("_site")
 front=Path("frontend")
-for name in ("dashboard.html","src/qscope-wallboard-v1.css","src/qscope-wallboard-v1.js","src/qscope-wallboard-model-v1.js","src/qscope-sdcc-activation-v1.js","src/qscope-wallboard-warning-details-v1.js","src/qscope-wallboard-motion-v1.js","src/qscope-wallboard-flood-warning-v1.js","src/context-layers/qscope-flood-current-v1.js","src/qscope-cyclone-operational-v1.js","src/internal-cyclone-feed-v1.js","src/official-cyclone-track-contract-v1.js","src/context-layers/qscope-ldmg-identity-v1.js"):
+for name in ("dashboard.html","src/qscope-wallboard-v1.css","src/qscope-wallboard-v1.js","src/qscope-wallboard-model-v1.js","src/qscope-sdcc-activation-v1.js","src/qscope-wallboard-warning-details-v1.js","src/qscope-wallboard-motion-v1.js","src/qscope-wallboard-flood-warning-v1.js","src/context-layers/qscope-flood-current-v1.js","src/qscope-cyclone-operational-v1.js","src/internal-cyclone-feed-v1.js","src/official-cyclone-track-contract-v1.js","src/context-layers/qscope-ldmg-identity-v1.js","src/context-layers/rainfall-rare-table-v1.js","src/context-layers/rainfall-rare-consumers-v1.js","src/context-layers/rainfall-rare-catalogue-v1.js","src/context-layers/rainfall-rare-report-export-v1.js"):
     dest=site/name
     dest.parent.mkdir(parents=True,exist_ok=True)
     copy2(front/name,dest)
@@ -139,34 +139,30 @@ assert.equal(powerLgaDisplay({status:"partial",rows:[{name:"Cairns",count:10}]})
 assert.equal(powerLgaDisplay({status:"retained",rows:[]}).source,"Last verified provider LGA listing");
 console.log("Power LGA empty, partial, retained, verified nil and restoration states PASS");
 '''],check=True)
-# Exercise both reporting periods against actual packaged classifiers.
+# Exercise the exact shared production Rare classifier and report model
+# using the packaged assets; historical IFD tests remain in their own suites.
 subprocess.run(["node","--input-type=module","-e",r'''
 import assert from "node:assert/strict";
 import {summariseRain} from "./_site/src/qscope-wallboard-model-v1.js";
-import {ifdCellKey} from "./_site/src/context-layers/rainfall-ifd-aep-v1.js";
-const now=Date.parse("2026-12-03T05:00:00Z");
-const at=new Date(now).toISOString();
-const row=(id,mm,period,extra={})=>({id,name:id,mm,period,latitude:-27.5,longitude:153.1,sourceCreatedAt:at,region:"seast",...extra});
-const depths={"20":20,"10":25,"5":30,"2":40,"1":50};
-const daily={"20":50,"10":60,"5":70,"2":80,"1":90};
-const grid={source:"BoM IFD synthetic test fixture",cells:{[ifdCellKey(-27.5,153.1)]:{depthsMmByMinutes:{"60":depths,"360":daily}}}};
-const hour=[row("a",32,"lastHour"),row("a",32,"lastHour"),row("b",19,"lastHour"),row("c",55,"lastHour"),row("d",35,"lastHour",{latitude:-26}),row("e",0,"lastHour"),row("f",45,"lastHour",{sourceCreatedAt:new Date(now-91*60000).toISOString()}),row("g",22,"lastHour")];
-const since=[row("a",49,"since9am"),row("b",55,"since9am"),row("c",95,"since9am")];
-const s=summariseRain({observations:{since9am:since,lastHour:hour,last24Hours:[]}},grid,now);
-const count=(bands,key)=>bands.find(x=>x.key===key).count;
-assert.equal(s.total,3);assert.equal(s.wet,3);assert.equal(s.peak.mm,95);assert.equal(s.notable,2);assert.equal(count(s.aep,"20"),1);assert.equal(count(s.aep,"1"),1);
-assert.equal(s.hourly.included,3);assert.equal(s.hourly.notable,3);
-assert.equal(count(s.hourly.aep,"5"),1);assert.equal(count(s.hourly.aep,"20"),1);assert.equal(count(s.hourly.aep,"1"),1);
-assert.equal(s.hourly.unverified,1);assert.equal(s.hourly.stale,1);assert.equal(count(s.hourly.aep,"unknown"),0);
-assert.equal(s.hourly.total,6);assert.equal(s.hourly.wet,5);assert.equal(s.hourly.peak.mm,55);
-const ordinary=summariseRain({observations:{since9am:[],lastHour:[row("ordinary",19,"lastHour"),row("dry",0,"lastHour")],last24Hours:[]}},grid,now);
-assert.equal(ordinary.hourly.included,0);assert.equal(ordinary.hourly.total,2);assert.equal(ordinary.hourly.wet,1);assert.equal(ordinary.hourly.peak.mm,19);
+import {RARE_SCHEMA,RARE_SOURCE,RARE_DURATIONS,RARE_ODDS} from "./_site/src/context-layers/rainfall-rare-table-v1.js";
+const latitude=-27.4125,longitude=153.0125;
+const node={latitude,longitude,sourceBaseline:RARE_SOURCE,verifiedUtc:'2026-12-28T00:00:00Z',referenceUrl:'https://www.bom.gov.au/water/designRainfalls/revised-ifd/?design=rare&values=depths&latitude=-27.4125&longitude=153.0125',
+ depthsMmByMinutes:Object.fromEntries(RARE_DURATIONS.map(d=>[String(d),Object.fromEntries(RARE_ODDS.map((o,i)=>[o,Math.sqrt(d)*3+i*8]))]))};
+const grid={schema:RARE_SCHEMA,source:RARE_SOURCE,cells:{'-27.4125,153.0125':node}};
+const at='2026-12-28T05:10:00Z',now=Date.parse(at)+60000;
+const row=(id,period,mm,extras={})=>({id,name:id,period,mm,latitude,longitude,region:'seast',sourceCreatedAt:at,...extras});
+const s=summariseRain({observations:{since9am:[row('heavy','since9am',120),row('below','since9am',50),row('unknown','since9am',80,{longitude:153.1}),row('dry','since9am',0)],lastHour:[row('burst','lastHour',40),row('burst','lastHour',40),row('ordinary','lastHour',1),row('missing','lastHour',80,{longitude:153.1}),row('dry','lastHour',0)],last24Hours:[row('peak','last24Hours',140)]}},grid,now);
+assert.equal(s.total,4);assert.equal(s.notable,3);assert.equal(s.heavy,1);assert.equal(s.rareCount,1);assert.equal(s.unverified,1);
+assert.equal(s.hourly.total,4);assert.equal(s.hourly.rareCount,1);assert.equal(s.hourly.unverified,1);assert.equal(s.hourly.belowCount,1);assert.equal(s.hourly.peak.mm,80);
+assert.equal(s.peak24.mm,140);
+assert.equal(s.aep.filter(x=>!['below','unknown'].includes(x.key)).reduce((a,b)=>a+b.count,0),s.rareCount);
+assert.equal(s.hourly.aep.filter(x=>!['below','unknown'].includes(x.key)).reduce((a,b)=>a+b.count,0),s.hourly.rareCount);
 const empty=summariseRain({observations:{since9am:[],lastHour:[],last24Hours:[]}},grid,now);
-assert.equal(empty.hourly.total,0);assert.equal(empty.hourly.included,0);assert.equal(empty.hourly.peak,null);assert.equal(empty.peak,null);assert.equal(empty.wet,0);
-const rollover=Date.parse("2026-12-02T23:05:00Z"),oldAt="2026-12-02T22:55:00Z";
-const r=summariseRain({observations:{since9am:[row("x",70,"since9am",{sourceCreatedAt:oldAt})],lastHour:[row("x",32,"lastHour",{sourceCreatedAt:oldAt})],last24Hours:[]}},grid,rollover);
-assert.equal(r.notable,0);assert.equal(r.hourly.notable,1);
-console.log("Wallboard dual-period AEP: threshold, dedupe, stale, missing IFD and 9am rollover passed");
+assert.equal(empty.total,0);assert.equal(empty.hourly.total,0);assert.equal(empty.hourly.peak,null);
+const rollover=Date.parse("2026-12-29T23:05:00Z"),oldAt="2026-12-29T22:55:00Z";
+const r=summariseRain({observations:{since9am:[row("x","since9am",70,{sourceCreatedAt:oldAt})],lastHour:[row("x","lastHour",40,{sourceCreatedAt:oldAt})],last24Hours:[]}},grid,rollover);
+assert.equal(r.notable,0);assert.equal(r.hourly.rareCount,1);
+console.log("Wallboard dual-period Rare: threshold, dedupe, missing local table, measured totals and rollover passed");
 '''],check=True)
 # Exercise the actual entry module without network access. This catches named
 # import errors and proves every panel receives its own real countdown node.
