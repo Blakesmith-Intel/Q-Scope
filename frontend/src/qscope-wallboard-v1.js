@@ -18,7 +18,10 @@ import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-opera
 import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3-lga-empty-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
-import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1";
+import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1";
+import {sharedFloodStore} from "./context-layers/qscope-flood-current-v1.js?v=20261205-flood-v3";
+import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-fade-v1";
+import {crossfadeWallboard,cancelWallboardFade,updatePowerCounter} from "./qscope-wallboard-motion-v1.js?v=20261229-flood-fade-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
 const $=id=>document.getElementById(id),now=()=>Date.now(),fmt=n=>Number(n).toLocaleString("en-AU");
@@ -27,16 +30,22 @@ const stamp=ms=>new Date(ms).toLocaleString("en-AU",{timeZone:"Australia/Brisban
 const el=(tag,value,cls)=>{const x=document.createElement(tag);if(value!=null)x.textContent=value;if(cls)x.className=cls;return x;};
 const set=(id,value)=>{$(id).textContent=value;};
 const rotationClock=createWallboardRotationClock();
-const warningDeck=createStaticWarningDeck($("warningRows"),$("warningPager"),{singleProduct:true,rotationPhase:rotationClock.phase,onPage:code=>{
+const fadePanel=(panel,targets,swap)=>crossfadeWallboard($(panel),targets,swap);
+const fadeBody=(panel,swap)=>fadePanel(panel,()=>[$(panel).querySelector(".body")],swap);
+let hazardPagePhase=0,cycloneMode="unverified",floodWarningModel=wallboardFloodWarnings(null),shownHazard="cyclone";
+const warningDeck=createStaticWarningDeck($("warningRows"),$("warningPager"),{singleProduct:true,rotationPhase:rotationClock.phase,onTransition:fn=>fadeBody("warnings",fn),onPage:code=>{
  for(const slot of $("warningProductSlots").children){slot.dataset.current=String(slot.dataset.code===code);if(slot.dataset.code===code)slot.setAttribute("aria-current","true");else slot.removeAttribute("aria-current");}
 }});
-const cycloneDeck=createStaticWarningDeck($("cycloneRows"),$("cyclonePager"),{rotationPhase:rotationClock.phase});
+const cycloneDeck=createStaticWarningDeck($("cycloneRows"),$("cyclonePager"),{rotationPhase:()=>hazardPagePhase,onTransition:fn=>fadeBody("cyclones",fn)});
+const floodWarningDeck=createFloodWarningDeck($("floodWarningRows"),$("floodWarningPager"),{rotationPhase:()=>hazardPagePhase,onTransition:fn=>fadeBody("cyclones",fn)});
+const cycloneIcon=$("hazardIcon").innerHTML;
+const floodWarningIcon='<path d="M24 5 42 37H6z"/><path d="M24 15v10m0 5v1"/><path d="M4 43q5-4 10 0t10 0t10 0t10 0" stroke="#35dfd0"/>';
 const json=async(url,ms=25000)=>{const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(ms)});if(!r.ok)throw Error("HTTP "+r.status);return r.json();};
-const statusIds=["ddmgActivationStatus","ldmgActivationStatus","powerStatus","warningStatus","cycloneStatus","windStatus","aimsStatus","floodStatus","rainStatus","aimsRainStatus","aepStatus","roadStatus"];
+const statusIds=["ddmgActivationStatus","ldmgActivationStatus","powerStatus","warningStatus","cycloneStatus","floodWarningStatus","windStatus","aimsStatus","floodStatus","rainStatus","aimsRainStatus","aepStatus","roadStatus"];
 const statusMap=new Map();
 for(const id of statusIds){
  const footer=$(id),health=el("span",footer.textContent,"health"),timer=el("span",null,"countdown");
- const value=el("b","—");timer.append(el("small",["warningStatus","cycloneStatus"].includes(id)?"Next check":"Next refresh"),value);
+ const value=el("b","—");timer.append(el("small",["warningStatus","cycloneStatus","floodWarningStatus"].includes(id)?"Next check":"Next refresh"),value);
  const detail=id==="warningStatus"?el("small","Full update —"):null;
  if(detail)timer.append(detail);
  footer.replaceChildren(health,timer);statusMap.set(id,{health,timer:value,footer,detail,last:0});
@@ -47,6 +56,34 @@ function health(id,kind,message,at=0){
  x.health.textContent=message+(x.last?" · "+(kind==="error"?"last successful ":"checked ")+stamp(x.last):"");
  x.footer.dataset.stale=String(kind==="error");
  if(!x.footer.hidden)x.footer.closest(".panel").dataset.stale=String(kind==="error");
+}
+// Independent verified source states select a single fixed tile, with no
+// all-clear inferred from source failure. Alternate pages use half the shared
+// phase so an even number of cyclone or flood pages cannot be skipped.
+function presentHazards(phase,{animate=false}={}){
+ const selection=hazardRotation(phase,cycloneMode,floodWarningModel.state);
+ hazardPagePhase=selection.pagePhase;
+ const face=selection.face,changed=face!==shownHazard,deck=face==="cyclone"?cycloneDeck:floodWarningDeck;
+ const swap=()=>{
+  if(changed){
+   shownHazard=face;
+   for(const id of ["cycloneRows","cyclonePager","cycloneStatus"])$(id).hidden=face!=="cyclone";
+   for(const id of ["floodWarningRows","floodWarningPager","floodWarningStatus"])$(id).hidden=face!=="flood";
+   set("hazardHeading",face==="cyclone"?"Cyclone summary":"Flood warnings");
+   $("hazardIcon").innerHTML=face==="cyclone"?cycloneIcon:floodWarningIcon;
+   $("cyclones").dataset.face=face;
+  }
+  const message=face==="cyclone"?(floodWarningModel.state==="clear"?"No current flood warnings or watches":""):
+   [floodWarningModel.total?fmt(floodWarningModel.total)+" issued areas / sites"+(floodWarningModel.partial?" · partial":""):"",
+    cycloneMode==="clear"?"No current cyclone warnings":""].filter(Boolean).join(" · ");
+  const note=$("hazardContext"),contextChanged=note.textContent!==message||note.hidden!==!message;
+  if(contextChanged){note.textContent=message;note.hidden=!message;}
+  const footer=$(face==="cyclone"?"cycloneStatus":"floodWarningStatus");
+  $("cyclones").dataset.stale=footer.dataset.stale??"false";
+  if(changed||contextChanged)deck.reflow();else deck.tick({animate});
+ };
+ if(changed&&animate)fadePanel("cyclones",()=>[$("hazardHeadingContent"),$("hazardBody")],swap);
+ else{if(changed)cancelWallboardFade($("cyclones"));swap();}
 }
 function metrics(id,rows){$(id).replaceChildren(...rows.map(([k,v])=>{const d=el("div");d.append(el("span",k),el("b",v));return d;}));}
 function bars(id,rows){
@@ -76,10 +113,11 @@ function unavailable(ids,clear,message){clear();for(const id of ids)health(id,"e
 let powerPage=-1;
 function showPowerPage(phase){
  const next=phase%2;
- if(next===powerPage)return;powerPage=next;
- $("powerProviderPage").hidden=next!==0;
- $("powerLgaPage").hidden=next!==1;
- set("powerPager",next===0?"Provider totals · 1 / 2":"Top 5 LGAs · 2 / 2");
+ if(next===powerPage)return;const first=powerPage<0;powerPage=next;
+ const swap=()=>{$("powerProviderPage").hidden=next!==0;
+  $("powerLgaPage").hidden=next!==1;
+  set("powerPager",next===0?"Provider totals · 1 / 2":"Top 5 LGAs · 2 / 2");};
+ if(first)swap();else fadeBody("power",swap);
 }
 const tasks=[];
 function task(name,interval,ids,run,onError){const t={name,interval,ids,run,onError,next:0,busy:false};tasks.push(t);return t;}
@@ -90,7 +128,7 @@ async function execute(t){
 function tick(){
  const at=now();
  const phase=rotationClock.tick();
- warningDeck.tick();cycloneDeck.tick();showPowerPage(phase);showWindPage(phase);showRainPage(phase);
+ warningDeck.tick();presentHazards(phase,{animate:true});showPowerPage(phase);showWindPage(phase);showRainPage(phase);
  if(rainData&&rainRenderedDay!==rainfallReportingStart(at))renderRain();
  set("boardClock",new Date(at).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour12:false}));
  set("boardDate",new Date(at).toLocaleDateString("en-AU",{timeZone:"Australia/Brisbane",weekday:"short",day:"numeric",month:"short",year:"numeric"})+" AEST");
@@ -193,14 +231,14 @@ function renderPowerLgas(state){
  notice.textContent=display.empty;
  set("powerLgaStatus",display.source+(ranking.at?" · "+stamp(Date.parse(ranking.at)):""));
 }
-function clearPower(){set("powerTotal","—");set("powerEvents","");bars("powerRows",[]);}
+function clearPower(){updatePowerCounter($("powerTotal"),"—",{animate:false});set("powerEvents","");bars("powerRows",[]);}
 task("power",DEFAULT_POWER_OUTAGE_REFRESH_MS,["powerStatus"],async()=>{
  // Start both independent reads on the existing schedule. Neither depends on
  // the other's success, and the council list requires no map geometry.
  const lgaUpdate=wallboardPublishedProviderLga.refresh().then(renderPowerLgas,()=>renderPowerLgas(null));
  try{
  const report=summarisePower(await loadPowerOutages());
- set("powerTotal",fmt(report.total.customers));set("powerEvents",fmt(report.total.outages)+" distinct unplanned incidents · Energex / Ergon only"+(report.partial?" · partial coverage":""));
+ updatePowerCounter($("powerTotal"),fmt(report.total.customers));set("powerEvents",fmt(report.total.outages)+" distinct unplanned incidents · Energex / Ergon only"+(report.partial?" · partial coverage":""));
  bars("powerRows",report.rows.map(r=>({name:r.provider+(r.state==="ok"?"":" · "+r.state),count:r.state==="unavailable"?null:r.customers})));
  health("powerStatus",report.partial?"warning":"ok",report.partial?"Partial provider coverage · verified subtotal only":"Energex / Ergon only",now());
  }finally{await lgaUpdate;}
@@ -229,11 +267,12 @@ task("roads",5*60000,["roadStatus"],async()=>{
 let rainPage=-1,aimsRainData=[],aimsRainAt=0;
 function showRainPage(phase){
  const page=phase%2;
- if(page===rainPage)return;rainPage=page;
- $("rainBomPage").hidden=page!==0;$("rainAimsPage").hidden=page!==1;
- $("rainStatus").hidden=page!==0;$("aimsRainStatus").hidden=page!==1;
- $("rain").dataset.stale=(page===0?$("rainStatus"):$("aimsRainStatus")).dataset.stale??"false";
- if(page===1&&aimsRainAt)renderAimsRain();
+ if(page===rainPage)return;const first=rainPage<0;rainPage=page;
+ const swap=()=>{$("rainBomPage").hidden=page!==0;$("rainAimsPage").hidden=page!==1;
+  $("rainStatus").hidden=page!==0;$("aimsRainStatus").hidden=page!==1;
+  $("rain").dataset.stale=(page===0?$("rainStatus"):$("aimsRainStatus")).dataset.stale??"false";
+  if(page===1&&aimsRainAt)renderAimsRain();};
+ if(first)swap();else fadeBody("rain",swap);
 }
 function renderAimsRain(){
  const s=summariseAimsRain(aimsRainData,now());
@@ -301,12 +340,13 @@ task("rain",SIGNIFICANT_RAINFALL_REFRESH_MS,["rainStatus","aepStatus"],async()=>
 let windPage=-1,aimsData=null,aimsAt=0,aimsFailed=false;
 function showWindPage(phase){
  const page=phase%2;
- if(page===windPage)return;windPage=page;
- $("windBomPage").hidden=page!==0;$("windAimsPage").hidden=page!==1;
- $("windStatus").hidden=page!==0;$("aimsStatus").hidden=page!==1;
- $("winds").dataset.stale=(page===0?$("windStatus"):$("aimsStatus")).dataset.stale??"false";
- set("windPager",page===0?"BoM surface winds · 1 / 2":"AIMS marine observations · 2 / 2");
- if(page===1&&aimsData)renderAims();
+ if(page===windPage)return;const first=windPage<0;windPage=page;
+ const swap=()=>{$("windBomPage").hidden=page!==0;$("windAimsPage").hidden=page!==1;
+  $("windStatus").hidden=page!==0;$("aimsStatus").hidden=page!==1;
+  $("winds").dataset.stale=(page===0?$("windStatus"):$("aimsStatus")).dataset.stale??"false";
+  set("windPager",page===0?"BoM surface winds · 1 / 2":"AIMS marine observations · 2 / 2");
+  if(page===1&&aimsData)renderAims();};
+ if(first)swap();else fadeBody("winds",swap);
 }
 function renderAims(){
  const s=summariseAims(aimsData??[],now()),peak=s.windPeak,low=s.pressureLow;
@@ -385,7 +425,7 @@ function renderWarnings(){
  }
  const allClear=!warningFetchFailed&&codes.every(([k])=>clear(current[k]));
  const renderKey=JSON.stringify([list,allClear,warningFetchFailed]);
- if(renderKey!==warningRenderKey){warningRenderKey=renderKey;warningDeck.set(list,allClear?"No current severe weather or thunderstorm warnings":"Warning status unverified · awaiting official verification");}
+ if(renderKey!==warningRenderKey){cancelWallboardFade($("warnings"));warningRenderKey=renderKey;warningDeck.set(list,allClear?"No current severe weather or thunderstorm warnings":"Warning status unverified · awaiting official verification");}
  const complete=codes.every(([k])=>clear(current[k])||(current[k]?.status==="active"&&!current[k]?.geometryUpdatePending&&warnings.some(w=>w.productCode===k&&isVerifiedActiveBomWarning(w,at))));
  health("warningStatus",warningFetchFailed?"error":complete?"ok":"warning",warningFetchFailed?"Latest check failed · retained unexpired warnings":allClear?"BoM confirmed no current products":complete?"BoM bulletin & verified warning areas":"BoM warning / area coverage incomplete",warningAt);
 }
@@ -444,9 +484,11 @@ function renderCyclones(){
  }
  const clear=!!cycloneData?.confirmedClear&&!cycloneFetchFailed&&!cards.length&&!indexCards.length;
  const key=JSON.stringify([cards,indexCards,clear,cycloneFetchFailed]);
- if(key!==cycloneRenderKey){cycloneRenderKey=key;cycloneDeck.set([...cards,...indexCards],clear?"No current cyclone warnings":"Cyclone warning status unverified · awaiting official advice");}
+ cycloneMode=clear?"clear":cards.length||indexCards.length?"active":"unverified";
+ if(key!==cycloneRenderKey){if(shownHazard==="cyclone")cancelWallboardFade($("cyclones"));cycloneRenderKey=key;cycloneDeck.set([...cards,...indexCards],clear?"No current cyclone warnings":"Cyclone warning status unverified · awaiting official advice");}
  const partial=cycloneFetchFailed||!cycloneData||cycloneData.adviceStatus!=="active"&&cycloneData.adviceStatus!=="no-active-products"||indexCards.length>0||cards.some(c=>c.groups.some(g=>g.status!=="verified"));
  health("cycloneStatus",clear?"ok":partial?"warning":"ok",clear?"BoM confirmed no current cyclone warnings":cycloneFetchFailed?"Latest advice check incomplete · retained current advice":cards.length?partial?"BoM advice · area coverage incomplete":"BoM current cyclone advice":"Cyclone advice not verified",cycloneCheckedAt);
+ presentHazards(rotationClock.phase());
 }
 function updateCycloneWarnings(value){
  const at=Date.parse(value?.checkedUtc),valid=Number.isFinite(at)&&at<=now()+300000&&now()-at<=20*60000;
@@ -469,8 +511,24 @@ task("cyclone",5*60000,["cycloneStatus"],async(t)=>{
  if(failed)t.next=now()+60000;
  renderCyclones();
 },()=>{cycloneFetchFailed=true;const t=tasks.find(x=>x.name==="cyclone");if(t)t.next=now()+60000;renderCyclones();});
-const cycloneExpiryTimer=setInterval(()=>{if(cycloneData)renderCyclones();},15000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();});
+// This is the same checked snapshot and lifecycle used by the map and
+// consolidated report. It is not the independent river-gauge observation feed.
+let floodWarningKey="";
+function renderFloodWarnings(){
+ const next=wallboardFloodWarnings(sharedFloodStore.read(),now()),key=JSON.stringify(next);
+ floodWarningModel=next;
+ if(key!==floodWarningKey){floodWarningKey=key;if(shownHazard==="flood")cancelWallboardFade($("cyclones"));floodWarningDeck.set(next);}
+ const message=next.delayed?"BoM flood snapshot delayed · last issued warnings":next.partial?
+  (next.total?"BoM flood warnings · partial coverage":"BoM flood warning status unverified"):
+  "BoM flood warnings & watches";
+ health("floodWarningStatus",!next.checkedAt?"error":next.partial?"warning":"ok",message,next.checkedAt);
+ presentHazards(rotationClock.phase());
+}
+task("flood-warnings",FLOOD_WARNING_REFRESH_MS,["floodWarningStatus"],async()=>{
+ await sharedFloodStore.refresh();renderFloodWarnings();
+},renderFloodWarnings);
+const cycloneExpiryTimer=setInterval(()=>{if(cycloneData)renderCyclones();renderFloodWarnings();},15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();else for(const id of ["power","warnings","cyclones","winds","rain"])cancelWallboardFade($(id));});
 const clock=setInterval(tick,1000);
 window.addEventListener("pagehide",()=>{clearInterval(clock);clearInterval(cycloneExpiryTimer);floodLayer.stop();},{once:true});
 tick();

@@ -19,10 +19,19 @@ const browser=await chromium.launch({headless:true});
 const codes=["IDQ21033","IDQ21035","IDQ21037","IDQ21038"];
 try{
  const page=await browser.newPage({viewport:{width:1363,height:768}});
+ let cycloneClear=false,floodRequests=0;
+ const issued="2026-12-28T04:00:00Z",expiry="2026-12-29T04:00:00Z";
+ const floodArea={product:"IDQ20705",aac:"QLD_FW001",description:"Synthetic Herbert River",severity:"Major",kind:"warning",scope:"issued-area-applicability",issued,expiry,retained:false};
+ const snapshot={schema:"qscope-flood-current-v1",operational:true,checkedUtc:"2026-12-28T05:00:00Z",coverage:"current",rows:Object.fromEntries(Array.from({length:78},(_,i)=>["LGA "+i,i<3?[floodArea]:[]])),products:{},listedProducts:["IDQ20705"],errors:{}};
+ const advisory={productId:"IDQ20023",systemId:"TEST_SYSTEM",name:"Synthetic Cyclone",headline:"Synthetic cyclone warning",title:"Synthetic tropical cyclone advice",issueUtc:issued,expiresUtc:expiry,
+   sourceUrl:"https://www.bom.gov.au/fwo/IDQ20023.xml",sourceSha256:"a".repeat(64),adviceUrl:"https://www.bom.gov.au/warning/tropical-cyclone-advice/IDQ20023",trackMapUrl:"https://www.bom.gov.au/fwo/IDQ65002.png",
+   adviceNumber:"1",nextAdvice:"By 11:00 am AEST.",warningZone:"Example zone",watchZone:"None.",cancelledZone:"None.",intensity:"Category 1",location:"Example",movement:"Example",details:[],impacts:["Heavy rainfall."],recommendedAction:[]};
  const products=Object.fromEntries(codes.map(code=>[code,{status:"geometry-unavailable",headline:"Synthetic test "+code,description:"Heavy rainfall possible.",issuedUtc:"2026-12-28T04:00:00Z",expiresUtc:"2026-12-29T04:00:00Z"}]));
  await page.route("**/*",route=>{
   const url=route.request().url();
   if(url.startsWith(origin+"/"))return route.continue();
+  if(url.includes("/bom-cyclone-products"))return route.fulfill({json:{schema:"stormtracker-internal-cyclone-source-v1",generatedUtc:"2026-12-28T05:00:00Z",adviceComplete:true,adviceStatus:cycloneClear?"no-active-products":"active",advices:cycloneClear?[]:[advisory]},headers:{"Access-Control-Allow-Origin":"*"}});
+  if(url.includes("/flood-data-v1/flood-current.json")){floodRequests++;return route.fulfill({json:snapshot,headers:{"Access-Control-Allow-Origin":"*"}});}
   if(url.includes("/bom-official-warning-polygons"))return route.fulfill({json:{schema:"StormTrackerOfficialBoMWarningPolygonsV1",status:"partial-source-unavailable",warnings:[],products},headers:{"Access-Control-Allow-Origin":"*"}});
   return route.abort();
  });
@@ -31,20 +40,32 @@ try{
  await page.clock.pauseAt(new Date("2026-12-28T05:00:01Z"));
  await page.goto(origin+"/dashboard.html",{waitUntil:"domcontentloaded"});
  await page.locator("#warningProductSlots [aria-current=true]").waitFor({timeout:20000});
+ await page.locator("#cycloneRows").getByText("Synthetic cyclone warning").waitFor({timeout:20000});
  const check=async phase=>{
   const result=await page.evaluate(()=>({
    power:Number(document.getElementById("powerProviderPage").hidden),
    wind:Number(document.getElementById("windBomPage").hidden),
    rain:Number(document.getElementById("rainBomPage").hidden),
-   warning:document.querySelector("#warningProductSlots [aria-current=true]")?.dataset.code
+   warning:document.querySelector("#warningProductSlots [aria-current=true]")?.dataset.code,
+   hazard:document.getElementById("floodWarningRows").hidden?"cyclone":"flood"
   }));
-  const p=phase%2;assert.deepEqual(result,{power:p,wind:p,rain:p,warning:codes[phase%4]});
+  const p=phase%2;assert.deepEqual(result,{power:p,wind:p,rain:p,warning:codes[phase%4],hazard:p?"flood":"cyclone"});
   console.log("Synced presentation phase",phase,result);
  };
  await check(0);
  await page.clock.runFor(14000);await check(0);
  await page.clock.runFor(2000);await check(1);
+ await page.locator("#floodWarningRows").getByText("Synthetic Herbert River").waitFor({timeout:10000});
+ assert.equal(await page.locator("#floodWarningRows a").count(),1,"LGA allocations must not multiply warning");
  for(let phase=2;phase<=5;phase++){await page.clock.runFor(15000);await check(phase);}
+ assert.equal(floodRequests,1,"All page rotations are presentation-only");
+ cycloneClear=true;
+ await page.clock.fastForward(5*60000);
+ await page.locator("#hazardContext").filter({hasText:"No current cyclone warnings"}).waitFor({timeout:15000});
+ assert.equal(await page.locator("#floodWarningRows").isVisible(),true);
+ await page.clock.runFor(20000);
+ assert.equal(await page.locator("#floodWarningRows").isVisible(),true,"Confirmed clear cyclone yields tile to floods");
+ assert.equal(floodRequests,1);
  assert.deepEqual(errors,[]);
  await page.close();
 }finally{await browser.close();await new Promise(r=>server.close(r));}

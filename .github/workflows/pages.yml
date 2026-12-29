@@ -578,6 +578,8 @@ jobs:
             board_model="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-model-v1.js$suffix" || true)"
             board_activation="$(curl -fsSL --max-time 20 "$base/src/qscope-sdcc-activation-v1.js$suffix" || true)"
             board_warning_details="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-warning-details-v1.js$suffix" || true)"
+            board_flood_warnings="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-flood-warning-v1.js$suffix" || true)"
+            board_motion="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-motion-v1.js$suffix" || true)"
             if [[ "$(grep -o 'class="panel"' <<< "$board_html" | wc -l)" -eq 10 ]] &&
                grep -Fq 'id="ddmgActivations"' <<< "$board_html" &&
                grep -Fq 'id="ldmgActivations"' <<< "$board_html" &&
@@ -596,7 +598,14 @@ jobs:
                grep -Fq 'WALLBOARD_ROTATION_MS=15000' <<< "$board_warning_details" &&
                grep -Fq 'const rotationClock=createWallboardRotationClock();' <<< "$board_js" &&
                grep -Fq 'const phase=rotationClock.tick();' <<< "$board_js" &&
-               grep -Fq 'warningDeck.tick();cycloneDeck.tick();showPowerPage(phase);showWindPage(phase);showRainPage(phase);' <<< "$board_js" &&
+               grep -Fq 'warningDeck.tick();presentHazards(phase,{animate:true});showPowerPage(phase);showWindPage(phase);showRainPage(phase);' <<< "$board_js" &&
+               grep -Fq 'id="floodWarningRows"' <<< "$board_html" &&
+               grep -Fq 'id="floodWarningStatus"' <<< "$board_html" &&
+               grep -Fq 'flood-fade-v1' <<< "$board_html" &&
+               grep -Fq 'sharedFloodStore.refresh()' <<< "$board_js" &&
+               grep -Fq 'export function wallboardFloodWarnings' <<< "$board_flood_warnings" &&
+               grep -Fq 'export const WALLBOARD_CROSSFADE_MS=300' <<< "$board_motion" &&
+               grep -Fq 'wallboard-digit-in' <<< "$board_css" &&
                grep -Fq 'rotationPhase:rotationClock.phase' <<< "$board_js" &&
                grep -Fq 'aep-plot' <<< "$board_css" &&
                grep -Fq 'singleProduct:true' <<< "$board_js" &&
