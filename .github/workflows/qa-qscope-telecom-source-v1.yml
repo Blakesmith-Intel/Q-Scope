@@ -1,0 +1,24 @@
+name: Q-Scope telecom public source investigation
+on:
+  pull_request:
+    paths:
+      - 'scripts/probe-qscope-telecom-public-v1.mjs'
+      - '.github/workflows/qa-qscope-telecom-source-v1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-source-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    container: mcr.microsoft.com/playwright:v1.58.2-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned browser library
+        run: npm install --no-save --package-lock=false playwright@1.58.2
+      - name: Inspect provider public requests
+        run: node scripts/probe-qscope-telecom-public-v1.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: telecom-public-source-evidence
+          path: telecom-public-source-evidence.json
