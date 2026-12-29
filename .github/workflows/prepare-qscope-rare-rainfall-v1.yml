@@ -1,11 +1,19 @@
 name: Prepare verified BoM Rare rainfall tables (migration only)
 on:
   push:
-    branches: [main]
-    paths: [scripts/build-bom-rare-rainfall-cells-v1.py, scripts/test-bom-rare-rainfall-cells-v1.py, .github/workflows/prepare-qscope-rare-rainfall-v1.yml]
+    branches: [main, feature/rare-rainfall-catchup-v1]
+    paths:
+      - scripts/build-bom-rare-rainfall-cells-v1.py
+      - scripts/test-bom-rare-rainfall-cells-v1.py
+      - .github/workflows/prepare-qscope-rare-rainfall-v1.yml
   schedule:
     - cron: '40 * * * *'
   workflow_dispatch:
+    inputs:
+      catch_up:
+        description: 'One-off missing-cell catch-up, one request every five seconds'
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -14,42 +22,41 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 14
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
-      - name: Verify strict source parser
+      - name: Verify strict parser and paced collector safeguards
         run: python scripts/test-bom-rare-rainfall-cells-v1.py
       - name: Read conventional catalogue coordinates and current observations only
         run: |
           set -euo pipefail
           git fetch --depth=1 origin radar-ftp-feed
           git show FETCH_HEAD:ifd.json > /tmp/standard.json
-          if git ls-remote --exit-code --heads origin rare-rainfall-reference-v1 >/dev/null; then
-            git fetch --depth=1 origin rare-rainfall-reference-v1
-            git show FETCH_HEAD:rare-rainfall.json > /tmp/rare-existing.json
-          fi
           curl -fsSL --max-time 30 -H 'Origin: https://blakesmith-intel.github.io' 'https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/qld-significant-rainfall' -o /tmp/live.json || rm -f /tmp/live.json
-      - name: Retrieve at most 48 genuine cells with four concurrent requests
+          git fetch --depth=1 origin rare-rainfall-reference-v1
+          git worktree add --detach /tmp/qscope-rare-data FETCH_HEAD
+          git -C /tmp/qscope-rare-data config user.name 'github-actions[bot]'
+          git -C /tmp/qscope-rare-data config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Catch up missing cells or perform bounded hourly maintenance
+        env:
+          CATCH_UP: ${{ github.ref_name == 'feature/rare-rainfall-catchup-v1' || (github.event_name == 'workflow_dispatch' && inputs.catch_up) }}
         run: |
           set -euo pipefail
-          python scripts/build-bom-rare-rainfall-cells-v1.py --standard /tmp/standard.json --stations /tmp/live.json --existing /tmp/rare-existing.json --out /tmp/rare-rainfall.json --max-new 48 --workers 4
-      - name: Publish to isolated data branch (never modify standard IFD, relay or Pages)
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          branch=rare-rainfall-reference-v1
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            git fetch --depth=1 origin "$branch"
-            git switch -C "$branch" FETCH_HEAD
-            # Refuse to publish from a stale base if another process somehow
-            # changed the data branch after retrieving the old catalogue.
-            if [ -f /tmp/rare-existing.json ]; then cmp /tmp/rare-existing.json rare-rainfall.json; else exit 1; fi
-          else
-            git switch --orphan "$branch"
-          fi
-          cp /tmp/rare-rainfall.json rare-rainfall.json
-          git add -f rare-rainfall.json
-          git diff --cached --quiet && exit 0
-          git commit -m "Publish independently verified BoM Rare rainfall references"
-          git push origin "HEAD:refs/heads/$branch"
+          args=(--max-new 48)
+          if [[ "$CATCH_UP" == "true" ]]; then args=(--catch-up --max-new 2500); fi
+          python -u scripts/build-bom-rare-rainfall-cells-v1.py \
+            --standard /tmp/standard.json --stations /tmp/live.json \
+            --existing /tmp/qscope-rare-data/rare-rainfall.json \
+            --out /tmp/qscope-rare-data/rare-rainfall.json \
+            --publish-worktree /tmp/qscope-rare-data \
+            --interval 5 --checkpoint-every 50 "${args[@]}"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          data=json.loads(Path('/tmp/qscope-rare-data/rare-rainfall.json').read_text())
+          print('Final checkpoint',data['coverage'],data.get('collection',{}).get('status','unknown'))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write('### Independently verified Rare reference collection (not a production switch)\n\n')
+              f.write(str(data['coverage'])+'\n\n')
+              f.write('Collection status: '+str(data.get('collection',{}).get('status','unknown'))+'\n')
+          PY
