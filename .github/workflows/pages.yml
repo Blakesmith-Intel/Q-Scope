@@ -584,6 +584,8 @@ jobs:
             board_js="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-v1.js$suffix" || true)"
             board_css="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-v1.css$suffix" || true)"
             board_model="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-model-v1.js$suffix" || true)"
+            board_rare="$(curl -fsSL --max-time 20 "$base/src/context-layers/rainfall-rare-consumers-v1.js$suffix" || true)"
+            board_catalogue="$(curl -fsSL --max-time 20 "$base/src/context-layers/rainfall-rare-catalogue-v1.js$suffix" || true)"
             board_activation="$(curl -fsSL --max-time 20 "$base/src/qscope-sdcc-activation-v1.js$suffix" || true)"
             board_warning_details="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-warning-details-v1.js$suffix" || true)"
             board_flood_warnings="$(curl -fsSL --max-time 20 "$base/src/qscope-wallboard-flood-warning-v1.js$suffix" || true)"
@@ -642,8 +644,13 @@ jobs:
                grep -Fq 'qscope-wallboard-v1.js?v=20261203-hourly-aep-v3' <<< "$board_html" &&
                grep -Fq 'qscope-wallboard-v1.css?v=20261203-hourly-aep-v3' <<< "$board_html" &&
                grep -Fq 'set("aepHourCoverage",h.total?' <<< "$board_js" &&
-               grep -Fq 'qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3' <<< "$board_js" &&
-               grep -Fq 'wet:hourWet,peak:hourRows[0]??null' <<< "$board_model" &&
+               grep -Fq 'qscope-wallboard-model-v1.js?v=20261230-rare-rainfall-v1' <<< "$board_js" &&
+               grep -Fq 'return summariseRareRainfall(data,grid,now);' <<< "$board_model" &&
+               grep -Fq "prepareRareRainfallPeriod(payload,'lastHour',grid,now)" <<< "$board_rare" &&
+               grep -Fq 'rareCount:wet.filter(meets).length' <<< "$board_rare" &&
+               grep -Fq 'unverifiedApprovedRareLocations' <<< "$board_js" &&
+               grep -Fq 'Lady Elliot Island' <<< "$board_catalogue" &&
+               grep -Fq 'Lucinda Point' <<< "$board_catalogue" &&
                grep -Fq '#aep .aep-observed' <<< "$board_css" &&
                grep -Fq 'grid-template-rows:subgrid' <<< "$board_css" &&
                grep -Fq 'id="qscopeMapView" class="view-switch" href="./"' <<< "$board_html" &&
