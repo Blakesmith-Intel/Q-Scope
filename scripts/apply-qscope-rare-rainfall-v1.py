@@ -34,7 +34,7 @@ for name in ("rainfall-rare-table-v1.js","rainfall-rare-consumers-v1.js",
 s=legacy.read_text(encoding="utf-8")
 s=once(s,"qualifiesAepRainfallSnapshot,rainfallBand,rainfallReportingStart,validatedRainfallPayload","qualifiesAepRainfallSnapshot,rainfallReportingStart,validatedRainfallPayload")
 s=once(s,"createSeverityMarkerLayers,rainfallIconPriority","createSeverityMarkerLayers")
-s=span(s,'import {classifyRainfallAep,','import {catchmentForStation,','''import {createRareCatalogue} from "./rainfall-rare-catalogue-v1.js";
+s=span(s,'import {classifyRainfallAep,','import {catchmentForStation,','''import {createRareCatalogue,unverifiedApprovedRareLocations} from "./rainfall-rare-catalogue-v1.js";
 import {prepareRareRainfallPeriod,buildRareRainfallReport,rareMapRows,rareMapDisplay,rareMapPriority,rareRainfallDetail,rareDurationLabel} from "./rainfall-rare-consumers-v1.js";
 import {rareRainfallDisplay} from "./rainfall-rare-table-v1.js";
 ''')
@@ -72,10 +72,21 @@ s=once(s,"buildSignificantRainfallReport(visibleRows,reportMode)","buildRareRain
 s=once(s,'"Notable+ rainfall locations"','"Rare rainfall benchmark locations"')
 s=once(s,"const pending=visibleRows.filter(x=>x.aep?.pending).length;","const unrated=periodModel?.unverified??0;")
 s=once(s,'(reportMode==="aep"&&pending?" · "+pending+" IFD lookups pending":"");','(reportMode==="aep"&&unrated?" · "+unrated+" wet gauges unrated statewide":"");')
+s=once(s,'  reportSummary.textContent=filteringDistrict?','''  if(reportMode==="aep"){
+   const gaps=unverifiedApprovedRareLocations(rareCatalogue.grid);
+   if(gaps.length)reportStatus.textContent+=" · Unverified Rare reference locations: "+gaps.map(g=>g.name+" ("+g.id+")").join(", ");
+  }
+  reportSummary.textContent=filteringDistrict?''')
 s=once(s,'model.total+" stations Notable or rarer, from "+model.observedCount+" stations with 50+ mm"+\n   (model.unknownCount?" · "+model.unknownCount+" unrated/checking":""):','model.total+" stations meeting ≥ 1 in 100 Rare benchmark, from "+model.observedCount+" reporting gauges":')
 s=once(s,'rainfallRarityDisplay(station.aep).short+','rainfallRarityDisplay(station.rare).short+\n      (reportMode==="aep"?" · "+rareDurationLabel(station.rare):"")+')
 s=once(s,'else if(reportMode==="aep"){queueIfdLookups();void loadCatchments();}','else if(reportMode==="aep"){void updateRareCatalogue();void loadCatchments();}')
-s=span(s,"  const records=source?.observations?.[period]??[];","  severityLayers.clear();","""  periodModel=prepareRareRainfallPeriod(source,period,rareCatalogue.grid,now());
+s=span(s,"  const records=source?.observations?.[period]??[];","  severityLayers.clear();","""  const exceptions=document.getElementById("rareReferenceExceptions");
+  if(exceptions){
+   const gaps=unverifiedApprovedRareLocations(rareCatalogue.grid);
+   exceptions.hidden=!gaps.length;
+   exceptions.textContent=gaps.length?"Unverified Rare reference locations: "+gaps.map(g=>g.name+" ("+g.id+")").join(", ")+". Observed totals retained.":"";
+  }
+  periodModel=prepareRareRainfallPeriod(source,period,rareCatalogue.grid,now());
   visibleRows=rareMapRows(periodModel);
 """)
 s=once(s,"rainfallIconPriority(record.aep)","rareMapPriority(record.rare)")
@@ -117,6 +128,7 @@ h=span(h,'        <div class="rainfall-rarity-key"','        \n      </details>\
           <div><i style="background:#d44953"></i><span>1 in 1,000</span><b>0.1%</b><span>AEP</span></div>
           <div><i style="background:#a25ac7"></i><span>1 in 2,000</span><b>0.05%</b><span>AEP</span></div>
           <p>Below 1:100 = below the 1-in-100 published comparison row. Unrated = no verified exact-cell comparison.</p>
+          <p id="rareReferenceExceptions" hidden></p>
           <p>Since 9 am uses the next-longer published duration; fixed 1 h and 24 h use exact rows. <b>Not flood severity.</b></p>
         </div>
 ''')

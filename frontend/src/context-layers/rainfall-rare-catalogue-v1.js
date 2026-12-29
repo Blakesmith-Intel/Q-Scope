@@ -5,6 +5,15 @@ import {RARE_SCHEMA,RARE_SOURCE,verifiedRareCell} from './rainfall-rare-table-v1
 export const RARE_CATALOGUE_URL='https://raw.githubusercontent.com/Blakesmith-Intel/Q-Scope/rare-rainfall-reference-v1/rare-rainfall.json';
 export const RARE_SEED_URL=new URL('../../data/rare-rainfall.json',import.meta.url).href;
 export const RARE_REFRESH_MS=15*60000;
+// Explicitly approved 30 Dec 2026: these two offshore/coastal cells were
+// also absent from the previous IFD inventory. Never assign substitute data.
+export const APPROVED_RARE_REFERENCE_EXCEPTIONS=Object.freeze([
+ Object.freeze({cell:'-24.1125,152.7125',id:'039059',name:'Lady Elliot Island'}),
+ Object.freeze({cell:'-18.5125,146.3875',id:'032141',name:'Lucinda Point'})
+]);
+export function unverifiedApprovedRareLocations(grid){
+ return APPROVED_RARE_REFERENCE_EXCEPTIONS.filter(({cell})=>!verifiedRareCell(cell,grid?.cells?.[cell]));
+}
 export function mergeRareCatalogue(previous,incoming){
  if(incoming?.schema!==RARE_SCHEMA||incoming.source!==RARE_SOURCE||!incoming.cells||typeof incoming.cells!=='object')throw Error('Unverified Rare table catalogue');
  const cells={...(previous?.cells??{})};

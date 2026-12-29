@@ -7,6 +7,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {RARE_ODDS,rareComparisonMinutes} from '../_site/src/context-layers/rainfall-rare-table-v1.js';
+import {unverifiedApprovedRareLocations} from '../_site/src/context-layers/rainfall-rare-catalogue-v1.js';
 import {rainfallWindowMinutes} from '../_site/src/context-layers/rainfall-ifd-aep-v1.js';
 const root=resolve('_site'),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'};
 const grid=JSON.parse(await readFile(root+'/data/rare-rainfall.json','utf8'));
@@ -51,6 +52,7 @@ try{
  assert.deepEqual(await page.locator('#aepHourLegend>div>span').allTextContents(),['1 in 100','1 in 200','1 in 500','1 in 1,000','1 in 2,000']);
  assert.deepEqual(await page.locator('#aepHourLegend>div>b').allTextContents(),Array(5).fill('1 (20%)'));
  assert.equal(await page.locator('#aepLegend>div').count(),5);
+ for(const gap of unverifiedApprovedRareLocations(grid))assert.match(await page.locator('#aepStatus').getAttribute('title'),new RegExp(gap.name));
  for(const [width,height] of [[1920,1080],[1363,768],[1280,720],[2560,1440],[390,844]]){
   await page.setViewportSize({width,height});
   const clipped=await page.evaluate(()=>{
@@ -90,6 +92,10 @@ try{
  await map.locator('#openRainfallAepReport').click();
  await map.waitForFunction(()=>document.querySelector('#significantRainfallReportSummary').textContent.includes('5 stations meeting'));
  assert.equal(await map.locator('#significantRainfallReportRows li').count(),5);
+ for(const gap of unverifiedApprovedRareLocations(grid)){
+  assert.match(await map.locator('#rareReferenceExceptions').textContent(),new RegExp(gap.name));
+  assert.match(await map.locator('#significantRainfallReportStatus').textContent(),new RegExp(gap.name));
+ }
  const download=map.waitForEvent('download');await map.locator('#exportSignificantRainfallReport').click();const file=await download;
  const exported=await readFile(await file.path(),'utf8');assert.match(exported,/Official BoM Rare depth table/);assert.match(exported,/1 h published row/);
  assert(!requests.some(x=>x.includes('/qld-ifd-point')||x.includes('/ifd.json')));

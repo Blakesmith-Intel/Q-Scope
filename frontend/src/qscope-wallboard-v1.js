@@ -6,7 +6,7 @@ import {loadFloodRoadClosures} from "./context-layers/flood-road-closures-v1.js"
 import {ROAD_OWNERSHIP_SCHEMA} from "./context-layers/road-ownership-report-v1.js";
 import {createRiverGaugeLayer} from "./context-layers/river-gauge-wallboard-v1.js?v=20261120-history-v4";
 import {DEFAULT_RIVER_GAUGE_REFRESH_MS} from "./context-layers/river-gauges-v1.js";
-import {createRareCatalogue} from "./context-layers/rainfall-rare-catalogue-v1.js";
+import {createRareCatalogue,unverifiedApprovedRareLocations} from "./context-layers/rainfall-rare-catalogue-v1.js";
 import {rainfallReportingStart,validatedRainfallPayload} from "./context-layers/significant-rainfall-source-v1.js?v=20261126-rollover-v1";
 import {SIGNIFICANT_RAINFALL_RELAY,SIGNIFICANT_RAINFALL_REFRESH_MS} from "./context-layers/significant-rainfall-operational-v1.js";
 import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observations-operational-v1.js";
@@ -320,9 +320,11 @@ function renderRain(){
  health("rainStatus",partial?"warning":"ok",partial?"Partial coverage / stale values excluded":"BoM network · includes border gauges",rainAt);
  const aepPartial=partial||s.hourly.stale||!s.hourly.total;
  const missingRare=s.unverified||s.hourly.unverified;
- health("aepStatus",aepPartial||missingRare?"warning":"ok",
+ const referenceGaps=unverifiedApprovedRareLocations(rareCatalogue.grid);
+ $("aepStatus").title=referenceGaps.length?"Unverified Rare reference locations: "+referenceGaps.map(g=>g.name+" ("+g.id+")").join(", "):"All approved reference exceptions resolved";
+ health("aepStatus",aepPartial||missingRare||referenceGaps.length?"warning":"ok",
   [aepPartial?"Partial coverage / stale values excluded":"BoM Rare depths · longer row since 9 am",
-   missingRare?"Some wet gauges unrated":""].filter(Boolean).join(" · "),rainAt);
+   referenceGaps.length?referenceGaps.length+" reference cells unverified":missingRare?"Some wet gauges unrated":""].filter(Boolean).join(" · "),rainAt);
 }
 task("rain",SIGNIFICANT_RAINFALL_REFRESH_MS,["rainStatus","aepStatus"],async()=>{
  const [data]=await Promise.all([json(SIGNIFICANT_RAINFALL_RELAY),rareCatalogue.refresh()]);
