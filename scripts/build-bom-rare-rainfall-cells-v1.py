@@ -5,7 +5,6 @@ Migration only: the standard IFD catalogue remains untouched. Never derive
 rare depths from standard IFDs, neighbouring cells, intensities or coefficients.
 """
 import argparse
-import concurrent.futures
 import datetime as dt
 import html
 import json
@@ -13,6 +12,11 @@ import math
 import re
 import urllib.parse
 import urllib.request
+import urllib.error
+import email.utils
+import time
+import subprocess
+import os
 from pathlib import Path
 
 BASE = "https://www.bom.gov.au/water/designRainfalls/revised-ifd/"
@@ -93,22 +97,24 @@ def fetch_point(lat,lon):
     return {"latitude":lat,"longitude":lon,"referenceUrl":url,"sourceBaseline":SOURCE,
         "verifiedUtc":dt.datetime.now(dt.timezone.utc).isoformat(),"issuedText":clean(stamp[1]) if stamp else None,
         "depthsMmByMinutes":depths}
-def main():
-    p=argparse.ArgumentParser()
-    p.add_argument("--standard",required=True)
-    p.add_argument("--stations")
-    p.add_argument("--existing")
-    p.add_argument("--out",required=True)
-    p.add_argument("--max-new",type=int,default=48)
-    p.add_argument("--workers",type=int,default=4)
-    a=p.parse_args()
-    standard=json.loads(Path(a.standard).read_text())
-    if standard.get("schema")!="StormTrackerBoM2016IFDCellsV1" or not standard.get("cells"):raise ValueError("Expected existing exact-cell catalogue")
-    source={k:(v["latitude"],v["longitude"],0) for k,v in standard["cells"].items() if key(v["latitude"],v["longitude"])==k}
-    # Prioritise wet current gauges, including any not yet in the standard catalogue.
+# COLLECTION_IMPLEMENTATION
+
+# The same parser/coordinates are used for scheduled maintenance and the
+# one-off catch-up. No alternative source, interpolation or IFD fallback.
+UTC=dt.timezone.utc
+def iso(t):return t.isoformat()
+def parse_utc(t):return dt.datetime.fromisoformat(t).astimezone(UTC)
+
+def read_source(standard,obs=None):
+    if standard.get("schema")!="StormTrackerBoM2016IFDCellsV1" or not standard.get("cells"):
+        raise ValueError("Expected existing exact-cell catalogue")
+    source={}
+    for k,v in standard["cells"].items():
+        if key(v["latitude"],v["longitude"])!=k:
+            raise ValueError("Conventional catalogue coordinate/key mismatch")
+        source[k]=(v["latitude"],v["longitude"],0)
     wet=set()
-    if a.stations and Path(a.stations).is_file():
-        obs=json.loads(Path(a.stations).read_text())
+    if obs is not None:
         if obs.get("format")!="StormTrackerSignificantRainfallV1":raise ValueError("Invalid observations")
         for rows in obs.get("observations",{}).values():
             for x in rows:
@@ -117,31 +123,150 @@ def main():
                 k=key(lat,lon)
                 if mm>0:wet.add(k)
                 if k not in source or mm>source[k][2]:source[k]=(lat,lon,mm)
-    existing=json.loads(Path(a.existing).read_text()) if a.existing and Path(a.existing).is_file() else {"schema":SCHEMA,"cells":{}}
-    if existing.get("schema")!=SCHEMA or not isinstance(existing.get("cells"),dict):raise ValueError("Invalid separate Rare catalogue")
+    return source,wet
+
+def catalog_cells(existing):
+    if existing.get("schema")!=SCHEMA or not isinstance(existing.get("cells"),dict):
+        raise ValueError("Invalid separate Rare catalogue")
     cells=dict(existing["cells"])
     for k,v in cells.items():
-        if v.get("sourceBaseline")!=SOURCE or key(v["latitude"],v["longitude"])!=k:raise ValueError("Unverified retained cell")
+        if v.get("sourceBaseline")!=SOURCE or key(v["latitude"],v["longitude"])!=k:
+            raise ValueError("Unverified retained cell")
         validate_depths(v["depthsMmByMinutes"])
-    now=dt.datetime.now(dt.timezone.utc)
-    missing=sorted((k for k in source if k not in cells),key=lambda k:(-source[k][2],k))
-    # Periodic recheck after filling the catalogue; do not overwrite a cell on failure.
-    outdated=sorted((k for k in cells if k in source and now-dt.datetime.fromisoformat(cells[k]["verifiedUtc"])>=dt.timedelta(days=30)),key=lambda k:cells[k]["verifiedUtc"])
-    cap=min(48,max(0,a.max_new))
-    reserve=1 if missing and outdated and cap>1 else 0
-    candidates=missing[:cap-reserve]+outdated[:(reserve if missing else cap)]
-    def work(k):
-        try:return k,fetch_point(*source[k][:2]),None
-        except Exception as e:return k,None,f"{type(e).__name__}: {str(e)[:150]}"
-    failures=[]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(4,max(1,a.workers))) as ex:
-        for k,result,error in ex.map(work,candidates):
-            if result:cells[k]=result
-            else:failures.append((k,error))
-    result={"schema":SCHEMA,"source":SOURCE,"generatedUtc":now.isoformat(),"durationPolicy":"next-longer-published-standard-duration","cells":cells,
-        "coverage":{"requiredStandardCells":len(standard["cells"]),"verifiedStandardCells":len(set(standard["cells"])&set(cells)),"targetCells":len(source),"verifiedTargetCells":len(set(source)&set(cells)),"wetCells":len(wet),"verifiedWetCells":len(wet&set(cells))}}
-    if not cells:raise SystemExit("No verified Rare cells; do not publish")
+        parse_utc(v["verifiedUtc"])
+    return cells
+
+def retry_after(error,now):
+    # Preserve server-specified delays; a refused/limited request never
+    # results in an immediate retry or another host/transport.
+    h=error.headers.get("Retry-After") if isinstance(error,urllib.error.HTTPError) and error.headers else None
+    when=now+dt.timedelta(minutes=30)
+    if h:
+        try:
+            candidate=now+dt.timedelta(seconds=max(0,int(h))) if h.strip().isdigit() else email.utils.parsedate_to_datetime(h).astimezone(UTC)
+            when=max(when,candidate)
+        except (ValueError,TypeError,OverflowError):
+            pass
+    return when
+
+def collect(standard,obs,existing,*,max_new=48,catch_up=False,interval=5,checkpoint_every=50,publish=lambda x:None,
+            fetch=fetch_point,clock=lambda:dt.datetime.now(UTC),monotonic=time.monotonic,sleeper=time.sleep):
+    source,wet=read_source(standard,obs)
+    cells=catalog_cells(existing)
+    old=existing.get("collection") or {}
+    now=clock()
+    if old.get("operatorReviewRequired"):
+        print("RARE_COLLECTION_PAUSED: source refusal requires operator review; no requests made")
+        return existing
+    if old.get("nextAllowedUtc") and parse_utc(old["nextAllowedUtc"])>now:
+        print("RARE_COLLECTION_PAUSED: source backoff until",old["nextAllowedUtc"],"; no requests made")
+        return existing
+    failures={k:v for k,v in (old.get("cellFailures") or {}).items() if k in source}
+    def eligible(k):
+        return k not in failures or parse_utc(failures[k]["retryUtc"])<=now
+    missing=sorted((k for k in source if k not in cells and eligible(k)),key=lambda k:(-source[k][2],k))
+    outdated=sorted((k for k in cells if k in source and eligible(k) and now-parse_utc(cells[k]["verifiedUtc"])>=dt.timedelta(days=30)),key=lambda k:cells[k]["verifiedUtc"])
+    cap=min(2500 if catch_up else 48,max(0,max_new))
+    reserve=1 if not catch_up and missing and outdated and cap>1 else 0
+    candidates=missing[:cap-reserve]+([] if catch_up else outdated[:(reserve if missing else cap)])
+    state={"status":"collecting","mode":"catch-up" if catch_up else "maintenance","attemptedThisRun":0,"verifiedThisRun":0,
+           "cellFailures":failures,"nextAllowedUtc":None,"operatorReviewRequired":False,"lastError":None}
     if set(existing["cells"])-set(cells):raise ValueError("Refusing to erase verified references")
-    Path(a.out).write_text(json.dumps(result,separators=(",",":"))+"\n")
-    print("RARE_REFERENCE_COVERAGE",json.dumps(result["coverage"]),"attempted",len(candidates),"successful",len(candidates)-len(failures),"failures",json.dumps(failures[:10]))
+    def snapshot():
+        return {"schema":SCHEMA,"source":SOURCE,"generatedUtc":iso(clock()),"durationPolicy":"next-longer-published-standard-duration","cells":cells,
+                "coverage":{"requiredStandardCells":len(standard["cells"]),"verifiedStandardCells":len(set(standard["cells"])&set(cells)),
+                            "targetCells":len(source),"verifiedTargetCells":len(set(source)&set(cells)),
+                            "wetCells":len(wet),"verifiedWetCells":len(wet&set(cells))},
+                "collection":state}
+    def checkpoint():
+        if not cells:raise ValueError("No verified Rare cells; do not publish")
+        result=snapshot()
+        publish(result)
+        print("RARE_REFERENCE_COVERAGE",json.dumps(result["coverage"]), "attempted",state["attemptedThisRun"],
+              "successful",state["verifiedThisRun"],"status",state["status"],flush=True)
+        return result
+
+    last=None
+    consecutive_invalid=0
+    # Strict serial request cadence. Catch-up retrieves only missing cells;
+    # maintenance can also revalidate old cells without erasing the last good value.
+    for k in candidates:
+        if last is not None:sleeper(max(0,max(5,interval)-(monotonic()-last)))
+        last=monotonic()
+        state["attemptedThisRun"]+=1
+        try:
+            result=fetch(*source[k][:2])
+            if result.get("sourceBaseline")!=SOURCE or key(result["latitude"],result["longitude"])!=k:
+                raise ValueError("Unverified returned cell metadata")
+            validate_depths(result["depthsMmByMinutes"])
+            parse_utc(result["verifiedUtc"])
+            cells[k]=result
+            failures.pop(k,None)
+            state["verifiedThisRun"]+=1
+            consecutive_invalid=0
+        except (urllib.error.URLError,TimeoutError,ConnectionError) as e:
+            state["status"]="paused-source"
+            state["lastError"]=f"{type(e).__name__}: {str(e)[:200]}"
+            state["nextAllowedUtc"]=iso(retry_after(e,clock()))
+            if isinstance(e,urllib.error.HTTPError) and e.code in (401,403):
+                state["operatorReviewRequired"]=True
+            print("::warning title=Rare collection paused::"+state["lastError"],flush=True)
+            break
+        except ValueError as e:
+            # One malformed/nonexistent grid response is not a nil value.
+            # Skip it for now, retain any prior verified cell, never guess it.
+            consecutive_invalid+=1
+            state["lastError"]=str(e)[:200]
+            failures[k]={"error":state["lastError"],"retryUtc":iso(clock()+dt.timedelta(hours=6))}
+            print("::warning title=Rare source cell rejected::"+k+" "+state["lastError"],flush=True)
+            if consecutive_invalid>=3:
+                state["status"]="paused-source"
+                state["nextAllowedUtc"]=iso(clock()+dt.timedelta(minutes=30))
+                break
+        if state["attemptedThisRun"]%checkpoint_every==0:checkpoint()
+    if state["status"]=="collecting":
+        state["status"]="complete" if set(source)<=set(cells) else "partial"
+    return checkpoint()
+
+def publish_snapshot(result,path,worktree=None):
+    # Atomic local replacement. Git checkpoints always use a fast-forward push,
+    # never force or overwrite another publisher. Only the isolated data branch.
+    dest=Path(path);tmp=dest.with_suffix(".tmp")
+    tmp.write_text(json.dumps(result,separators=(",",":"))+"\n",encoding="utf-8")
+    os.replace(tmp,dest)
+    if worktree is None:return
+    wd=Path(worktree).resolve()
+    if dest.resolve()!=wd/"rare-rainfall.json":raise ValueError("Checkpoint destination is not the isolated catalogue file")
+    def git(*args,**kw):return subprocess.run(["git","-C",str(wd),*args],check=True,**kw)
+    git("add","--","rare-rainfall.json")
+    names=git("diff","--cached","--name-only",capture_output=True,text=True).stdout.splitlines()
+    if not names:return
+    if names!=["rare-rainfall.json"]:raise ValueError("Unexpected staged data in checkpoint")
+    git("commit","-m",f"Checkpoint verified BoM Rare reference cells ({result['coverage']['verifiedTargetCells']}/{result['coverage']['targetCells']})")
+    git("push","origin","HEAD:refs/heads/rare-rainfall-reference-v1")
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--standard",required=True)
+    p.add_argument("--stations")
+    p.add_argument("--existing")
+    p.add_argument("--out",required=True)
+    p.add_argument("--max-new",type=int,default=48)
+    p.add_argument("--catch-up",action="store_true")
+    p.add_argument("--interval",type=float,default=5)
+    p.add_argument("--checkpoint-every",type=int,default=50)
+    p.add_argument("--publish-worktree")
+    a=p.parse_args()
+    if a.interval<5 or not math.isfinite(a.interval):p.error("One request at a time, at least 5 seconds between starts")
+    if not 1<=a.checkpoint_every<=100:p.error("Checkpoint every 1–100 attempts")
+    standard=json.loads(Path(a.standard).read_text())
+    obs=json.loads(Path(a.stations).read_text()) if a.stations and Path(a.stations).is_file() else None
+    existing=json.loads(Path(a.existing).read_text()) if a.existing and Path(a.existing).is_file() else {"schema":SCHEMA,"cells":{}}
+    if a.publish_worktree and Path(a.out).resolve()!=Path(a.publish_worktree).resolve()/"rare-rainfall.json":
+        p.error("Only isolated catalogue can be published")
+    # Capture the existing bytes before mutating the checkout. If paused, do not
+    # rewrite the source or attempt to force data through a refused connection.
+    result=collect(standard,obs,existing,max_new=a.max_new,catch_up=a.catch_up,interval=a.interval,
+                   checkpoint_every=a.checkpoint_every,publish=lambda r:publish_snapshot(r,a.out,a.publish_worktree))
+    print("RARE_COLLECTION_FINAL",json.dumps(result["coverage"]),json.dumps({k:v for k,v in result.get("collection",{}).items() if k!="cellFailures"}))
 if __name__=="__main__":main()
