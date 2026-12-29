@@ -83,7 +83,7 @@ export function validLiveFloodIndex(index,now=Date.now()){
 // Mere absence or a failed refresh MUST NOT remove an earlier positive.
 export function reconcileLiveFloodIndex(previous,next,now=Date.now()){
  if(!validLiveFloodIndex(next,now)||previous&&Date.parse(next.checkedUtc)<Date.parse(previous.checkedUtc))return previous??null;
- const entries=next.entries.map(e=>({...e,retained:false,...(e.phase==="final"?{finalCheckedUtc:next.checkedUtc}:{})}));
+ const entries=next.entries.map(e=>({...e,retained:false,observedUtc:next.checkedUtc,...(e.phase==="final"?{finalCheckedUtc:next.checkedUtc}:{})}));
  for(const old of previous?.entries??[]){
   if(entries.some(e=>sameListing(e,old)))continue;
   if(old.phase==="active")entries.push({...old,retained:true});
@@ -117,8 +117,19 @@ export function wallboardFloodWarnings(snapshot,now=Date.now(),index=null){
      !index.entries.some(e=>e.phase==="active"))return base;
   index={...index,status:"partial",entries:index.entries.filter(e=>e.phase==="active").map(e=>({...e,retained:true}))};
  }
- const checkedAt=Date.parse(index.checkedUtc),active=index.entries.filter(e=>e.phase==="active"),
-  finals=index.entries.filter(e=>e.phase==="final"&&!e.retained),groups=FLOOD_SEVERITIES.map(severity=>({severity,entries:[]}));
+ const checkedAt=Date.parse(index.checkedUtc);
+ const snapshotCurrent=floodSnapshotValid(snapshot,now)&&!floodSnapshotDelayed(snapshot,now)&&snapshot.coverage==="current";
+ const active=index.entries.filter(e=>{
+  if(e.phase!=="active")return false;
+  if(!(stale||e.retained)||!snapshotCurrent)return true;
+  // A later explicitly paired final edition from the existing primary
+  // geographic source also resolves a retained live headline.
+  return !Object.entries(snapshot.products??{}).some(([code,p])=>
+   ["FIN","CAN"].includes(p.edition?.phase)&&!Object.keys(p.active??{}).length&&
+   matchesProduct(e,snapshotListing(snapshot,code))&&Date.parse(p.issued)>Date.parse(e.observedUtc??index.checkedUtc));
+ });
+ if(stale&&!active.length&&snapshotCurrent)return base;
+ const finals=index.entries.filter(e=>e.phase==="final"&&!e.retained),groups=FLOOD_SEVERITIES.map(severity=>({severity,entries:[]}));
  let partial=index.status!=="verified",total=0;
  const satisfied=new Set(),represented=new Set();
  const add=(category,e)=>{
@@ -136,6 +147,7 @@ export function wallboardFloodWarnings(snapshot,now=Date.now(),index=null){
    add(g.severity,e);for(const a of matchedActive)satisfied.add(a);represented.add(e.product);continue;
   }
   if(matchedActive.length){represented.add(e.product);continue;} // use the LIVE headline, not stale area severity
+  if(!/^IDQ/.test(e.product)&&!base.delayed&&!e.retained){add(g.severity,e);represented.add(e.product);if(base.partial)partial=true;continue;}
   add(g.severity,{...e,retained:true});represented.add(e.product);partial=true;
  }
  // Preserve the fact of a prior independently issued warning even if its
@@ -154,7 +166,7 @@ export function wallboardFloodWarnings(snapshot,now=Date.now(),index=null){
   const category=a.category??"Current bulletin";
   if(!a.category||a.retained)partial=true;
   add(category,{id:a.url+"\n"+a.title,product:a.code??"BoM Queensland",aac:"",name:a.category?a.catchment:a.title,
-    severity:category,kind:a.kind,scope:"official-listing",retained:!!a.retained,issued:index.checkedUtc,sourceUrl:a.url});
+    severity:category,kind:a.kind,scope:"official-listing",retained:!!a.retained,issued:a.observedUtc??index.checkedUtc,sourceUrl:a.url});
  }
  for(const g of groups)g.entries.sort((a,b)=>a.name.localeCompare(b.name,"en-AU"));
  return {state:total?"active":partial?"unverified":"clear",partial,checkedAt,groups,total,delayed:stale,source:"live-index"};

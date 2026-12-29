@@ -36,6 +36,13 @@ result=wallboardFloodWarnings(empty(),now+25*60000,active);assert.equal(result.s
 const retained=reconcileLiveFloodIndex(active,{...newIndex,checkedUtc:iso(now+60000)},now+60000);assert.equal(retained.status,"partial");assert(retained.entries[0].retained);
 const final=reconcileLiveFloodIndex(retained,{...index,checkedUtc:iso(now+120000)},now+120000);assert.equal(final.status,"verified");assert(final.entries.every(e=>e.phase==="final"));
 assert.equal(wallboardFloodWarnings(empty(),now+120000,final).state,"clear");
+const afterFinal=reconcileLiveFloodIndex(final,{...newIndex,checkedUtc:iso(now+180000)},now+180000);
+assert.equal(wallboardFloodWarnings(snapshot,now+180000,afterFinal).state,"clear","older geographic active must not reappear after confirmed final leaves index");
+const newer={...snapshot,products:{IDQ20705:{...snapshot.products.IDQ20705,issued:iso(now+150000)}}};
+assert.equal(wallboardFloodWarnings(newer,now+180000,afterFinal).state,"active","final tombstone cannot clear a later issue");
+const pairedFinal=empty(now+30*60000);pairedFinal.products.IDQ20705={issued:iso(now+20*60000),edition:{kind:"warning",phase:"FIN",titles:["Final Flood Warning for the Daintree and Mossman Rivers"]},active:{}};
+assert.equal(wallboardFloodWarnings(pairedFinal,now+30*60000,active).state,"clear","later paired final also clears prior stale live headline");
+
 const conflict=parseCurrentQldBoMWarningsIndex(page(major+daintree+heat),{nowMs:now}).floodWarnings;assert.equal(conflict.status,"partial");
 assert.equal(wallboardFloodWarnings(empty(),now,conflict).state,"active");
 const interstate={...snapshot,rows:{...snapshot.rows,"LGA 0":[{...area,product:"IDN36632"}]},products:{IDN36632:{edition:{kind:"warning",titles:["Major Flood Warning for the Daintree and Mossman Rivers"]},active:{x:area}}}};

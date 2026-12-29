@@ -72,7 +72,8 @@ function presentHazards(phase,{animate=false}={}){
    $("hazardIcon").innerHTML=face==="cyclone"?cycloneIcon:floodWarningIcon;
    $("cyclones").dataset.face=face;
   }
-  const message=face==="flood"&&floodWarningModel.total?fmt(floodWarningModel.total)+" issued areas / sites"+(floodWarningModel.partial?" · partial":""):"";
+  const liveListings=floodWarningModel.groups.some(g=>g.entries.some(e=>e.scope==="official-listing"));
+   const message=face==="flood"&&floodWarningModel.total?fmt(floodWarningModel.total)+(liveListings?" bulletins / issued areas":" issued areas / sites")+(floodWarningModel.partial?" · details pending":""):"";
   const note=$("hazardContext"),contextChanged=note.textContent!==message||note.hidden!==!message;
   if(contextChanged){note.textContent=message;note.hidden=!message;}
   const footer=$(face==="cyclone"?"cycloneStatus":"floodWarningStatus");
