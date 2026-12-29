@@ -368,7 +368,9 @@ jobs:
           # release time; no extra Cloudflare requests during rainfall refresh.
           python scripts/test-qscope-ses-rainfall-regions-v1.py
           python scripts/test-qscope-ses-nearest-crossborder-v1.py
-          # Verified complete SES registry retained above.
+          python scripts/test-qscope-ses-live-audit-v1.py
+          # Verified complete SES registry retained above. Independent live sources
+          # are checked weekly/manual/on mapping changes, never here.
           python scripts/apply-rainfall-ses-region-report-v1.py
           python scripts/apply-qscope-ses-nearest-crossborder-v1.py
           node --check _site/src/context-layers/rainfall-ses-region-v1.js
@@ -601,9 +603,11 @@ jobs:
                grep -Fq 'warningDeck.tick();presentHazards(phase,{animate:true});showPowerPage(phase);showWindPage(phase);showRainPage(phase);' <<< "$board_js" &&
                grep -Fq 'id="floodWarningRows"' <<< "$board_html" &&
                grep -Fq 'id="floodWarningStatus"' <<< "$board_html" &&
-               grep -Fq 'flood-fade-v1' <<< "$board_html" &&
+               grep -Fq 'flood-fade-v1-always-rotate-v1' <<< "$board_html" &&
                grep -Fq 'sharedFloodStore.refresh()' <<< "$board_js" &&
                grep -Fq 'export function wallboardFloodWarnings' <<< "$board_flood_warnings" &&
+               grep -Fq 'export function hazardRotation(phase)' <<< "$board_flood_warnings" &&
+               grep -Fq 'hazardRotation(phase)' <<< "$board_js" &&
                grep -Fq 'export const WALLBOARD_CROSSFADE_MS=300' <<< "$board_motion" &&
                grep -Fq 'wallboard-digit-in' <<< "$board_css" &&
                grep -Fq 'rotationPhase:rotationClock.phase' <<< "$board_js" &&

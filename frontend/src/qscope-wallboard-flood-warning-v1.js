@@ -53,12 +53,10 @@ export function wallboardFloodWarnings(snapshot,now=Date.now()){
  for(const g of groups)g.entries.sort((a,b)=>a.name.localeCompare(b.name,"en-AU")||a.id.localeCompare(b.id));
  return {state:entries.size?"active":partial?"unverified":"clear",partial,checkedAt,groups,total:entries.size,delayed};
 }
-// Unknown is not clear. A confirmed clear face leaves the other face in
-// view; if both are clear display a single combined clear summary.
-export function hazardRotation(phase,cyclone,flood){
- const both=cyclone!=="clear"&&flood!=="clear";
- if(both)return {face:phase%2?"flood":"cyclone",pagePhase:Math.floor(phase/2),both};
- return {face:flood==="clear"&&cyclone!=="clear"?"cyclone":"flood",pagePhase:phase,both};
+// Always give both hazards a 15-second face, irrespective of source status.
+// A clear or unverified state changes its own content, never the shared phase.
+export function hazardRotation(phase){
+ return {face:phase%2?"flood":"cyclone",pagePhase:Math.floor(phase/2)};
 }
 
 export function createFloodWarningDeck(root,pager,{documentRef=document,rotationPhase=()=>0,onTransition=fn=>fn()}={}){

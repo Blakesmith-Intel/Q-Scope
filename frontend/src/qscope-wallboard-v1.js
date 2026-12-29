@@ -20,7 +20,7 @@ import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardF
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1";
 import {sharedFloodStore} from "./context-layers/qscope-flood-current-v1.js?v=20261205-flood-v3";
-import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-fade-v1";
+import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-fade-v1-always-rotate-v1";
 import {crossfadeWallboard,cancelWallboardFade,updatePowerCounter} from "./qscope-wallboard-motion-v1.js?v=20261229-flood-fade-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
@@ -32,7 +32,7 @@ const set=(id,value)=>{$(id).textContent=value;};
 const rotationClock=createWallboardRotationClock();
 const fadePanel=(panel,targets,swap)=>crossfadeWallboard($(panel),targets,swap);
 const fadeBody=(panel,swap)=>fadePanel(panel,()=>[$(panel).querySelector(".body")],swap);
-let hazardPagePhase=0,cycloneMode="unverified",floodWarningModel=wallboardFloodWarnings(null),shownHazard="cyclone";
+let hazardPagePhase=0,floodWarningModel=wallboardFloodWarnings(null),shownHazard="cyclone";
 const warningDeck=createStaticWarningDeck($("warningRows"),$("warningPager"),{singleProduct:true,rotationPhase:rotationClock.phase,onTransition:fn=>fadeBody("warnings",fn),onPage:code=>{
  for(const slot of $("warningProductSlots").children){slot.dataset.current=String(slot.dataset.code===code);if(slot.dataset.code===code)slot.setAttribute("aria-current","true");else slot.removeAttribute("aria-current");}
 }});
@@ -57,11 +57,10 @@ function health(id,kind,message,at=0){
  x.footer.dataset.stale=String(kind==="error");
  if(!x.footer.hidden)x.footer.closest(".panel").dataset.stale=String(kind==="error");
 }
-// Independent verified source states select a single fixed tile, with no
-// all-clear inferred from source failure. Alternate pages use half the shared
-// phase so an even number of cyclone or flood pages cannot be skipped.
+// Both hazards always alternate, including verified nil and unverified states.
+// Alternate pages use half the shared phase so no continuation can be skipped.
 function presentHazards(phase,{animate=false}={}){
- const selection=hazardRotation(phase,cycloneMode,floodWarningModel.state);
+ const selection=hazardRotation(phase);
  hazardPagePhase=selection.pagePhase;
  const face=selection.face,changed=face!==shownHazard,deck=face==="cyclone"?cycloneDeck:floodWarningDeck;
  const swap=()=>{
@@ -73,9 +72,7 @@ function presentHazards(phase,{animate=false}={}){
    $("hazardIcon").innerHTML=face==="cyclone"?cycloneIcon:floodWarningIcon;
    $("cyclones").dataset.face=face;
   }
-  const message=face==="cyclone"?(floodWarningModel.state==="clear"?"No current flood warnings or watches":""):
-   [floodWarningModel.total?fmt(floodWarningModel.total)+" issued areas / sites"+(floodWarningModel.partial?" · partial":""):"",
-    cycloneMode==="clear"?"No current cyclone warnings":""].filter(Boolean).join(" · ");
+  const message=face==="flood"&&floodWarningModel.total?fmt(floodWarningModel.total)+" issued areas / sites"+(floodWarningModel.partial?" · partial":""):"";
   const note=$("hazardContext"),contextChanged=note.textContent!==message||note.hidden!==!message;
   if(contextChanged){note.textContent=message;note.hidden=!message;}
   const footer=$(face==="cyclone"?"cycloneStatus":"floodWarningStatus");
@@ -484,7 +481,6 @@ function renderCyclones(){
  }
  const clear=!!cycloneData?.confirmedClear&&!cycloneFetchFailed&&!cards.length&&!indexCards.length;
  const key=JSON.stringify([cards,indexCards,clear,cycloneFetchFailed]);
- cycloneMode=clear?"clear":cards.length||indexCards.length?"active":"unverified";
  if(key!==cycloneRenderKey){if(shownHazard==="cyclone")cancelWallboardFade($("cyclones"));cycloneRenderKey=key;cycloneDeck.set([...cards,...indexCards],clear?"No current cyclone warnings":"Cyclone warning status unverified · awaiting official advice");}
  const partial=cycloneFetchFailed||!cycloneData||cycloneData.adviceStatus!=="active"&&cycloneData.adviceStatus!=="no-active-products"||indexCards.length>0||cards.some(c=>c.groups.some(g=>g.status!=="verified"));
  health("cycloneStatus",clear?"ok":partial?"warning":"ok",clear?"BoM confirmed no current cyclone warnings":cycloneFetchFailed?"Latest advice check incomplete · retained current advice":cards.length?partial?"BoM advice · area coverage incomplete":"BoM current cyclone advice":"Cyclone advice not verified",cycloneCheckedAt);

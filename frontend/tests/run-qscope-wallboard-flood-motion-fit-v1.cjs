@@ -32,7 +32,7 @@ const {createServer}=require('http'),{resolve,extname}=require('path');
   for(const id of ['cycloneRows','cyclonePager','cycloneStatus'])el(id).hidden=true;
   for(const id of ['floodWarningRows','floodWarningPager','floodWarningStatus'])el(id).hidden=false;
   el('hazardHeading').textContent='Flood warnings';
-  el('hazardContext').hidden=false;el('hazardContext').textContent='7 issued areas / sites · No current cyclone warnings';
+  el('hazardContext').hidden=false;el('hazardContext').textContent='7 issued areas / sites';
   for(const id of ['ddmgActivationStatus','ldmgActivationStatus','powerStatus','warningStatus','floodWarningStatus','windStatus','floodStatus','rainStatus','aepStatus','roadStatus']){
    el(id).innerHTML='<span class="health">Illustrative source data · checked 29 Dec, 14:35 AEST</span><span class="countdown"><small>Next check</small><b>12:30</b></span>';
   }
