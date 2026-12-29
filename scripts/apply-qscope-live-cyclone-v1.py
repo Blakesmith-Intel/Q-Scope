@@ -10,7 +10,7 @@ def once(s,a,b):
 
 def update(s):
     s=once(s,'import {validateInternalCycloneSnapshot}\n from "./internal-cyclone-feed-v1.js";',
-      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard,cycloneTrackEdition}\n from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1";\nimport {createCycloneMetEyeOverlay} from "./qscope-cyclone-meteye-v1.js?v=20261227-track-revision-v1";')
+      'import {fetchLiveCycloneSnapshot,cycloneSystemRows,renderCycloneSystemCard,cycloneTrackEdition}\n from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1-ldmg-identity-v1";\nimport {createCycloneMetEyeOverlay} from "./qscope-cyclone-meteye-v1.js?v=20261227-track-revision-v1";')
     s=once(s,'let visibleIds=new Set(),previousIds=new Set();',
       'let visibleIds=new Set(),previousIds=new Set(),liveData=null;')
     s=once(s,'visibleIds.clear();previousIds.clear();systemCards.replaceChildren();',
@@ -310,18 +310,20 @@ def apply(site,front):
     target.write_text(update(target.read_text(encoding="utf-8")),encoding="utf-8")
     for n in ("qscope-cyclone-operational-v1.js","internal-cyclone-feed-v1.js","official-cyclone-track-contract-v1.js","qscope-cyclone-meteye-v1.js"):
         copy2(front/"src"/n,site/"src"/n)
+    (site/"src/context-layers").mkdir(parents=True,exist_ok=True)
+    copy2(front/"src/context-layers/qscope-ldmg-identity-v1.js",site/"src/context-layers/qscope-ldmg-identity-v1.js")
     # Update the cyclone import plus its operational host entry-point cache
     # key so an existing browser cannot reuse the host's previous import.
     host=site/"src/live3d-operational-v9.js"
     code=host.read_text(encoding="utf-8")
     host.write_text(once(code,'./internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1',
-       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-track-revision-20261227-v1'),encoding="utf-8")
+       './internal-cyclone-live-qa-v1.js?v=multi-issued-cyclones-20261030-v1-cyclone-track-revision-20261227-v1-ldmg-identity-v1'),encoding="utf-8")
     page=site/"live3d-operational-v9.html"
     page.write_text(once(page.read_text(encoding="utf-8"),'./src/live3d-operational-v9.js?v=',
-       './src/live3d-operational-v9.js?v=cyclone-track-revision-20261227-v1-'),encoding="utf-8")
+       './src/live3d-operational-v9.js?v=cyclone-track-revision-20261227-v1-ldmg-identity-v1-'),encoding="utf-8")
     index=site/"index.html"
     index.write_text(once(index.read_text(encoding="utf-8"),'live3d-operational-v9.html?v=',
-       'live3d-operational-v9.html?v=cyclone-track-revision-20261227-v1-'),encoding="utf-8")
+       'live3d-operational-v9.html?v=cyclone-track-revision-20261227-v1-ldmg-identity-v1-'),encoding="utf-8")
     for p in (target,host,site/"src/qscope-cyclone-operational-v1.js"):
         subprocess.run(["node","--check",str(p)],check=True)
 

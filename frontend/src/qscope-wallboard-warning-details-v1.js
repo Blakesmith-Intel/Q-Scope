@@ -1,3 +1,4 @@
+import {mappedLdmgNames} from "./context-layers/qscope-ldmg-identity-v1.js?v=20261228-verified-identity-v1";
 // Wallboard text is drawn exclusively from current official product wording
 // and independently verified source-matched polygons; no inferred warnings.
 const clean=v=>String(v??"").replace(/\s+/g," ").trim();
@@ -17,7 +18,7 @@ export function wallboardWarningDetails(code,p,verifiedPolygons,{now=Date.now()}
  const hazards=unique([...(live?p.hazardAssessment?.hazards??[]:[]),...(live?p.hazardAssessment?.highEnd??[]:[]),
   ...w.flatMap(x=>[...(x.hazardAssessment?.hazards??[]),...(x.hazardAssessment?.highEnd??[]),...(x.hazardAssessment?.hazards?.length?[]:String(x.phenomena??"").split(","))])]);
  const highEnd=unique([...(live?p.hazardAssessment?.highEnd??[]:[]),...w.flatMap(x=>x.hazardAssessment?.highEnd??[])]);
- const lg=unique(w.filter(x=>x.ldmgStatus==="verified").flatMap(x=>x.ldmgs??[])).sort();
+ const lg=unique(mappedLdmgNames(w.filter(x=>x.ldmgStatus==="verified").flatMap(x=>x.ldmgs??[]))).sort();
  const dd=unique(w.filter(x=>x.ddmgStatus==="verified").flatMap(x=>x.ddmgs??[])).sort();
  const areaPartial=w.some(x=>x.ldmgStatus!=="verified"||x.ddmgStatus!=="verified");
  const sentences=bulletin?.description.split(/(?<=[.!?])\s+/).map(clean).filter(Boolean)??[];
@@ -98,7 +99,7 @@ export function staticCycloneWarning(row){
  for(const [role,zone,label] of [["warning_area",a.warningZone,"Warning"],["watch_area",a.watchZone,"Watch"]]){
   if(isNilZone(zone))continue;
   const area=row.areaGroups?.[role];
-  for(const [key,status,name] of [["ddmgs","ddmgStatus","DDMG"],["ldmgs","ldmgStatus","LDMG"]])groups.push(group(label+" "+name,area?.[key],area?.[status]??"unavailable"));
+  for(const [key,status,name] of [["ddmgs","ddmgStatus","DDMG"],["ldmgs","ldmgStatus","LDMG"]])groups.push(group(label+" "+name,key==="ldmgs"?mappedLdmgNames(area?.[key]):area?.[key],area?.[status]??"unavailable"));
  }
  return {id:a.productId+(a.adviceNumber?.match(/\d+/)?.[0]?" · Advice "+a.adviceNumber.match(/\d+/)[0]:""),
   header:a.headline||a.title||a.name,url:a.adviceUrl,issued:a.issueUtc,next:compactNextIssue(a.nextAdvice),
@@ -116,7 +117,7 @@ export function createWallboardRotationClock(now=()=>performance.now()){
 // Each panel shows all cards that fit. If several products or unusually long
 // boundary lists exceed the physical panel, automatically page them rather
 // than clip, scroll, shrink to illegible text or silently omit names.
-export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=>Date.now(),interval=WALLBOARD_ROTATION_MS,singleProduct=false,onPage=()=>{},rotationPhase=null}={}){
+export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=>Date.now(),interval=WALLBOARD_ROTATION_MS,singleProduct=false,onPage=()=>{},rotationPhase=null,onTransition=fn=>fn()}={}){
  let records=[],message="Awaiting official BoM verification",pages=[],page=0,due=0,lastHeight=0,lastWidth=0;
  const el=(tag,value,cls)=>{const n=documentRef.createElement(tag);if(value!=null)n.textContent=value;if(cls)n.className=cls;return n;};
  const stamp=ms=>new Date(ms).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";
@@ -218,5 +219,5 @@ export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=
  }
  // The viewport, not the amount of data, determines the display capacity.
  if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(root.clientWidth!==lastWidth||root.clientHeight!==lastHeight||!pages.length)layout();}).observe(root);
- return {set(next,empty){const current=singleProduct?records[page]?.id:null;records=singleProduct?[...new Map(next.map(r=>[r.id,r])).values()]:next;message=empty;page=singleProduct?Math.max(0,records.findIndex(r=>r.id===current)):0;layout();},tick(){if(pages.length<=1)return;if(rotationPhase){if(page!==sharedPage())show();}else if(now()>=due){page=(page+1)%pages.length;show();}}};
+ return {set(next,empty){const current=singleProduct?records[page]?.id:null;records=singleProduct?[...new Map(next.map(r=>[r.id,r])).values()]:next;message=empty;page=singleProduct?Math.max(0,records.findIndex(r=>r.id===current)):0;layout();},reflow:layout,tick({animate=true}={}){if(pages.length<=1)return;const rotate=()=>animate?onTransition(show):show();if(rotationPhase){if(page!==sharedPage())rotate();}else if(now()>=due){page=(page+1)%pages.length;rotate();}}};
 }

@@ -20,3 +20,13 @@ assert.equal(rareRainfallDetail(hourReport.groups.flatMap(g=>g.rows)[0]).duratio
 assert.equal(prepareRareRainfallPeriod(payload,'last24Hours',grid,now).peak.rare.comparisonDurationMinutes,1440);
 const empty=summariseRareRainfall({observations:{}},grid,now);assert.equal(empty.total,0);assert.equal(empty.hourly.total,0);
 console.log('PASS shared Rare report and chart bins, source coverage, exact durations, sub-50 mm Rare bursts, unchanged measured totals, stale/rollover exclusion');
+const {rareMapRows,rareMapDisplay,rareMapPriority}=await import("../src/context-layers/rainfall-rare-consumers-v1.js");
+const {rainfallRareReportExportHtml}=await import("../src/context-layers/rainfall-rare-report-export-v1.js");
+const short=rareMapRows(summary.hourly).find(r=>r.id==="shortburst");
+assert(short);assert.equal(rareMapDisplay(short).amountBand,"Under 50 mm · Rare benchmark met");
+assert(rareMapPriority(short.rare)>0);assert(!rareMapRows(summary.hourly).some(r=>r.id==="wetbelow"));
+const html=rainfallRareReportExportHtml(hourReport.groups,"aep");
+assert.match(html,/shortburst/);assert.match(html,/1 h published row/);assert.match(html,/Official BoM Rare depth table/);assert.match(html,/40\.0 mm/);
+const amountHtml=rainfallRareReportExportHtml(totals.groups,"amount");
+assert(!amountHtml.includes("1 h published row"));assert.match(amountHtml,/120\.0 mm/);
+console.log("PASS Rare map marker eligibility/order, separate under-50 mm amount colour, source-linked report export and untouched amount-only export");

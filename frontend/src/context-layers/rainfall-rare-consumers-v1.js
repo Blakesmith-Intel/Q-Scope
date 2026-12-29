@@ -50,3 +50,16 @@ export function summariseRareRainfall(payload,grid,now=Date.now()){
  const day=prepareRareRainfallPeriod(payload,'since9am',grid,now),hourly=prepareRareRainfallPeriod(payload,'lastHour',grid,now),day24=prepareRareRainfallPeriod(payload,'last24Hours',grid,now);
  return {...day,notable:day.significant.length,peak24:day24.peak,failed:payload?.failed?.length??0,hourly};
 }
+
+// Map presentation shares the precise eligibility and data model with charts.
+export function rareMapPriority(grade){
+ return ({100:2,200:3,500:4,1000:5,2000:6})[grade?.odds]??0;
+}
+export function rareMapRows(model){
+ return [...model.eligible].sort((a,b)=>rareMapPriority(a.rare)-rareMapPriority(b.rare)||a.mm-b.mm||String(a.id).localeCompare(String(b.id)));
+}
+export function rareMapDisplay(record){
+ return {amountColor:record.mm>=100?"#d92d35":record.mm>=50?"#ed871b":"#65b6de",
+ amountBand:record.mm>=100?"100 mm or more":record.mm>=50?"50–99.9 mm":"Under 50 mm · Rare benchmark met",
+ rarity:rareRainfallDisplay(record.rare)};
+}

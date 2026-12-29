@@ -41,7 +41,7 @@ from shutil import copyfile
 site = Path("_site")
 source = Path("frontend/src/context-layers")
 layers = site / "src/context-layers"
-for filename in ("significant-rainfall-source-v1.js", "significant-rainfall-operational-v1.js", "significant-rainfall-report-v1.js", "river-gauge-notable-report-v1.js", "river-crossing-state-v1.js", "agency-source-time-v1.js", "severity-marker-layer-v1.js", "bom-recent-river-history-v1.js", "river-gauge-layer-v1.js", "river-gauge-latest-v1.js", "river-history-request-budget-v1.js", "river-flood-thresholds-v1.js", "river-flood-stages-2026-full-v1.js", "river-gauges-operational-v1.js", "river-flood-signals-v1.js", "river-gauge-coastal-screen-v1.js", "river-official-flood-persistence-v1.js", "river-flood-events-v1.js", "river-gauges-v1.js", "river-gauge-observations-v1.js", "power-outages-v1.js", "power-outages-operational-v1.js", "power-outage-suburb-explorer-v1.js", "power-outage-published-lga-v1.js", "power-outage-lga-ranking-v1.js", "power-outage-suburb-model-v1.js", "outage-lga-spatial-v2.js", "outage-lga-geographic-fallback-v1.js", "incident-lga-model-v1.js", "flood-road-closures-v1.js", "flood-road-closure-filter-v1.js", "road-closure-lga-explorer-v1.js", "road-ownership-report-v1.js", "bom-qld-warning-product-catalogue-v1.js", "bom-warning-cap-source-v1.js", "bom-warning-terrain-imagery-v1.js", "bom-warning-operational-v1.js"):
+for filename in ("significant-rainfall-source-v1.js", "significant-rainfall-operational-v1.js", "significant-rainfall-report-v1.js", "river-gauge-notable-report-v1.js", "river-crossing-state-v1.js", "agency-source-time-v1.js", "severity-marker-layer-v1.js", "bom-recent-river-history-v1.js", "river-gauge-layer-v1.js", "river-gauge-latest-v1.js", "river-history-request-budget-v1.js", "river-flood-thresholds-v1.js", "river-flood-stages-2026-full-v1.js", "river-gauges-operational-v1.js", "river-flood-signals-v1.js", "river-gauge-coastal-screen-v1.js", "river-official-flood-persistence-v1.js", "river-flood-events-v1.js", "river-gauges-v1.js", "river-gauge-observations-v1.js", "power-outages-v1.js", "power-outages-operational-v1.js", "power-outage-suburb-explorer-v1.js", "power-outage-published-lga-v1.js", "power-outage-lga-ranking-v1.js", "power-outage-suburb-model-v1.js", "outage-lga-spatial-v2.js", "outage-lga-geographic-fallback-v1.js", "incident-lga-model-v1.js", "flood-road-closures-v1.js", "flood-road-closure-filter-v1.js", "road-closure-lga-explorer-v1.js", "road-ownership-report-v1.js", "bom-qld-warning-product-catalogue-v1.js", "bom-warning-cap-source-v1.js", "bom-warning-terrain-imagery-v1.js", "bom-warning-operational-v1.js", "qscope-ldmg-identity-v1.js"):
     copyfile(source / filename, layers / filename)
 copyfile(source.parent / "power-outage-suburb-explorer-v1.css", site / "src/power-outage-suburb-explorer-v1.css")
 # Hotfix ONLY the Doppler source transport module, not the sealed playback
@@ -192,7 +192,7 @@ assert data.count(mount_anchor)==1
 data=data.replace(mount_anchor,mount_anchor+'\n'+rain_mount,1)
 
 # Warning imagery remains below measured radar and independent of storm science.
-warnings_import='import {initialiseOfficialBomWarningPolygons} from "./context-layers/bom-warning-operational-v1.js?v=20261112-live-warning-edition-watch-v1-ftp-cap-gis2web-v2";'
+warnings_import='import {initialiseOfficialBomWarningPolygons} from "./context-layers/bom-warning-operational-v1.js?v=20261112-live-warning-edition-watch-v1-ftp-cap-gis2web-v2-ldmg-identity-v1";'
 assert 'initialiseOfficialBomWarningPolygons' not in data
 data=data.replace('import {\n  initialiseOperationalQfdTechnicalRescues\n}',warnings_import+'\nimport {\n  initialiseOperationalQfdTechnicalRescues\n}',1)
 data=data.replace(mount_anchor,mount_anchor+'\ninitialiseOfficialBomWarningPolygons({viewer,CesiumRef:Cesium,getRadarLayer:()=>surfaceLayer,cameraController:mapCamera});',1)
@@ -423,11 +423,17 @@ assert operator_html.count(guide_link_start)==1
 link_start=operator_html.index(guide_link_start)
 link_end=operator_html.index('</a>',link_start)+len('</a>')
 guide_link=operator_html[link_start:link_end]
+faq_link_start='<a id="faqTroubleshootingLink"'
+assert operator_html.count(faq_link_start)==1
+faq_start=operator_html.index(faq_link_start)
+faq_end=operator_html.index('</a>',faq_start)+len('</a>')
+faq_link=operator_html[faq_start:faq_end]
+assert faq_start==link_end
 assert html.count('<header class="dashboard-heading">')==1
-assert html.count('id="operatorGuideLink"')==0
+assert html.count('id="operatorGuideLink"')==0 and html.count('id="faqTroubleshootingLink"')==0
 old_heading='<span>Live weather map</span></div></header>'
 assert html.count(old_heading)==1
-html=html.replace(old_heading,'<span>Live weather map</span></div>'+guide_link+'</header>',1)
+html=html.replace(old_heading,'<span>Live weather map</span></div>'+guide_link+faq_link+'</header>',1)
 html_path.write_text(html,encoding="utf-8")
 
 style_source=Path("frontend/src/single-interface-v1.css").read_text(encoding="utf-8")
