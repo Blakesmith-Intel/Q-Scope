@@ -153,6 +153,29 @@ jobs:
           assert(result,'Production BoM warning edition monitor unavailable: '+lastError);
           console.log('PRODUCTION_QSCOPE_WARNING_EDITIONS_PASS',JSON.stringify(result));
           NODE
+      - name: Verify production current Queensland flood warning index
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const url='https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/qscope-flood-warning-status';
+          const origin='https://blakesmith-intel.github.io';
+          let data,lastError;
+          for(let i=0;i<3;i++){
+            try{
+              const r=await fetch(url,{headers:{Origin:origin},signal:AbortSignal.timeout(20000)});
+              assert.equal(r.status,200);
+              assert.equal(r.headers.get('Access-Control-Allow-Origin'),origin);
+              const d=await r.json();
+              assert.equal(d.schema,'QScopeBoMFloodIndexV1');
+              assert.equal(d.status,'verified','Official source index not fully verified');
+              assert(Date.now()-Date.parse(d.checkedUtc)<20*60000);
+              assert(Array.isArray(d.entries));
+              data=d;break;
+            }catch(e){lastError=e.message;await new Promise(r=>setTimeout(r,5000));}
+          }
+          assert(data,'Current Queensland flood index verification failed: '+lastError);
+          console.log('PRODUCTION_QSCOPE_FLOOD_INDEX_PASS',JSON.stringify(data));
+          NODE
       - name: Verify production flood station reference is fast, available, and explicitly incomplete
         run: |
           node --input-type=module <<'NODE'
@@ -244,4 +267,3 @@ jobs:
         run: node scripts/probe-relay-efficiency-v1.mjs
       - name: Verify significant rainfall route and original BoM station data
         run: node scripts/probe-live-qld-significant-rainfall-v1.mjs
-
