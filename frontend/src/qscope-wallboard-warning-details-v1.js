@@ -117,7 +117,7 @@ export function createWallboardRotationClock(now=()=>performance.now()){
 // Each panel shows all cards that fit. If several products or unusually long
 // boundary lists exceed the physical panel, automatically page them rather
 // than clip, scroll, shrink to illegible text or silently omit names.
-export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=>Date.now(),interval=WALLBOARD_ROTATION_MS,singleProduct=false,onPage=()=>{},rotationPhase=null}={}){
+export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=>Date.now(),interval=WALLBOARD_ROTATION_MS,singleProduct=false,onPage=()=>{},rotationPhase=null,onTransition=fn=>fn()}={}){
  let records=[],message="Awaiting official BoM verification",pages=[],page=0,due=0,lastHeight=0,lastWidth=0;
  const el=(tag,value,cls)=>{const n=documentRef.createElement(tag);if(value!=null)n.textContent=value;if(cls)n.className=cls;return n;};
  const stamp=ms=>new Date(ms).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";
@@ -219,5 +219,5 @@ export function createStaticWarningDeck(root,pager,{documentRef=document,now=()=
  }
  // The viewport, not the amount of data, determines the display capacity.
  if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(root.clientWidth!==lastWidth||root.clientHeight!==lastHeight||!pages.length)layout();}).observe(root);
- return {set(next,empty){const current=singleProduct?records[page]?.id:null;records=singleProduct?[...new Map(next.map(r=>[r.id,r])).values()]:next;message=empty;page=singleProduct?Math.max(0,records.findIndex(r=>r.id===current)):0;layout();},tick(){if(pages.length<=1)return;if(rotationPhase){if(page!==sharedPage())show();}else if(now()>=due){page=(page+1)%pages.length;show();}}};
+ return {set(next,empty){const current=singleProduct?records[page]?.id:null;records=singleProduct?[...new Map(next.map(r=>[r.id,r])).values()]:next;message=empty;page=singleProduct?Math.max(0,records.findIndex(r=>r.id===current)):0;layout();},reflow:layout,tick({animate=true}={}){if(pages.length<=1)return;const rotate=()=>animate?onTransition(show):show();if(rotationPhase){if(page!==sharedPage())rotate();}else if(now()>=due){page=(page+1)%pages.length;rotate();}}};
 }
