@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {RARE_ODDS,RARE_BANDS,verifiedRareCell} from '../_site/src/context-layers/rainfall-rare-table-v1.js';
+import {classifyRareRainfall} from '../_site/src/context-layers/rainfall-rare-table-v1.js';
+import {prepareRareRainfallPeriod,rareMapRows,buildRareRainfallReport} from '../_site/src/context-layers/rainfall-rare-consumers-v1.js';
+import {rainfallMarkerSvg} from '../_site/src/context-layers/significant-rainfall-rare-operational-v1.js';
+import {summariseRain} from '../_site/src/qscope-wallboard-model-v1.js';
+import {rainfallRareReportExportHtml} from '../_site/src/context-layers/rainfall-rare-report-export-v1.js';
+const src=fs.readFileSync('_site/src/live3d-operational-v9.js','utf8'),html=fs.readFileSync('_site/live3d-operational-v9.html','utf8');
+assert.match(src,/significant-rainfall-rare-operational-v1\.js\?v=20261230-rare-v1/);
+assert.doesNotMatch(src,/from\s+"\.\/context-layers\/significant-rainfall-operational-v1\.js/);
+assert.match(html,/Rare AEP report/);
+for(const band of RARE_BANDS)assert(html.includes('background:'+band.color+'"></i><span>'+band.label));
+const grid=JSON.parse(fs.readFileSync('_site/data/rare-rainfall.json','utf8'));
+const entries=Object.entries(grid.cells);assert(entries.length>=2037);
+for(const [key,node] of entries)assert(verifiedRareCell(key,node),key);
+const cell=entries.find(([,n])=>RARE_ODDS.every((o,i)=>i===0||n.depthsMmByMinutes['60'][o]>n.depthsMmByMinutes['60'][RARE_ODDS[i-1]]))[1];
+const issued='2026-12-29T05:10:00Z',now=Date.parse(issued),base={period:'lastHour',latitude:cell.latitude,longitude:cell.longitude,sourceCreatedAt:issued,region:'seast'};
+const hour=RARE_ODDS.map((o,i)=>({...base,id:String(1000+i),name:'fixture '+o,mm:cell.depthsMmByMinutes['60'][o]}));
+hour.push({...base,id:'9998',name:'unrated fixture',mm:100,latitude:-24.1125,longitude:152.7125});
+const payload={observations:{since9am:[],lastHour:hour,last24Hours:[]}};
+const model=prepareRareRainfallPeriod(payload,'lastHour',grid,now);
+const dashboard=summariseRain(payload,grid,now).hourly;
+for(const odds of RARE_ODDS){
+ const m=model.rows.find(r=>r.name==='fixture '+odds);
+ assert.equal(m.rare.odds,odds);
+ assert(rainfallMarkerSvg(m).includes(RARE_BANDS.find(b=>b.odds===odds).color));
+ assert.equal(dashboard.aep.find(r=>r.key===String(odds)).count,model.rows.filter(r=>r.rare.odds===odds).length);
+}
+assert.equal(rareMapRows(model).length,model.eligible.length);
+assert.equal(buildRareRainfallReport(model,'aep').total,dashboard.rareCount);
+assert.match(rainfallRareReportExportHtml(buildRareRainfallReport(model,'aep').groups,'aep'),/Official BoM Rare depth table/);
+const miss=classifyRareRainfall({...base,mm:999,latitude:-21.9875,longitude:155.9875,grid});
+assert.equal(miss.classification,'unrated');
+console.log('PASS actual packaged Rare catalogue, five benchmark colours and grades, map marker/report/export and wallboard parity',grid.coverage);

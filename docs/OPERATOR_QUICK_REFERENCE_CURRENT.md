@@ -6,7 +6,7 @@
 |---|---|
 | Radar & Storm Analysis | Seven genuine five-minute rain scans across 30 minutes when complete, independent Doppler, timeline, playback speed, observed lightning, 3-D and storm tracking. |
 | Severe Weather | Official BoM severe weather/thunderstorm and flood warning/watch polygons, flood gauges, BoM observed wind, AIMS marine context and clickable official cyclone advice/track areas. |
-| Rainfall Observations | Since 9 am AEST, last hour, completed 24 h to 9 am; totals and AEP Notable+ reports by SES region or BoM forecast district; independent AIMS rainfall/report (since 9 am and last hour). |
+| Rainfall Observations | Since 9 am AEST, last hour, completed 24 h to 9 am; totals and Rare AEP benchmark reports by SES region or BoM forecast district; independent AIMS rainfall/report (since 9 am and last hour). |
 | Community Impacts | Road closures, Energex/Ergon power, QFD incidents, consolidated LGA roads/power/water/flood warning report and CSV. |
 
 ## Observed lightning

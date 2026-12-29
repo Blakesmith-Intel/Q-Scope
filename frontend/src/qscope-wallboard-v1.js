@@ -6,7 +6,7 @@ import {loadFloodRoadClosures} from "./context-layers/flood-road-closures-v1.js"
 import {ROAD_OWNERSHIP_SCHEMA} from "./context-layers/road-ownership-report-v1.js";
 import {createRiverGaugeLayer} from "./context-layers/river-gauge-wallboard-v1.js?v=20261120-history-v4";
 import {DEFAULT_RIVER_GAUGE_REFRESH_MS} from "./context-layers/river-gauges-v1.js";
-import {loadPersistedIfdCells} from "./context-layers/rainfall-ifd-aep-v1.js";
+import {createRareCatalogue,unverifiedApprovedRareLocations} from "./context-layers/rainfall-rare-catalogue-v1.js";
 import {rainfallReportingStart,validatedRainfallPayload} from "./context-layers/significant-rainfall-source-v1.js?v=20261126-rollover-v1";
 import {SIGNIFICANT_RAINFALL_RELAY,SIGNIFICANT_RAINFALL_REFRESH_MS} from "./context-layers/significant-rainfall-operational-v1.js";
 import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observations-operational-v1.js";
@@ -15,7 +15,7 @@ import {AIMS_REFRESH_MS,fetchAimsMarine,summariseAims} from "./context-layers/qs
 import {AIMS_RAIN_REFRESH_MS,fetchAimsRainfall,summariseAimsRain} from "./context-layers/qscope-aims-rainfall-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
 import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1-ldmg-identity-v1";
-import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261203-hourly-aep-v3-lga-empty-v1";
+import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261230-rare-rainfall-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1";
@@ -287,49 +287,47 @@ task("aims-rain",AIMS_RAIN_REFRESH_MS,["aimsRainStatus"],async()=>{
  aimsRainData=await fetchAimsRainfall();aimsRainAt=now();renderAimsRain();
 },()=>{aimsRainData=[];aimsRainAt=now();renderAimsRain();});
 
-let grid={schema:"StormTrackerBoM2016IFDCellsV1",source:"BoM verified IFD",cells:loadPersistedIfdCells()},gridAt=0,rainData=null,rainAt=0,rainRenderedDay=null;
+const rareCatalogue=createRareCatalogue({now});
+let rainData=null,rainAt=0,rainRenderedDay=null;
 function clearRain(){set("rainPeak","—");set("rainStation","");metrics("rainRows",[]);pie("aepPie","aepLegend",[]);set("aepTotal","Awaiting since-9-am data");set("aepDayPeak","—");set("aepDayCoverage","No current since-9-am data verified");pie("aepHourPie","aepHourLegend",[]);set("aepHourTotal","Hourly rainfall data unavailable");set("aepHourCoverage","No current hourly data verified");set("aepHourPeak","—");}
-async function getGrid(){
- if(gridAt&&now()-gridAt<15*60000)return;
- gridAt=now();
- try{
-  const g=await json("https://raw.githubusercontent.com/Blakesmith-Intel/StormTracker/radar-ftp-feed/ifd.json",15000);
-  if(g?.schema!=="StormTrackerBoM2016IFDCellsV1"||!g.source?.includes("BoM IFD")||!g.cells)throw Error("Invalid IFD");
-  for(const [key,node] of Object.entries(g.cells)){
-   const old=grid.cells[key];
-   if(!old||Date.parse(node?.verifiedUtc??"")>Date.parse(old?.verifiedUtc??""))grid.cells[key]=node;
-  }
-  grid.source=g.source;
- }catch{/* Existing verified exact-cell cache is retained; no fabricated rarity. */}
+function rarePie(id,legendId,model){
+ // Only verified Rare benchmarks enter these pies; show unverified and
+ // below-comparison coverage separately rather than implying they are rare.
+ const bins=model.aep.filter(r=>!["below","unknown"].includes(r.key));
+ pie(id,legendId,bins);
+ if(!model.rareCount)$(id).setAttribute("aria-label",model.total?"No verified Rare benchmark gauges":"No current rainfall observations");
+}
+function rareCallout(m){
+ if(!m.total)return "Observations unavailable";
+ return fmt(m.rareCount)+" verified Rare · "+fmt(m.unverified)+" unrated";
 }
 function renderRain(){
  if(!rainData)return;
  rainRenderedDay=rainfallReportingStart(now());
- const s=summariseRain(rainData,grid,now());
+ const s=summariseRain(rainData,rareCatalogue.grid,now());
  set("rainPeak",s.peak?s.peak.mm.toFixed(1)+" mm":"—");set("rainStation",s.peak?s.peak.name+" · "+stamp(Date.parse(s.peak.sourceCreatedAt)):"No verified observations");
  metrics("rainRows",[["Gauges reporting",fmt(s.total)],["50+ mm gauges",fmt(s.notable)],["100+ mm gauges",fmt(s.heavy)],["Highest 24h to 9 am",s.peak24?s.peak24.mm.toFixed(1)+" mm":"—"]]);
- pie("aepPie","aepLegend",s.aep);
+ rarePie("aepPie","aepLegend",s);
  set("aepDayPeak",s.peak?s.peak.mm.toFixed(1)+" mm · "+s.peak.name:"—");
- set("aepDayCoverage",s.total?fmt(s.total)+" reporting · "+fmt(s.wet)+" wet gauges":"No current since-9-am observations");
- set("aepTotal",fmt(s.notable)+" gauges ≥50 mm · "+fmt(s.unknown)+" IFD unverified");
- pie("aepHourPie","aepHourLegend",s.hourly.aep);
+ set("aepDayCoverage",s.total?fmt(s.wet)+" wet · "+fmt(s.belowCount)+" below benchmark":"No current since-9-am observations");
+ set("aepTotal",rareCallout(s));
+ rarePie("aepHourPie","aepHourLegend",s.hourly);
  const h=s.hourly;
  set("aepHourPeak",h.peak?h.peak.mm.toFixed(1)+" mm · "+h.peak.name:"—");
- set("aepHourCoverage",h.total?fmt(h.total)+" reporting · "+fmt(h.wet)+" wet gauges":"No current hourly observations");
- set("aepHourTotal",!h.total?"Hourly rainfall unavailable":(h.notable?fmt(h.notable)+" Notable+":"No verified Notable+ rainfall")+" · "+fmt(h.unverified)+" IFD unverified");
- if(h.total&&!h.included){
-  $("aepHourPie").setAttribute("aria-label","No hourly observations meeting chart eligibility");
- }
+ set("aepHourCoverage",h.total?fmt(h.wet)+" wet · "+fmt(h.belowCount)+" below benchmark":"No current hourly observations");
+ set("aepHourTotal",rareCallout(h));
  const partial=s.failed||s.stale||!s.total;
  health("rainStatus",partial?"warning":"ok",partial?"Partial coverage / stale values excluded":"BoM network · includes border gauges",rainAt);
  const aepPartial=partial||s.hourly.stale||!s.hourly.total;
- const missingIfd=s.unknown||s.hourly.unverified;
- health("aepStatus",aepPartial||missingIfd?"warning":"ok",
-  [aepPartial?"Partial coverage / stale values excluded":"BoM design depths · both periods",
-   missingIfd?"Exact-cell IFD unavailable for some gauges":""].filter(Boolean).join(" · "),rainAt);
+ const missingRare=s.unverified||s.hourly.unverified;
+ const referenceGaps=unverifiedApprovedRareLocations(rareCatalogue.grid);
+ $("aepStatus").title=referenceGaps.length?"Unverified Rare reference locations: "+referenceGaps.map(g=>g.name+" ("+g.id+")").join(", "):"All approved reference exceptions resolved";
+ health("aepStatus",aepPartial||missingRare||referenceGaps.length?"warning":"ok",
+  [aepPartial?"Partial coverage / stale values excluded":"BoM Rare depths · longer row since 9 am",
+   referenceGaps.length?referenceGaps.length+" reference cells unverified":missingRare?"Some wet gauges unrated":""].filter(Boolean).join(" · "),rainAt);
 }
 task("rain",SIGNIFICANT_RAINFALL_REFRESH_MS,["rainStatus","aepStatus"],async()=>{
- const [data]=await Promise.all([json(SIGNIFICANT_RAINFALL_RELAY),getGrid()]);
+ const [data]=await Promise.all([json(SIGNIFICANT_RAINFALL_RELAY),rareCatalogue.refresh()]);
  if(data?.format!=="StormTrackerSignificantRainfallV1"||!["since9am","last24Hours","lastHour"].every(k=>Array.isArray(data.observations?.[k])))throw Error("Invalid rainfall source");
  rainData=validatedRainfallPayload(data,rainData);rainAt=now();renderRain();
 },()=>{rainData=null;unavailable(["rainStatus","aepStatus"],clearRain,"BoM rainfall source unavailable");});

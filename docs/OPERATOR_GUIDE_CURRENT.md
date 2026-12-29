@@ -22,7 +22,7 @@ In **Radar & Storm Analysis**, enable **Observed lightning** (off by default). U
 
 ## Rainfall rollover — 26 November correction
 
-At 09:00 AEST, **Since 9 am AEST** starts a new reporting day. Previous-day readings and AEP tags are removed even if the next source refresh fails. During the first hour, an unsupported positive accumulation is withheld rather than carried into the new period or shown as Exceptional. A gauge may temporarily disappear from the rainfall map, AEP/amount reports, export and wallboard: this means coverage or verification is incomplete, not zero rainfall. A corroborated extreme event can still be classified. The independent **24hrs to 9am** total remains the completed reporting-day total. The existing five-minute refresh and local IFD thresholds are unchanged. A source-map issue time is not an individual gauge reading time; cross-check unusual observations with the official BoM gauge information. The consistency screen cannot establish every delayed station reset.
+At 09:00 AEST, **Since 9 am AEST** starts a new reporting day. Previous-day readings and AEP tags are removed even if the next source refresh fails. During the first hour, an unsupported positive accumulation is withheld rather than carried into the new period or shown as meeting a Rare benchmark. A gauge may temporarily disappear from the rainfall map, AEP/amount reports, export and wallboard: this means coverage or verification is incomplete, not zero rainfall. A corroborated extreme event can still be classified. The independent **24hrs to 9am** total remains the completed reporting-day total. The five-minute refresh is unchanged; Rare depth comparisons use the exact local grid and approved published duration. A source-map issue time is not an individual gauge reading time; cross-check unusual observations with the official BoM gauge information. The consistency screen cannot establish every delayed station reset.
 
 ## Operational foundations
 
@@ -47,7 +47,7 @@ Select **Dashboard** in the map toolbar, or open [the direct wallboard URL](http
 | Wind summary | BoM highest gust today since midnight AEST and peak time; alternate AIMS 10-minute mean winds and station pressure with source coverage. | Independent 10 min each |
 | Flood gauges | Current verified station stages, rapid rise, crossings and stale data. Not a road closure count. | 10 min; paced supplementary checks |
 | Rain gauges | BoM 50+/100+ mm, highest current day and completed 24 h; alternate AIMS since 9 am and rolling last hour, independently verified. | BoM 5 min; AIMS 10 min |
-| AEP rainfall | Separate since-9-am 50+ mm and last-hour 50+ mm or Notable+ comparison charts, highest totals and coverage. BoM-only exact-cell benchmarks. | Shared BoM rain 5 min |
+| AEP rainfall | Separate since-9-am and last-hour pie charts count only gauges meeting one of the five verified Rare benchmarks. Each chart shows the highest measured total, wet/below-comparison coverage and separate unrated count; no unavailable gauge counts as Rare. BoM-only exact-cell benchmarks. | Shared BoM rain 5 min |
 | State-controlled road closures by hazard | Distinct unplanned all-traffic closures with verified state-road ownership; unverified ownership excluded/identified. | 5 min events; 10 min ownership checks |
 
 All rotating tiles share one **15-second rotation clock** and a restrained 300 ms content crossfade (none when reduced motion is requested). The Power total rolls changed digits once to a new verified numeric value; unchanged and unavailable totals do not animate. The cyclone/flood tile always alternates its faces every 15 seconds, including when one or both sources confirm no current warnings. Each face independently shows its own verified nil or unverified message. The flood face lists exact source-issued areas or labelled forecast sites by severity, deduplicated across council allocations. Long lists page automatically instead of scrolling. A partial or delayed source retains positive evidence with qualification; missing information is not an all-clear. Flood warning and gauge panels are independent. Other single-page or verified-empty tiles stay static. Source refresh, warning reissues and viewport changes do not restart the presentation clock. The warning page displays one active ID at a time without scrolling; long area lists may be omitted to fit. Look at the source link for complete advice. The two activation panels share the entire left column; posture colours are red (Stand Up), orange (Lean Forward), yellow (Alert), green (Stand Down). A retained positive activation is last reported evidence, not necessarily current. Missing status is not Stand Down or no activation. A joint group with missing, conflicting or differently sourced constituent statuses appears as Posture unverified; the separate records remain source-linked.
@@ -75,7 +75,7 @@ Four **independent top-level expandable sections** are collapsed by default. Ope
 |---|---|---|
 | **Radar & Storm Analysis** | Observed lightning; original radar playback time window; Load selected window, refresh countdown, Play, Latest, frame timeline, playback speed and original source-frame/Doppler status. Original Storm tracking labels switch, Details button, track selection, +90-minute threat cone switch and current-track status. | **Display appearance:** original radar and 3-D opacity sliders. **Track scope:** original primary-radar-only explanation. |
 | **Severe Weather** | Flooding (issued flood warnings and watches); **BoM Severe Weather and Thunderstorm Warnings** switch, four IDQ product choices (21033, 21035, 21037, 21038), Locate, manual refresh, LDMG/DDMG report and normal warning status (including **No current warnings**). **Observed wind:** BoM observed wind gusts, station report and severity legend. **Flood Gauges:** Flood signals switch, report, refresh countdown. **Cyclones:** the original **Show live cyclone forecasts** switch and verification status are visible directly under the heading, beside a compact **Details** expander. Details presents one card for **each** source-confirmed current cyclone, with an independent **Show issued track** checkbox, **Focus [cyclone]** action, original GML product ID, issue/expiry times and a separate link for checking official BoM cyclone warning bulletins. Original Refresh source and source selector/Focusing actions remain available. AIMS marine observations and separately labelled AIMS rainfall/report are available in their operational controls. | **Flood gauge symbols & severity** expands the original rapid-rise, crossing and minor/moderate/major legend. Individual cyclone track maps are independently shown/hidden; the original current-only source details, warning-provenance notes and BoM links remain expandable. |
-| **Rainfall Observations** | **Significant rain** map switch, observation period (**Since 9 am**, **Last hour**, **24hrs to 9am**), refresh countdown and station-source status; **Rainfall totals report** and **AEP Notable+ report** immediately available. | Existing **rainfall colours and local AEP rarity** information, including the annual percentages, remains in its native disclosure. |
+| **Rainfall Observations** | **Significant rain** map switch, observation period (**Since 9 am**, **Last hour**, **24hrs to 9am**), refresh countdown and station-source status; **Rainfall totals report** and **Rare AEP report** immediately available. | Existing **rainfall colours and local AEP rarity** information, including the annual percentages, remains in its native disclosure. |
 | **Community Impacts** | Consolidated LGA report; original **Unplanned road closures**, **Unplanned power outages** and **QFD rescue & assistance** map switches, each retaining its original information cards and council explorers. | Original **QFD jobs symbol legend** disclosure. The quick council report shortcuts remain at the top. |
 
 **Map controls stay outside these four menus.** The primary-radar selector, **Radars** additional-site picker, **Reset view**, **Measure** and compass/map tools remain with the interactive map. The **same original Basemap selector** (Street or Satellite) is now under a compact **Map style** dropdown beside the radar controls, with a small map icon on narrow phones. This moves the existing control rather than introducing a second basemap state.
@@ -102,7 +102,7 @@ Four **independent top-level expandable sections** are collapsed by default. Ope
 
 ## Significant rainfall: amount and how unusual it is
 
-Expand **Rainfall Observations** and enable **Significant rain**. The map shows BoM stations reporting **50 mm or more** for the selected observation period. Tap a rain marker for the **exact total in millimetres**, station name and BoM station number, reporting period, source issue time and official source link.
+Expand **Rainfall Observations** and enable **Significant rain**. The map shows BoM stations reporting **50 mm or more**, plus any sub-50 mm observation that meets a verified Rare benchmark, for the selected observation period. Tap a rain marker for the **exact total in millimetres**, station name and BoM station number, reporting period, source issue time and official source link.
 
 ### Choose the right rainfall period
 
@@ -115,33 +115,35 @@ Expand **Rainfall Observations** and enable **Significant rain**. The map shows 
 **Example:** At 4 am Tuesday, **Since 9 am** covers 9 am Monday through 4 am Tuesday (approximately **19 hours**). At the same time, **24hrs to 9am** describes the completed period ending at 9 am Monday. The filters must not be added together or mistaken for the same clock period.
 
 **What the two parts of the rain marker mean:**
-- **Small orange raindrop:** 50–99.9 mm **measured**. **Small red raindrop:** 100 mm or more **measured**. The droplet carries **no numerical text**; open the marker for the amount.
-- **Attached full-size coloured text label:** How unusual that amount is *locally*, relative to official BoM 2016 design rainfall for the same duration. The label's colour is **not** the measured rainfall colour.
+- **Small orange raindrop:** 50–99.9 mm **measured**. **Small red raindrop:** 100 mm or more **measured**. **Small blue raindrop:** below 50 mm and meets a verified Rare benchmark. The droplet carries **no numerical text**; open the marker for the amount.
+- **Attached full-size coloured text label:** How unusual that amount is *locally*, relative to the exact local BoM 2016 Rare depth table at the stated published comparison duration. The label's colour is **not** the measured rainfall colour.
 
-| Rarity label | Colour | Design rainfall benchmark | Everyday interpretation |
-|---|---|---|---|
-| **Notable** | Green | 20% annual exceedance probability (AEP) | Around 1-in-5 annual chance |
-| **Unusual** | Ochre/yellow | 10% AEP | Around 1-in-10 annual chance |
-| **Rare** | Orange/brown | 5% AEP | Around 1-in-20 annual chance |
-| **Very rare** | Red | 2% AEP | Around 1-in-50 annual chance |
-| **Exceptional** | Purple | 1% AEP | Around 1-in-100 annual chance |
-| **Less rare** | Muted blue/grey | Below the 20% benchmark | Significant mm total, but below the local “Notable” threshold |
-| **Unrated** | Grey | No verified local reference available | **Unknown**, not zero, normal or safe |
+| Rarity label (highest benchmark met) | Colour | AEP |
+|---|---|---|
+| **1 in 100** | Green | 1% |
+| **1 in 200** | Yellow | 0.5% |
+| **1 in 500** | Orange | 0.2% |
+| **1 in 1,000** | Red | 0.1% |
+| **1 in 2,000** | Purple | 0.05% |
+| **Below 1:100** | Muted blue-grey | Below 1-in-100 at the published comparison duration |
+| **Unrated** | Grey | No verified comparison; unknown, not zero |
+
+Since 9 am uses the next-longer published duration when an exact row does not exist (e.g. 4 h observed → 4.5 h comparison); the 1-hour and completed 24-hour products use their exact published rows. No interpolation or neighbouring cells. Below comparison at a rounded-up duration does not establish that the shorter event was non-rare.
 
 **AEP explained:** “1 in 100” means approximately a **1% chance in any given year** of rainfall of at least that design depth for that location and duration. It does **not** mean such rainfall occurs only once every 100 years. **AEP describes rainfall rarity, not flood severity.**
 
 **Source integrity.** Observed totals come directly from the [BoM Queensland Rainfall and River Conditions maps](https://www.bom.gov.au/qld/flood/). Local rarity benchmarks come separately from the [BoM 2016 Design Rainfall system](https://www.bom.gov.au/water/designRainfalls/revised-ifd/?multipoint). The reference catalogue is progressively populated, so some legitimate gauges may temporarily show **Unrated**. Q-SCOPE never substitutes a design rainfall amount for a measured rainfall amount.
 
-**AEP speed:** Previously verified local design-rainfall references are reused automatically when you reopen Q-SCOPE on the same device. Missing locations are checked in the background, starting with the highest recorded rainfall amounts, and their labels update as the Bureau's official reference becomes available. A grey **Checking** label means a lookup is pending; **Unrated** means no verified match is currently available. The exact station location is never changed to make a match. The shared reference catalogue is also updated regularly for other users.
+**Rare reference catalogue:** A verified catalogue is included in the published page and refreshes independently from the source branch. Missing cells are retried by the central paced collector rather than by each operator's browser. An **Unrated** label means no verified exact-cell/period comparison is available. The actual reading and location are retained. The dashboard separately counts unrated wet gauges and never represents them as below benchmark. The two approved reference gaps (Lady Elliot Island 039059 and Lucinda Point 032141, both absent from the old IFD catalogue) are explicitly listed in the Rare legend and report and in the wallboard AEP status tooltip until verified.
 
 **Refresh:** while the rainfall layer is on and the tab is visible, Q-SCOPE checks observations every **5 minutes**. The countdown follows the normal check schedule. The original BoM page may itself update less frequently; always compare source issue times. Station rainfall measurements are automated and may receive limited quality checking.
 
 ### New: on-screen rainfall reports
 
-The two side-by-side report buttons list **all qualifying BoM stations**, not just the labels that are easy to see at the current map zoom. They use the **same verified station IDs, coordinates, observation totals and local IFD ratings** as the map; they do not relocate, merge or suppress gauges. Each report follows the observation-period selector (**Since 9 am**, **Last hour**, or **24hrs to 9am**).
+The two side-by-side report buttons list **all qualifying BoM stations**, not just the labels that are easy to see at the current map zoom. They use the **same verified station IDs, coordinates, observation totals and local Rare benchmarks** as the map; they do not relocate, merge or suppress gauges. Each report follows the observation-period selector (**Since 9 am**, **Last hour**, or **24hrs to 9am**).
 
-1. **Rainfall totals report:** Select **Rainfall totals report** directly beneath the **Significant rain** controls. It sits immediately beside **AEP Notable+ report**. A scrollable report lists **100 mm or more** first, then **50–99.9 mm**. Each section gives a station count and every source-qualified station's name, exact measured total, BoM number, rarity, issue time and verified catchment where available. **Less rare** and **Unrated** stations are included in their measured-amount group.
-2. **Notable+ locations report:** Select **AEP Notable+ report**, immediately beside **Rainfall totals report** beneath the main rainfall controls. The rarity legend remains expandable separately. Stations are grouped **Exceptional (1% AEP), Very rare (2%), Rare (5%), Unusual (10%), Notable (20%)**, in descending rarity. The report includes every station at or above the **Notable** local benchmark **among those currently reporting at least 50 mm**. **Less rare**, **Unrated** and pending IFD assessments are not misrepresented as Notable; the report indicates how many remain unrated/checking.
+1. **Rainfall totals report:** Select **Rainfall totals report** directly beneath the **Significant rain** controls. It sits immediately beside **Rare AEP report**. A scrollable report lists **100 mm or more** first, then **50–99.9 mm**. Each section gives a station count and every source-qualified station's name, exact measured total, BoM number, rarity, issue time and verified catchment where available. **Below 1:100** and **Unrated** stations are included in their measured-amount group.
+2. **Rare benchmark locations report:** Select **Rare AEP report** next to the totals report. All verified gauges meeting or exceeding 1 in 100 are included, even below 50 mm. Each entry shows the highest of the five benchmarks met and actual/published comparison duration; the exported Rare report also links the exact official depth table. Unrated and below-comparison records are excluded from Rare counts and reported separately as coverage.
 3. Use **Group by** to choose SES administrative region (default) or official BoM forecast district, then select a specific region or All. The **Export HTML** action saves the current report, period and region locally without extra source retrieval. Select **Close** or press Escape to return to the map. The report may be opened when the rainfall map layer is off: doing so requests observations without turning on markers. BoM publication may lag the refresh request.
 
 The report window is **read-only**: selecting a category or reviewing a row **does not move the map**, change any station's geographic position, detach the AEP label from its droplet, or alter the original reported totals. Its station counts are based on the chosen period and valid observations, **not the visible map viewport**.
@@ -285,7 +287,7 @@ Enable **AIMS rainfall**, choose **Since 9 am** or **Last hour**, click source-l
 
 ## Which overlapping marker is displayed on top?
 
-Higher severity markers are deliberately drawn in front of lower severity markers, including when flood and rainfall layers are both on. Flood icons progress **major, moderate, minor, rapid rise**; rainfall rarity icons progress **Exceptional, Very rare, Rare, Unusual, Notable**, then Less rare/Unrated. This is only a visual order; actual BoM measurements and flood stages are unchanged.
+Higher severity markers are deliberately drawn in front of lower severity markers, including when flood and rainfall layers are both on. Flood icons progress **major, moderate, minor, rapid rise**; rainfall rarity icons progress **1 in 2,000, 1 in 1,000, 1 in 500, 1 in 200, 1 in 100**, then Below 1:100/Unrated. This is only a visual order; actual BoM measurements and flood stages are unchanged.
 
 
 ## Historical record

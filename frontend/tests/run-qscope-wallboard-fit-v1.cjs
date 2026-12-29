@@ -1,12 +1,12 @@
 const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/strict');
 (async()=>{
  const html=fs.readFileSync('frontend/dashboard.html','utf8').replace(/<link rel="stylesheet"[^>]*>/,'<style>'+fs.readFileSync('frontend/src/qscope-wallboard-v1.css','utf8')+'</style>').replace(/<script type="module"[^>]*><\/script>/,'');
- const browser=await chromium.launch({headless:true,channel:'chrome',args:['--no-sandbox']});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.QSCOPE_CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:1363,height:768}});
  await page.setContent(html);
  await page.evaluate(()=>{
   const set=(id,text)=>document.getElementById(id).textContent=text;
-  for(const id of ['ddmgActivationStatus','ldmgActivationStatus','powerStatus','warningStatus','cycloneStatus','windStatus','floodStatus','rainStatus','aepStatus','roadStatus'])document.getElementById(id).innerHTML='<span class="health">'+(id==='aepStatus'?'BoM design depths · both periods · Exact-cell IFD unavailable for some gauges · checked 28 Dec, 14:17 AEST':'Energex / Ergon only · checked 28 Dec, 14:17 AEST')+'</span><span class="countdown"><small>Next refresh</small><b>04:55</b></span>';
+  for(const id of ['ddmgActivationStatus','ldmgActivationStatus','powerStatus','warningStatus','cycloneStatus','windStatus','floodStatus','rainStatus','aepStatus','roadStatus'])document.getElementById(id).innerHTML='<span class="health">'+(id==='aepStatus'?'BoM Rare depths · longer row since 9 am · Some wet gauges unrated · checked 28 Dec, 14:17 AEST':'Energex / Ergon only · checked 28 Dec, 14:17 AEST')+'</span><span class="countdown"><small>Next refresh</small><b>04:55</b></span>';
   // Dense rain fixture exercises a long station name, its timestamp, all
   // four operational metrics, and larger totals than today's values.
   set('rainPeak','386.0 mm');
@@ -20,9 +20,9 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/s
   document.getElementById('powerLgaEmpty').hidden=true;
   bars('powerLgaRows',['Northern Peninsula Area Regional','Torres Strait Island Regional','Wujal Wujal Aboriginal Shire','Cherbourg Aboriginal Shire','Central Highlands Regional']);
   set('aepDayPeak','136.0 mm · Wallaman Escarpment');set('aepHourPeak','100.8 mm · Mossman Treatment Plant');
-  set('aepDayCoverage','1,823 reporting · 1,234 wet gauges');set('aepHourCoverage','1,229 reporting · 1,234 wet gauges');
-  set('aepTotal','999 gauges ≥50 mm · 999 IFD unverified');set('aepHourTotal','No verified Notable+ rainfall · 999 IFD unverified');
-  const labels=['Below 20% AEP','Notable · 20%','Unusual · 10%','Rare · 5%','Very rare · 2%','Exceptional · 1%','IFD unverified'];
+  set('aepDayCoverage','1,823 wet · 1,234 below benchmark');set('aepHourCoverage','1,229 wet · 1,234 below benchmark');
+  set('aepTotal','999 verified Rare · 999 unrated');set('aepHourTotal','0 verified Rare · 999 unrated');
+  const labels=['1 in 100','1 in 200','1 in 500','1 in 1,000','1 in 2,000'];
   for(const id of ['aepLegend','aepHourLegend'])document.getElementById(id).innerHTML=labels.map((label,i)=>'<div><i style="background:#ac76b3"></i><span>'+label+'</span><b>'+(i===0?'1,234 (100%)':'0 (0%)')+'</b></div>').join('');
   for(const id of ['aepPie','aepHourPie'])document.getElementById(id).style.background='conic-gradient(#39734e 0% 40%, #ac76b3 40% 100%)';
  });
@@ -37,7 +37,7 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/s
     return {aep:[a.clientHeight,a.scrollHeight],power:[p.clientHeight,p.scrollHeight],aepContents:bounds(a,[...a.querySelectorAll('.legend>div,.callout,.aep-observed,.pie')]),powerContents:bounds(p,[...page.querySelectorAll('.barline,.hero,.note,h3')]),pie:Math.round(rect(plot).height),legendRows:legend.children.length,lgas:document.querySelector('#powerLgaRows').children.length};
    });
    console.log(width,height,idx,JSON.stringify({...data,aepContents:data.aepContents.filter(i=>i.clipped),powerContents:data.powerContents.filter(i=>i.clipped)}));
-   assert.equal(data.legendRows,7);assert.equal(data.lgas,5);
+   assert.equal(data.legendRows,5);assert.equal(data.lgas,5);
    assert.deepEqual(data.aepContents.filter(i=>i.clipped),[],`AEP bounds at ${width}×${height}`);
    assert.deepEqual(data.powerContents.filter(i=>i.clipped),[],`Power page ${idx} at ${width}×${height}`);
    assert(data.aep[1]<=data.aep[0]+1,`AEP scroll at ${width}×${height}`);
