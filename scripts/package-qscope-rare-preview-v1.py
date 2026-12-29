@@ -105,7 +105,11 @@ def map_html(s):
     s=once(s,'AEP Notable+ report','Rare rainfall report')
     s=s.replace('Show 50+ mm observed rainfall and its local rarity explained','Show 50+ mm gauges and shorter verified Rare rainfall bursts').replace('Show BoM rain gauges reporting at least 50 mm','Show 50+ mm gauges and verified Rare bursts below 50 mm')
     s=once(s,'<strong>Measured rainfall</strong>','<strong>Measured rainfall</strong><span><b style="color:#65b6de">●</b> Under 50 mm · Rare benchmark met</span>')
-    s=section(s,'          <strong>How unusual is it here?</strong>','        </div>\n        <div id="significantRainfallStatus"',
+    legacy=r'<strong>How unusual is it here\?</strong>.*?<p>Less rare = below the 20% benchmark\. Unrated = local comparison unavailable\.</p>'
+    match=re.search(legacy,s,flags=re.S)
+    if not match or s.count('<strong>How unusual is it here?</strong>')!=1:
+        raise ValueError("Expected exactly one original rainfall rarity key")
+    s=s[:match.start()]+(
 '''          <strong>BoM Rare design-depth benchmark</strong>
           <div><i style="background:#39734e"></i><span>1 in 100</span><b>1%</b></div>
           <div><i style="background:#c39b31"></i><span>1 in 200</span><b>0.5%</b></div>
@@ -113,7 +117,7 @@ def map_html(s):
           <div><i style="background:#d44953"></i><span>1 in 1,000</span><b>0.1%</b></div>
           <div><i style="background:#a25ac7"></i><span>1 in 2,000</span><b>0.05%</b></div>
           <p>Observed rainfall compared with a published local depth. An unmatched duration uses the next longer published row. Below comparison is not a flood all-clear; unrated means the reference is unverified.</p>
-''')
+''')+s[match.end():]
     return s.replace("</title>"," — Rare rainfall PREVIEW</title>",1)
 
 def package(site,out,source):
