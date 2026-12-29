@@ -19,10 +19,10 @@ const browser=await chromium.launch({headless:true});
 const codes=["IDQ21033","IDQ21035","IDQ21037","IDQ21038"];
 try{
  const page=await browser.newPage({viewport:{width:1363,height:768}});
- let cycloneClear=false,floodClear=false,floodPartial=false,floodRequests=0,awaitedFloodCheck=null;
+ let cycloneClear=false,floodClear=false,floodPartial=false,floodRequests=0,liveFloodRequests=0,awaitedFloodCheck=null;
  const issued="2026-12-28T04:00:00Z",expiry="2026-12-29T04:00:00Z";
  const floodArea={product:"IDQ20705",aac:"QLD_FW001",description:"Synthetic Herbert River",severity:"Major",kind:"warning",scope:"issued-area-applicability",issued,expiry,retained:false};
- const snapshot={schema:"qscope-flood-current-v1",operational:true,checkedUtc:"2026-12-28T05:00:00Z",coverage:"current",rows:Object.fromEntries(Array.from({length:78},(_,i)=>["LGA "+i,i<3?[floodArea]:[]])),products:{},listedProducts:["IDQ20705"],errors:{}};
+ const snapshot={schema:"qscope-flood-current-v1",operational:true,checkedUtc:"2026-12-28T05:00:00Z",coverage:"current",rows:Object.fromEntries(Array.from({length:78},(_,i)=>["LGA "+i,i<3?[floodArea]:[]])),products:{IDQ20705:{issued,edition:{kind:"warning",titles:["Major Flood Warning for the Synthetic Herbert River"]},active:{x:{...floodArea,type:"river-basin",phase:"UPD"}}}},listedProducts:["IDQ20705"],errors:{}};
  const advisory={productId:"IDQ20023",systemId:"TEST_SYSTEM",name:"Synthetic Cyclone",headline:"Synthetic cyclone warning",title:"Synthetic tropical cyclone advice",issueUtc:issued,expiresUtc:expiry,
    sourceUrl:"https://www.bom.gov.au/fwo/IDQ20023.xml",sourceSha256:"a".repeat(64),adviceUrl:"https://www.bom.gov.au/warning/tropical-cyclone-advice/IDQ20023",trackMapUrl:"https://www.bom.gov.au/fwo/IDQ65002.png",
    adviceNumber:"1",nextAdvice:"By 11:00 am AEST.",warningZone:"Example zone",watchZone:"None.",cancelledZone:"None.",intensity:"Category 1",location:"Example",movement:"Example",details:[],impacts:["Heavy rainfall."],recommendedAction:[]};
@@ -31,7 +31,12 @@ try{
   const url=route.request().url();
   if(url.startsWith(origin+"/"))return route.continue();
   if(url.includes("/bom-cyclone-products"))return route.fulfill({json:{schema:"stormtracker-internal-cyclone-source-v1",generatedUtc:awaitedFloodCheck??"2026-12-28T05:00:00Z",adviceComplete:true,adviceStatus:cycloneClear?"no-active-products":"active",advices:cycloneClear?[]:[advisory]},headers:{"Access-Control-Allow-Origin":"*"}});
-  if(url.includes("/flood-data-v1/flood-current.json")){floodRequests++;return route.fulfill({json:{...snapshot,checkedUtc:(awaitedFloodCheck??snapshot.checkedUtc),coverage:floodPartial?"partial":"current",rows:floodClear?Object.fromEntries(Object.keys(snapshot.rows).map(name=>[name,[]])):snapshot.rows,listedProducts:floodClear?[]:snapshot.listedProducts},headers:{"Access-Control-Allow-Origin":"*"}});}
+  if(url.includes("/qscope-flood-warning-status")){
+   liveFloodRequests++;
+   const row={title:(floodClear?"Final":"Major")+" Flood Warning for the Synthetic Herbert River",kind:"warning",phase:floodClear?"final":"active",category:floodClear?null:"Major",catchment:"Synthetic Herbert River",code:"IDQ20705",url:"https://www.bom.gov.au/qld/warnings/flood/test.shtml"};
+   return route.fulfill({json:{schema:"QScopeBoMFloodIndexV1",source:"https://www.bom.gov.au/qld/warnings.shtml",checkedUtc:awaitedFloodCheck??snapshot.checkedUtc,status:floodPartial?"partial":"verified",entries:[row]},headers:{"Access-Control-Allow-Origin":"*"}});
+  }
+  if(url.includes("/flood-data-v1/flood-current.json")){floodRequests++;return route.fulfill({json:{...snapshot,checkedUtc:(awaitedFloodCheck??snapshot.checkedUtc),coverage:floodPartial?"partial":"current",rows:snapshot.rows,listedProducts:snapshot.listedProducts},headers:{"Access-Control-Allow-Origin":"*"}});}
   if(url.includes("/bom-official-warning-polygons"))return route.fulfill({json:{schema:"StormTrackerOfficialBoMWarningPolygonsV1",status:"partial-source-unavailable",warnings:[],products},headers:{"Access-Control-Allow-Origin":"*"}});
   return route.abort();
  });
@@ -58,7 +63,7 @@ try{
  await page.locator("#floodWarningRows").getByText("Synthetic Herbert River").waitFor({timeout:10000});
  assert.equal(await page.locator("#floodWarningRows a").count(),1,"LGA allocations must not multiply warning");
  for(let phase=2;phase<=5;phase++){await page.clock.runFor(15000);await check(phase);}
- assert.equal(floodRequests,1,"All page rotations are presentation-only");
+ assert.equal(floodRequests,1,"All page rotations are presentation-only");assert.equal(liveFloodRequests,1,"Live flood check does not poll on rotations");
  // A verified clear cyclone still has its own face on the very same clock.
  cycloneClear=true;
  await page.clock.fastForward(5*60000);
@@ -75,18 +80,18 @@ try{
  // When both sources confirm clear, each still has an independent nil message.
  floodClear=true;awaitedFloodCheck="2026-12-28T05:16:00Z";
  await page.clock.fastForward(10*60000);
- await page.locator("#floodWarningRows").getByText("No current flood warnings or watches",{exact:true}).waitFor({timeout:15000});
+ await page.locator("#floodWarningRows").getByText("No current Queensland flood warnings or watches",{exact:true}).waitFor({timeout:15000});
  await check(67);
  assert.equal(floodRequests,2);
  await page.clock.runFor(15000);await check(68);
  await page.locator("#cycloneRows").getByText("No current cyclone warnings",{exact:true}).waitFor({timeout:10000});
  await page.clock.runFor(15000);await check(69);
- await page.locator("#floodWarningRows").getByText("No current flood warnings or watches",{exact:true}).waitFor({timeout:10000});
+ await page.locator("#floodWarningRows").getByText("No current Queensland flood warnings or watches",{exact:true}).waitFor({timeout:10000});
  assert.equal(floodRequests,2);
  // A partial empty flood response must never masquerade as a verified nil.
  floodPartial=true;cycloneClear=false;awaitedFloodCheck="2026-12-28T05:31:00Z";
  await page.clock.fastForward(15*60000);
- await page.locator("#floodWarningRows").getByText("Flood warning status unverified",{exact:true}).waitFor({timeout:15000});
+ await page.locator("#floodWarningRows").getByText("Awaiting current BoM flood update",{exact:true}).waitFor({timeout:15000});
  await check(129);assert.equal(floodRequests,3);
  await page.clock.runFor(15000);await check(130);
  await page.locator("#cycloneRows").getByText("Synthetic cyclone warning").waitFor({timeout:10000});

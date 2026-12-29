@@ -1690,6 +1690,10 @@ async function dispatchRelayRequest(request,env,ctx){
       const sdcc=await import("./sdcc-activation-relay-v1.js");
       return sdcc.relaySDCCActivations(request,incoming,origin,corsHeaders);
     }
+    if (incoming.pathname === "/qscope-flood-warning-status") {
+      const {relayQldFloodWarningIndex}=await import("./bom-warning-qld-current-index-v1.js");
+      return relayQldFloodWarningIndex(request,origin,corsHeaders);
+    }
     if (incoming.pathname === "/bom-official-warning-editions") {
       return relayOfficialBoMWarningEditions(request,origin,corsHeaders);
     }
@@ -1811,4 +1815,3 @@ export default {
       ()=>dispatchRelayRequest(request,env,ctx));
   }
 };
-
