@@ -1,6 +1,6 @@
 # Q-SCOPE — FAQ and troubleshooting
 
-**Edition: 29 December 2026 AEST.** Operator support companion to the [current operator guide](OPERATOR_GUIDE_CURRENT.md).
+**Edition: 30 December 2026 AEST.** Operator support companion to the [current operator guide](OPERATOR_GUIDE_CURRENT.md).
 
 Q-SCOPE is a browser-based situational-awareness viewer. It is not an issuing authority or a dispatch system. A missing, failed or stale data feed is not an all-clear. Where an operational decision depends on the information, consult the issuing authority.
 
@@ -22,11 +22,11 @@ Q-SCOPE is a browser-based situational-awareness viewer. It is not an issuing au
 - **Retained / stale:** Q-SCOPE is showing last-known evidence, not necessarily the current condition.
 - **Updating… / paused:** retrieval is underway or a hidden browser tab has suspended updates.
 
-Wait for the source's normal refresh; if it persists, check the original agency feed and report the source status and time. Do not repeatedly reload the entire application.
+Wait for the source's normal refresh; if it persists, check the original agency feed and report the source status and time. Do not repeatedly reload the entire application. If a new release has been announced, refresh or relaunch once to load the latest build.
 
 ### Why have the dashboard tiles stopped rotating?
 
-Keep the dashboard tab visible and check that the browser has not suspended it. Rotating tiles share a 15-second presentation clock; single-page and verified-empty tiles remain static. Source refreshes are independent. A long warning may omit its area lists to fit; follow its original source link for full advice.
+Keep the dashboard tab visible and check that the browser has not suspended it. Rotating tiles share a 15-second presentation clock. The cyclone/flood tile always alternates, even when both faces show verified nil. Other single-page and verified-empty tiles remain static. Source refreshes are independent. A long warning may omit its area lists to fit; follow its original source link for full advice.
 
 ### Why did closing a menu not remove the mapped data?
 
@@ -58,6 +58,9 @@ Warning text and geometry may publish independently, particularly on a reissue. 
 
 The warning/advice and forecast track are separate products. Missing or unavailable track imagery does not cancel a verified warning. Check the separate advice and track source status, and use the official BoM source. The issued watch/warning area is distinct from the forecast uncertainty extent. An amended track may supersede a previous edition without changing its nominal issue time.
 
+### Why does the flood/cyclone tile alternate when neither hazard is active?
+Both faces rotate on the shared 15-second clock. Each reports confirmed nil only after authoritative current source verification. The flood face independently checks the live Queensland BoM warning summary and the issued geographic snapshot; explicit final notices remove matching older active warnings. It can verify nil when the old empty snapshot is late. If only the bulletin headline is current, it does not infer its severity; genuine source failure is reported as awaiting a current update. The separate flood gauge tile is not a warning count.
+
 ## Radar, lightning and observations
 
 ### Why are fewer than seven rain radar frames available?
@@ -84,11 +87,11 @@ Match the station ID, timestamp and selected period: **Since 9 am AEST**, **Last
 
 ### Why is an AEP label absent or Unrated?
 
-A rainfall measurement can be valid without a verified design-rainfall benchmark for its location and duration. The label is rainfall rarity, not the measured millimetres or a flood warning. The operator guide is the reference for the current accepted AEP method; missing reference coverage is not zero rainfall. AIMS totals are supplementary and excluded from BoM AEP.
+A rainfall measurement can be valid without a verified design-rainfall benchmark for its location and duration. The label is rainfall rarity, not the measured millimetres or a flood warning. The operational table is BoM Rare: 1 in 100, 200, 500, 1,000 and 2,000. These are annual exceedance probability benchmarks, not a prediction of how often an event repeats. Since 9 am uses the next-longer published comparison duration if needed; last-hour and completed 24-hour totals use the exact published rows. Below comparison is not evidence the shorter event was non-rare. All 2,037 previous IFD cells have verified Rare reference data. Lady Elliot Island (039059) and Lucinda Point (032141) were missing previously too; measured totals are retained and the cells are marked Unrated (unverified) until the automatic collector retrieves an exact table. No neighbouring grid or estimate is substituted. Unrated and below benchmark do not enter the Rare pies. AIMS totals are supplementary and excluded from BoM AEP.
 
 ### Why is AIMS wind different from BoM?
 
-AIMS marine stations and BoM stations are independent observations with different sites and timing. AIMS ten-minute mean wind is not the BoM gust; rainfall periods and data quality are also checked separately. Use the [AIMS station portal](https://weather.aims.gov.au/#/overview) for its source measurement.
+The 11 Australian Institute of Marine Science (AIMS) marine monitoring stations and BoM stations are independent observations with different sites and timing. AIMS ten-minute mean wind is not the BoM gust; rainfall periods and data quality are also checked separately. Use the [AIMS station portal](https://weather.aims.gov.au/#/overview) for its source measurement.
 
 ### Why are power outage numbers or the top-five LGA list different?
 

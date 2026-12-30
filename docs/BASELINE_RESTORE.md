@@ -1,26 +1,25 @@
-# Q-SCOPE — restore protocol | 28 December 2026 AEST
+# Q-SCOPE — final restore protocol | 30 December 2026 AEST
 
-Accepted runtime source: `20649f548b14edc1f18e6d8ce3244bce5fab7497` ([PR #407](https://github.com/Blakesmith-Intel/Q-Scope/pull/407)). On 28 December 2026 AEST the operator confirmed the synchronised dashboard looked excellent and reported QPS command's positive acceptance. The 242 frontend regression suites and [reviewed packaged Chromium synchronisation](https://github.com/Blakesmith-Intel/Q-Scope/actions/runs/52246399471) passed. [Original Pages run](https://github.com/Blakesmith-Intel/Q-Scope/actions/runs/52246654020) successfully published the site; its post-publication audit failed because it still required the retired independent Power timer. The public dashboard HTML and both rotation modules were independently byte-matched to the accepted release. The closure workflow corrects only the obsolete audit, then verifies the complete Pages run and seals the exact accepted runtime plus documentation/audit-only changes. The new tag and restore branch are `qscope-2026-12-28` and `restore/qscope-2026-12-28`; verify both before treating the closure as sealed. Historical refs are never moved.
+Accepted operational source: [49394cee](https://github.com/Blakesmith-Intel/Q-Scope/commit/49394cee6236c2b97229b45d7bf2913a2ccd8d0e) (Rare runtime [6e9a642a](https://github.com/Blakesmith-Intel/Q-Scope/pull/417); live flood index relay [f477a193](https://github.com/Blakesmith-Intel/Q-Scope/commit/f477a1932287fd1c4aa38f89f53aced9b6b2246e)). [Pages production and public audit](https://github.com/Blakesmith-Intel/Q-Scope/actions/runs/52553028661), [248 regression suites and packaged Chromium](https://github.com/Blakesmith-Intel/Q-Scope/actions/runs/52551703578), and [relay deployment](https://github.com/Blakesmith-Intel/Q-Scope/actions/runs/52526910691) succeeded. The operator confirmed the live product was performing well and authorised formal closure on 30 December 2026 AEST. The immutable annotated tag `qscope-2026-12-30` and branch `restore/qscope-2026-12-30` identify the exact final documentation-only closure after its guarded successful deployment; verify both references before using the restore point.
 
-**Controlled freeze:** Leave the accepted runtime idle for stability observation. The operator subsequently requested evaluation of a Rare-only rainfall design-table replacement; that is the sole separately scoped pending enhancement, not part of this running baseline. Do not change production rainfall classifications until source, duration and coverage acceptance pass. No unrelated feature, UI, relay, scheduled-source or monitoring changes are authorised. Normal scheduled data retrieval and publication continue.
+**Operational sustainment / feature complete.** The accepted product is frozen against discretionary development. Further changes require demonstrated operational necessity or explicit direction from Command/operator; use reviewed, narrowly scoped changes, regressions and a new restore point. Continue normal source polling, scheduled data publication, hourly Rare retries, and the independent weekly/manual/mapping-change SES audit. A freeze does not freeze incoming data or expiry. No paid or credentialed sources are required. Q-SCOPE is an independent browser situational-awareness viewer, not an official warning, dispatch or decision-making authority.
 
 ## Verify without modifying production
 ```sh
 git fetch origin --tags
-git cat-file -t refs/tags/qscope-2026-12-28
-git rev-parse 'qscope-2026-12-28^{}'
-git rev-parse origin/restore/qscope-2026-12-28
-git diff --name-only 20649f548b14edc1f18e6d8ce3244bce5fab7497 'qscope-2026-12-28^{}'
+git cat-file -t refs/tags/qscope-2026-12-30
+git rev-parse 'qscope-2026-12-30^{}'
+git rev-parse origin/restore/qscope-2026-12-30
+git diff --name-only 49394cee6236c2b97229b45d7bf2913a2ccd8d0e 'qscope-2026-12-30^{}'
 ```
-Confirm the annotated tag and restore branch resolve to the same successful closure commit; its only differences from the accepted runtime SHA above may be README, docs and the Pages verification / 28 December seal workflows. If missing or mismatched, stop; never force or repoint refs.
+The annotated tag and restore branch must identify the same successful closure commit. Only README.md, docs/* and the 30 December seal workflow may differ from the accepted operational source. If either reference is missing or differs, stop; never force or repoint it. Earlier refs remain intact.
 
 ## Restore only with operator authorisation
-1. Branch from the sealed tag, inspect main versus restore state. Preserve approved docs and runtime separately if only runtime is restored.
-2. Rebuild pinned Pages production, run all source/frontend/package/browser checks and validate live source/clock, warning lifecycle, cyclone track amendments, SDCC, AIMS QC, BoM AEP and existing community impact contracts.
-3. Verify independently deployed relay and live data publications separately; never roll back current source observations as if part of a code snapshot.
-4. Restore by reviewed new PR, not reset or forced tag. Deploy and obtain operator visual acceptance. Record exact run IDs and source differences. Ref verification does not constitute a live rollback drill.
+1. Branch from the sealed tag, inspect main versus restore state and confirm exact release provenance. Preserve current documentation separately if only runtime is restored.
+2. Rebuild pinned Pages production. Run full source/frontend/package/browser checks and verify live map, gauge, radar, flood, warnings, SDCC, AIMS, Rare reference coverage and wallboard contracts, including independent source refresh and shared rotation.
+3. Verify independently deployed relay and live data branches separately. Do not roll back current agency observations as if part of the code snapshot. For a verified rollback follow original source policies; no interpolated thresholds or cadence changes.
+4. Restore through a reviewed new PR, never reset main or force a tag. Deploy, verify live bytes, obtain operator acceptance and record exact run IDs and source differences. Ref verification is not a physical disaster recovery drill.
 
-[Operator guide](OPERATOR_GUIDE_CURRENT.md) · [Quick reference](OPERATOR_QUICK_REFERENCE_CURRENT.md) · [Printable quick reference](Q_SCOPE_OPERATOR_QUICK_REFERENCE.pdf) · [Developer handover](DEVELOPMENT_HANDOVER_CURRENT.md) · [Restore instructions](BASELINE_RESTORE.md) · [Release record](RELEASE_NOTES_QSCOPE_20261228.md).
+[Operator guide](OPERATOR_GUIDE_CURRENT.md) · [Operator guide PDF](QScope_Operator_Guide.pdf) · [Quick reference](OPERATOR_QUICK_REFERENCE_CURRENT.md) · [Printable quick reference](Q_SCOPE_OPERATOR_QUICK_REFERENCE.pdf) · [FAQ](Q_SCOPE_FAQ_TROUBLESHOOTING.md) · [FAQ PDF](QScope_FAQ_Troubleshooting.pdf) · [Developer handover](DEVELOPMENT_HANDOVER_CURRENT.md) · [Developer PDF](QScope_Developer_Handover.pdf) · [Restore](BASELINE_RESTORE.md) · [Release record](RELEASE_NOTES_QSCOPE_20261230.md).
 
-## Historical record
-The superseded edition is preserved at the accepted source commit: [archived BASELINE_RESTORE.md](https://github.com/Blakesmith-Intel/Q-Scope/blob/c68e7f016993ee7bb47cfd7148d16ce2b7e00665/docs/BASELINE_RESTORE.md). Earlier release-specific records and existing refs remain unchanged; their instructions do not supersede this edition.
+[Archived 28 December accepted baseline](RELEASE_NOTES_QSCOPE_20261228.md) and [29 December wallboard release record](RELEASE_NOTES_QSCOPE_20261229_WALLBOARD.md) remain historical. Never move previous restore refs.
