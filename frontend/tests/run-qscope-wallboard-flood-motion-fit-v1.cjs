@@ -12,7 +12,7 @@ const {createServer}=require('http'),{resolve,extname}=require('path');
   }catch{if(!res.headersSent)res.writeHead(404);res.end();}
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
- const browser=await chromium.launch({headless:true,channel:'chrome',args:['--no-sandbox']});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.QSCOPE_CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
  const page=await browser.newPage({viewport:{width:1363,height:768}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
@@ -75,19 +75,21 @@ const {createServer}=require('http'),{resolve,extname}=require('path');
  });
  assert(move.snapshot&&move.visible);assert.equal(move.aria,'true');assert.equal(move.ids,0);assert.equal(move.unique,1);assert.equal(move.duration,300);assert.deepEqual(move.dims.slice(0,2),move.dims.slice(2));
  await page.waitForTimeout(450);assert.equal(await page.locator('.wallboard-fade-snapshot').count(),0);
- const digit=await page.evaluate(()=>{
-  const f=window.fixture,p=document.getElementById('powerProviderPage'),n=document.getElementById('powerTotal');
-  p.hidden=false;document.getElementById('powerLgaPage').hidden=true;const first=f.motion.updatePowerCounter(n,'1,586'),same=f.motion.updatePowerCounter(n,'1,586');
-  return {first,same,count:n.querySelectorAll('.power-digit-changed').length,text:n.textContent,previous:n.querySelector('.power-digit-changed')?.dataset.previous};
+ const totals=await page.evaluate(()=>{
+  const p=document.getElementById('powerProviderPage'),n=document.getElementById('powerTotal');
+  p.hidden=false;document.getElementById('powerLgaPage').hidden=true;
+  const state=value=>{n.textContent=value;return {text:n.textContent,children:n.children.length,animations:n.getAnimations({subtree:true}).length};};
+  return ['1,586','1,586','0','—','12,345'].map(state);
  });
- assert.deepEqual(digit,{first:true,same:false,count:1,text:'1,586',previous:'2'});
+ assert.deepEqual(totals,['1,586','1,586','0','—','12,345'].map(text=>({text,children:0,animations:0})));
  await page.emulateMedia({reducedMotion:'reduce'});
  const reduced=await page.evaluate(()=>{
   const f=window.fixture,panel=document.getElementById('power'),n=document.getElementById('powerTotal');
   f.motion.crossfadeWallboard(panel,()=>[panel.querySelector('.body')],()=>{document.getElementById('powerProviderPage').hidden=false;});
-  return {snapshot:!!panel.querySelector('.wallboard-fade-snapshot'),digit:f.motion.updatePowerCounter(n,'1,590'),value:n.textContent};
+  n.textContent='1,590';
+  return {snapshot:!!panel.querySelector('.wallboard-fade-snapshot'),animations:n.getAnimations({subtree:true}).length,value:n.textContent};
  });
- assert.deepEqual(reduced,{snapshot:false,digit:false,value:'1,590'});assert.deepEqual(errors,[]);
- console.log('PASS full wallboard flood fit, all dense areas reachable, restrained 300ms crossfade, unchanged footprint, digit updates, and reduced-motion fallback');
+ assert.deepEqual(reduced,{snapshot:false,animations:0,value:'1,590'});assert.deepEqual(errors,[]);
+ console.log('PASS full wallboard flood fit, all dense areas reachable, restrained 300ms crossfade, unchanged footprint, static power totals and reduced-motion fallback');
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exit(1)});

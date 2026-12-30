@@ -254,7 +254,6 @@
 #power,#warnings,#cyclones,#winds,#rain{position:relative}
 .wallboard-fade-snapshot{pointer-events:none!important;user-select:none!important}
 .wallboard-fade-snapshot *{animation:none!important;transition:none!important}
-.wallboard-fade-snapshot .power-digit-changed::before{display:none!important}
 #cyclones [hidden]{display:none!important}
 #cyclones .hazard-heading-content{display:flex;align-items:center;gap:.55em;min-width:0;width:100%;font:inherit;color:inherit}
 #cyclones .hazard-heading-content #hazardHeading{font:inherit;color:inherit;white-space:normal}
@@ -272,15 +271,4 @@
 .flood-warning-catchments a:hover,.flood-warning-catchments a:focus-visible{text-decoration:underline}
 @media(min-width:1280px) and (max-height:760px){.flood-warning-group{padding:.14em .35em;gap:.06em;font-size:11px}#cyclones .hazard-context{font-size:.69em;padding:.2em .3em}}
 @media(max-width:1279px){#floodWarningRows{overflow:visible}}
-/* Each changed digit rolls once to the verified new value. No animation on
-   unknown -> numeric, unchanged readings, hidden panes or reduced motion. */
-#powerTotal .power-digit,#powerTotal .power-digit-value{font-size:inherit;color:inherit;line-height:inherit}
-#powerTotal .power-digit{position:relative;display:inline-block;overflow:hidden;vertical-align:bottom;height:1.06em}
-#powerTotal .power-digit-value{display:inline-block}
-#powerTotal .power-digit-changed .power-digit-value{animation:wallboard-digit-in 220ms ease-out both}
-#powerTotal .power-digit-changed::before{content:attr(data-previous) / "";position:absolute;inset:0;text-align:center;animation:wallboard-digit-out 220ms ease-in both;pointer-events:none}
-@keyframes wallboard-digit-in{from{transform:translateY(100%);opacity:.3}to{transform:translateY(0);opacity:1}}
-@keyframes wallboard-digit-out{from{transform:translateY(0);opacity:1}to{transform:translateY(-100%);opacity:0}}
-@media(prefers-reduced-motion:reduce){#powerTotal .power-digit-changed .power-digit-value{animation:none}#powerTotal .power-digit-changed::before{display:none;animation:none}}
-
 #floodWarningRows .flood-warning-unverified{color:var(--warn);border-color:#aa8747;background:#352d20}

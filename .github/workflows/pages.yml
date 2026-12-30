@@ -617,7 +617,10 @@ jobs:
                grep -Fq 'export function hazardRotation(phase)' <<< "$board_flood_warnings" &&
                grep -Fq 'hazardRotation(phase)' <<< "$board_js" &&
                grep -Fq 'export const WALLBOARD_CROSSFADE_MS=300' <<< "$board_motion" &&
-               grep -Fq 'wallboard-digit-in' <<< "$board_css" &&
+               grep -Fq 'static-power-total-v1' <<< "$board_html" &&
+               grep -Fq 'set("powerTotal",fmt(report.total.customers))' <<< "$board_js" &&
+               ! grep -Eq 'wallboard-digit-|power-digit' <<< "$board_css" &&
+               ! grep -Fq 'updatePowerCounter' <<< "$board_motion" &&
                grep -Fq 'rotationPhase:rotationClock.phase' <<< "$board_js" &&
                grep -Fq 'aep-plot' <<< "$board_css" &&
                grep -Fq 'singleProduct:true' <<< "$board_js" &&

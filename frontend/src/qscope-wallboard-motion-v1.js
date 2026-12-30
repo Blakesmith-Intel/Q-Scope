@@ -42,29 +42,3 @@ export function crossfadeWallboard(panel,targets,swap){
  }catch{finish();} // unsupported motion must never interrupt presentation
 }
 export function cancelWallboardFade(panel){active.get(panel)?.();}
-
-// Real value changes only, no simulated intermediate numbers. Old digit
-// exists only in a CSS pseudo-element, so textContent and accessible labels
-// immediately report the actual new total. Commas never animate.
-export function updatePowerCounter(node,value,{animate=true,documentRef=document}={}){
- const previous=node.dataset.value??node.textContent;
- value=String(value);
- if(previous===value){node.dataset.value=value;return false;}
- node.dataset.value=value;
- node.setAttribute("aria-label",value);
- const numeric=/^\d{1,3}(?:,\d{3})*$|^\d+$/.test(value);
- const wasNumeric=/^\d{1,3}(?:,\d{3})*$|^\d+$/.test(previous);
- if(!numeric||!wasNumeric||!animate||!canAnimate(node)||node.closest("[hidden]")){node.textContent=value;return false;}
- const oldDigits=previous.replace(/,/g,""),nextDigits=value.replace(/,/g,"");let index=0,changed=false;
- const nodes=[...value].map(char=>{
-  if(char===",")return documentRef.createTextNode(char);
-  const old=oldDigits[oldDigits.length-nextDigits.length+index++];
-  const digit=documentRef.createElement("span");digit.className="power-digit";const valueNode=documentRef.createElement("span");valueNode.className="power-digit-value";valueNode.textContent=char;digit.append(valueNode);
-  if(old!==undefined&&old!==char){digit.dataset.previous=old;digit.classList.add("power-digit-changed");changed=true;
-   const finish=()=>{digit.classList.remove("power-digit-changed");delete digit.dataset.previous;};
-   valueNode.addEventListener("animationend",finish,{once:true});valueNode.addEventListener("animationcancel",finish,{once:true});}
-  return digit;
- });
- node.replaceChildren(...nodes);
- return changed;
-}
