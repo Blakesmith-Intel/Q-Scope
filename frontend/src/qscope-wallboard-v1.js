@@ -21,7 +21,7 @@ import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPa
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1";
 import {sharedFloodStore} from "./context-layers/qscope-flood-current-v1.js?v=20261205-flood-v3";
 import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-live-index-v1";
-import {crossfadeWallboard,cancelWallboardFade,updatePowerCounter} from "./qscope-wallboard-motion-v1.js?v=20261229-flood-fade-v1";
+import {crossfadeWallboard,cancelWallboardFade} from "./qscope-wallboard-motion-v1.js?v=20261230-static-power-total-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
 const $=id=>document.getElementById(id),now=()=>Date.now(),fmt=n=>Number(n).toLocaleString("en-AU");
@@ -229,14 +229,14 @@ function renderPowerLgas(state){
  notice.textContent=display.empty;
  set("powerLgaStatus",display.source+(ranking.at?" · "+stamp(Date.parse(ranking.at)):""));
 }
-function clearPower(){updatePowerCounter($("powerTotal"),"—",{animate:false});set("powerEvents","");bars("powerRows",[]);}
+function clearPower(){set("powerTotal","—");set("powerEvents","");bars("powerRows",[]);}
 task("power",DEFAULT_POWER_OUTAGE_REFRESH_MS,["powerStatus"],async()=>{
  // Start both independent reads on the existing schedule. Neither depends on
  // the other's success, and the council list requires no map geometry.
  const lgaUpdate=wallboardPublishedProviderLga.refresh().then(renderPowerLgas,()=>renderPowerLgas(null));
  try{
  const report=summarisePower(await loadPowerOutages());
- updatePowerCounter($("powerTotal"),fmt(report.total.customers));set("powerEvents",fmt(report.total.outages)+" distinct unplanned incidents · Energex / Ergon only"+(report.partial?" · partial coverage":""));
+ set("powerTotal",fmt(report.total.customers));set("powerEvents",fmt(report.total.outages)+" distinct unplanned incidents · Energex / Ergon only"+(report.partial?" · partial coverage":""));
  bars("powerRows",report.rows.map(r=>({name:r.provider+(r.state==="ok"?"":" · "+r.state),count:r.state==="unavailable"?null:r.customers})));
  health("powerStatus",report.partial?"warning":"ok",report.partial?"Partial provider coverage · verified subtotal only":"Energex / Ergon only",now());
  }finally{await lgaUpdate;}

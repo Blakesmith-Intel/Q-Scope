@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {wallboardFloodWarnings,hazardRotation,FLOOD_SEVERITIES,FLOOD_WARNING_REFRESH_MS} from '../src/qscope-wallboard-flood-warning-v1.js';
-import {WALLBOARD_CROSSFADE_MS,updatePowerCounter,crossfadeWallboard} from '../src/qscope-wallboard-motion-v1.js';
+import {readFileSync} from "node:fs";
+import {WALLBOARD_CROSSFADE_MS,crossfadeWallboard} from '../src/qscope-wallboard-motion-v1.js';
 const now=Date.parse('2026-12-29T05:00:00Z'),issued=new Date(now-3600000).toISOString(),expiry=new Date(now+3600000).toISOString();
 const empty=()=>({schema:'qscope-flood-current-v1',operational:true,checkedUtc:new Date(now).toISOString(),coverage:'current',rows:Object.fromEntries(Array.from({length:78},(_,i)=>['LGA '+i,[]])),products:{},listedProducts:[],errors:{}});
 const e=(aac,severity,description,extra={})=>({product:'IDQ20705',aac,severity,description,scope:'issued-area-applicability',kind:severity==='Watch'?'watch':'warning',issued,expiry,retained:false,...extra});
@@ -35,8 +36,13 @@ for(const cyclone of ['active','clear','unverified'])for(const flood of ['active
  assert.deepEqual(selections.map(x=>x.pagePhase),[0,0,1,1,2,2,3,3]);
 }
 let called=0;crossfadeWallboard({},()=>{throw Error('no DOM snapshot expected')},()=>called++);assert.equal(called,1);
-const fake={dataset:{},textContent:'—',setAttribute(){}};globalThis.document={hidden:true};
-assert.equal(updatePowerCounter(fake,'3,001'),false);assert.equal(fake.textContent,'3,001');assert.equal(updatePowerCounter(fake,'3,001'),false);
-assert.equal(updatePowerCounter(fake,'—'),false);assert.equal(fake.textContent,'—');
-delete globalThis.document;
-console.log('PASS: flood warning model, catchment deduplication, forecast-site qualification, source health, expiry, conflict and clear state, all hazard phases, numeric motion fallback');
+// The production total is a direct text write; the obsolete digit renderer
+// and its CSS must not come back through a cached or packaged asset.
+const src=name=>readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
+const entry=src('qscope-wallboard-v1.js');
+assert(entry.includes('set("powerTotal",fmt(report.total.customers))'));
+assert(entry.includes('set("powerTotal","—")'));
+assert(!entry.includes('updatePowerCounter'));
+assert(!src('qscope-wallboard-motion-v1.js').includes('updatePowerCounter'));
+assert.doesNotMatch(src('qscope-wallboard-v1.css'),/wallboard-digit-|power-digit/);
+console.log('PASS: flood warning model, catchment deduplication, forecast-site qualification, source health, expiry, conflict and clear state, all hazard phases, static power total');
