@@ -8,7 +8,7 @@ const assert=require("node:assert/strict"),{createServer}=require("node:http"),{
   const page=await browser.newPage({viewport:{width:1363,height:768}});
   const date="2026-12-31T08:45:00Z";let railFail=false,roadRequests=0;
   const roadTypes=["Flash flooding","Long-term flooding","Earlier flooding","Heavy rain","Crash","Smoke","Landslip","Debris on road","Vehicle incident","Fallen tree","Water over road","Emergency repair","Pavement damage","Traffic incident","Structural damage","Rescue operation","Hazardous material spill","Storm damage"];
-  const roadFeatures=roadTypes.map((subtype,i)=>({type:"Feature",geometry:{type:"Point",coordinates:[145.7,-16.9]},properties:{id:810000+i,event_type:"Hazard",event_subtype:subtype,road_summary:{road_name:"Test Road "+i,local_government_area:"Cairns Regional"},impact:{impact_type:"Closures",impact_subtype:"Road closed to all traffic"}}}));
+  const roadFeatures=roadTypes.map((subtype,i)=>({type:"Feature",geometry:{type:"Point",coordinates:[145.7,-16.9]},properties:{id:810000+i,status:"published",event_type:"Hazard",event_subtype:subtype,road_summary:{road_name:"Test Road "+i,local_government_area:"Cairns Regional"},impact:{impact_type:"Closures",impact_subtype:"Road closed to all traffic"}}}));
   let activeRoadCount=8;
   const watchFade=()=>{
    const nativeAnimate=Element.prototype.animate;window.__fadeBounds=[];
