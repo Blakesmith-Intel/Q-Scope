@@ -645,8 +645,8 @@ jobs:
                grep -Fq 'id="aepDayPeak"' <<< "$board_html" &&
                grep -Fq 'id="aepDayCoverage"' <<< "$board_html" &&
                grep -Fq 'set("aepDayPeak",s.peak?' <<< "$board_js" &&
-               grep -Fq 'qscope-wallboard-v1.js?v=20261203-hourly-aep-v3' <<< "$board_html" &&
-               grep -Fq 'qscope-wallboard-v1.css?v=20261203-hourly-aep-v3' <<< "$board_html" &&
+               grep -Fq 'qscope-wallboard-v1.js?v=critical-transport-20261231-20261203-hourly-aep-v3' <<< "$board_html" &&
+               grep -Fq 'qscope-wallboard-v1.css?v=critical-transport-20261231-20261203-hourly-aep-v3' <<< "$board_html" &&
                grep -Fq 'set("aepHourCoverage",h.total?' <<< "$board_js" &&
                grep -Fq 'qscope-wallboard-model-v1.js?v=20261230-rare-rainfall-v1' <<< "$board_js" &&
                grep -Fq 'return summariseRareRainfall(data,grid,now);' <<< "$board_model" &&
