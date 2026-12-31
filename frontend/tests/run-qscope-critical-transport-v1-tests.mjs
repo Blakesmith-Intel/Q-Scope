@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {TRANSPORT_SCHEMA,TRANSPORT_REFRESH_MS,normaliseRail,normaliseMarine,qrDate,qrCandidates,qrDetailBody,qrNoticeUrl,transportFace,transportSummary,transportEmptyMessage,createTransportStore} from "../src/context-layers/qscope-transport-model-v1.js";
 import {groupTransportPoints,transportMarker} from "../src/context-layers/qscope-critical-transport-map-v1.js";
-import {qrQueries,retrieveRail,retrieveMarine,relayCriticalTransport} from "../../relay/qscope-critical-transport-v1.js";
+import {qrQueries,retrieveRail,retrieveMarine,relayCriticalTransport,runScheduledTransport,MAX_SCHEDULED_PROVIDER_REQUESTS} from "../../relay/qscope-critical-transport-v1.js";
+import {QScopeTransportCacheV1,readTransportSchedule,CACHE_SCHEMA,HEALTH_SCHEMA,TRANSPORT_CRON,publishTransportAttempt} from "../../relay/qscope-transport-cache-v1.js";
+import worker from "../../relay/worker.js";
 const now=Date.parse("2026-12-31T08:45:00Z");
 const pages=[{Title:"PW57 Brisbane to Longreach",qrt_StartServiceDate:"12/31/2026 12:00:00 AM",qrt_EndServiceDate:"1/1/2027 11:00:00 PM",qrt_Status:"Disrupted Service",qrt_ServiceIds:"12;#PW57 WSOB Tu Sa",ContentType:"QRT Service Disruption Event Page",FileRef:"/ServiceUpdates/Pages/PW57-test.aspx",qrt_CoachReplacement:"False",qrt_SummaryMessage:"Train cancelled"}];
 const services=[{Title:"PW57 WSOB Tu Sa",qrt_ServiceLine:"2;#Spirit of the Outback",qrt_Origin:"10;#Brisbane - Roma Street",qrt_Destination:"46;#Longreach"}];
@@ -102,4 +104,98 @@ for(const [kind,message] of [["rail","No current cancellations"],["marine","No c
  assert.equal(transportEmptyMessage(kind,await partial.refresh()),"Current status not verified");
 }
 assert.equal(transportEmptyMessage("rail",{records:[record],verified:true,unresolved:0}),null);
+
+// Real scheduled collector + internal Durable Object class contract, using
+// in-memory SQLite-style transaction stubs (the Cloudflare worker deployment
+// verifies the real storage and cron behavior independently).
+const objects=new Map();
+const binding={idFromName:k=>k,get(id){
+ if(!objects.has(id)){
+  const entries=new Map();
+  const store={get:async k=>entries.get(k),put:async(k,v)=>{entries.set(k,structuredClone(v));}};
+  const obj=new QScopeTransportCacheV1({storage:{...store,transaction:fn=>fn(store)}});
+  objects.set(id,{fetch:(url,options)=>obj.fetch(new Request(url,options)),entries});
+ }
+ return objects.get(id);
+}};
+let clock2=now,providerCalls=0,failRail=false;
+const upstream=async(url,options)=>{
+ providerCalls++;
+ assert.equal(options.redirect,"manual");
+ if(url.includes("queenslandrailtravel.com.au")){
+  if(failRail)return new Response("",{status:503});
+  return fetchRail(url,options);
+ }
+ return fetchMarine(url,options);
+};
+const serviceUrl=kind=>new URL("https://example.com/qscope-critical-transport?kind="+kind);
+const route=async(kind,mode="")=>{
+ const u=new URL(serviceUrl(kind)+mode);
+ return relayCriticalTransport(new Request(u),u,"",()=>new Headers(),{fetchImpl:upstream,now:clock2,cache:null,scheduleBinding:binding});
+};
+let missing=await route("rail","&scheduled=1");assert.equal(missing.status,503);assert.equal(providerCalls,0);
+assert.equal((await missing.json()).reason,"not-yet-collected");
+for(let cycle=0;cycle<3;cycle++){
+ clock2=now+cycle*TRANSPORT_REFRESH_MS;
+ const outcomes=await runScheduledTransport(binding,{fetchImpl:upstream,clock:()=>clock2,scheduledTime:clock2});
+ assert(outcomes.every(x=>x.status==="verified"&&x.stored));
+ const calls=providerCalls;
+ for(const kind of ["rail","marine"]){
+  const ordinary=await route(kind),payload=await ordinary.json();
+  assert.equal(ordinary.status,200);assert.equal(payload.transport,"cloudflare-scheduled");assert.equal(payload.checkedAt,new Date(clock2).toISOString());
+  const health=await route(kind,"&scheduled=1"),state=await health.json();
+  assert.equal(health.status,200);assert.equal(state.schema,HEALTH_SCHEMA);assert.equal(state.history.length,cycle+1);
+  assert.equal(state.scheduledFor,new Date(clock2).toISOString());
+ }
+ assert.equal(providerCalls,calls,"any number of healthy readers must only read the shared cache");
+}
+assert.equal((await readTransportSchedule(binding,"rail")).history.length,3);
+// A late or duplicate run cannot overwrite the last successful timestamp.
+const current=await readTransportSchedule(binding,"rail");
+const oldTime=new Date(now).toISOString();
+const old={schema:CACHE_SCHEMA,kind:"rail",scheduledFor:oldTime,attemptedAt:oldTime,status:"verified",snapshot:{...current.snapshot,checkedAt:oldTime,records:[]}};
+assert.equal((await publishTransportAttempt(binding,"rail",old)).stored,false);
+assert.equal((await readTransportSchedule(binding,"rail")).snapshot.checkedAt,current.snapshot.checkedAt);
+// A source-specific outage never relabels old data as a fresh all-clear.
+clock2=now+3*TRANSPORT_REFRESH_MS;failRail=true;
+const results=await runScheduledTransport(binding,{fetchImpl:upstream,clock:()=>clock2,scheduledTime:clock2});
+assert.deepEqual(results.map(x=>x.status),["unavailable","verified"]);
+const outage=await readTransportSchedule(binding,"rail");assert.equal(outage.status,"unavailable");assert.equal(outage.snapshot.checkedAt,current.snapshot.checkedAt);
+const callsBefore=providerCalls;
+const unavailableHealth=await route("rail","&scheduled=1");assert.equal(unavailableHealth.status,503);const h=await unavailableHealth.json();
+assert.equal(h.count,null);assert.equal(h.reason,"last-attempt-failed");assert.equal(h.history.at(-1).status,"unavailable");
+assert.equal(providerCalls,callsBefore);
+const ok=await route("marine");assert.equal((await ok.json()).transport,"cloudflare-scheduled");
+assert.equal(providerCalls,callsBefore);
+failRail=false;
+// Proven recovery falls back to direct without writing a scheduled success.
+const fallback=await route("rail");assert.equal((await fallback.json()).transport,"direct");
+assert.equal((await readTransportSchedule(binding,"rail")).status,"unavailable");
+clock2=now+6*TRANSPORT_REFRESH_MS;
+const stale=await route("marine","&scheduled=1");assert.equal(stale.status,503);assert.equal((await stale.json()).reason,"stale-snapshot");
+// Bound pathological disruption lists rather than exhaust the shared free
+// subrequest allowance, and never replace a failed rail parse with nil.
+const many=Array.from({length:60},(_,i)=>({...p,Title:"Test "+i,FileRef:"/ServiceUpdates/Pages/test-"+i+".aspx"}));
+let budgetCalls=0;
+const budgetFetch=async(url,opt)=>{
+ budgetCalls++;
+ if(url.includes("GetItems"))return Response.json(JSON.stringify(JSON.parse(opt.body).ListName==="Pages"?many:services));
+ if(url.includes("queenslandrailtravel.com.au"))return new Response('<div id="ctl00_PlaceHolderMain_Content__ControlWrapper_RichHtmlField"><p>'+info+'</p></div></div></div></div>');
+ return fetchMarine(url,opt);
+};
+const capped=await runScheduledTransport(binding,{fetchImpl:budgetFetch,clock:()=>now+7*TRANSPORT_REFRESH_MS,scheduledTime:now+7*TRANSPORT_REFRESH_MS});
+assert(budgetCalls<=MAX_SCHEDULED_PROVIDER_REQUESTS);assert.equal(capped[0].status,"unavailable");assert.equal(capped[1].status,"verified");assert(capped.every(r=>r.stored));
+// Cron handler wiring and fixed scope. All source calls are safely rejected
+// here by the fixture, so no genuine requests are sent by this test.
+const oldGlobalFetch=globalThis.fetch;let awaited;
+try{
+ globalThis.fetch=async()=>new Response("",{status:503});
+ worker.scheduled({cron:TRANSPORT_CRON,scheduledTime:Date.now()},{QSCOPE_TRANSPORT_CACHE:binding},{waitUntil:p=>{awaited=p;}});
+ await assert.rejects(awaited,/scheduled transport providers unavailable/);
+ const prior=await readTransportSchedule(binding,"marine");
+ assert.equal(prior.status,"unavailable");
+ worker.scheduled({cron:"* * * * *",scheduledTime:Date.now()},{QSCOPE_TRANSPORT_CACHE:binding},{waitUntil:p=>{awaited=p;}});
+ await assert.rejects(awaited,/Unexpected transport schedule/);
+}finally{globalThis.fetch=oldGlobalFetch;}
+console.log("PASS: three autonomous-cycle fixtures, globally shared reads, source-specific outage, stale/duplicate rejection, fallback, read-only audit, cron handler and bounded subrequests");
 console.log("Critical transport: explicit cancellation, alternatives, expiry, source health, AWS levels, all-clear, dedupe, map points, cache and shared rotation passed");

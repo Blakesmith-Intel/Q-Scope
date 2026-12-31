@@ -1,3 +1,4 @@
+export {QScopeTransportCacheV1} from "./qscope-transport-cache-v1.js";
 import { BORDER_RADAR_DOPPLER_PRODUCTS } from "../frontend/src/border-radar-sites-v1.js";
 import {
   parseBomReceivedAtUtc
@@ -1677,7 +1678,7 @@ async function dispatchRelayRequest(request,env,ctx){
     }
     if (incoming.pathname === "/qscope-critical-transport") {
       const {relayCriticalTransport}=await import("./qscope-critical-transport-v1.js");
-      return relayCriticalTransport(request,incoming,origin,corsHeaders);
+      return relayCriticalTransport(request,incoming,origin,corsHeaders,{scheduleBinding:env?.QSCOPE_TRANSPORT_CACHE});
     }
     if (incoming.pathname === "/road-ownership-report") {
       return relayRoadOwnershipReports(request,origin,corsHeaders,errorResponse);
@@ -1814,6 +1815,17 @@ async function dispatchRelayRequest(request,env,ctx){
 // existing route, including native Doppler and radar imagery, follows the
 // exact original dispatch without any caching or other processing change.
 export default {
+  scheduled(controller,env,ctx){
+    // The sole native schedule is isolated from all other relay routes.
+    ctx.waitUntil((async()=>{
+      const {TRANSPORT_CRON}=await import("./qscope-transport-cache-v1.js");
+      if(controller.cron!==TRANSPORT_CRON)throw Error("Unexpected transport schedule");
+      const {runScheduledTransport}=await import("./qscope-critical-transport-v1.js");
+      const result=await runScheduledTransport(env?.QSCOPE_TRANSPORT_CACHE,{scheduledTime:controller.scheduledTime});
+      console.log("Q_SCOPE_TRANSPORT_SCHEDULE",JSON.stringify(result));
+      if(result.some(r=>r.status!=="verified"))throw Error("One or more scheduled transport providers unavailable");
+    })());
+  },
   fetch(request,env,ctx){
     return relayEfficiency.identicalRead(request,
       ()=>dispatchRelayRequest(request,env,ctx));

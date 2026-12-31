@@ -1,5 +1,26 @@
 {
   "name": "stormtracker-bom-relay",
   "main": "worker.js",
-  "compatibility_date": "2026-10-03"
+  "compatibility_date": "2026-10-03",
+  "triggers": {
+    "crons": [
+      "*/10 * * * *"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QSCOPE_TRANSPORT_CACHE",
+        "class_name": "QScopeTransportCacheV1"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "qscope-transport-cache-v1",
+      "new_sqlite_classes": [
+        "QScopeTransportCacheV1"
+      ]
+    }
+  ]
 }
