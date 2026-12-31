@@ -153,13 +153,21 @@ jobs:
           node frontend/tests/run-qscope-wallboard-fit-v1.cjs
           node scripts/verify-qscope-rare-rainfall-browser.mjs
       - name: Verify critical transport on the existing road tile and packaged map
-        if: github.head_ref == 'fix/wallboard-road-fit-rotation-20270101' || github.head_ref == 'fix/wallboard-bulletin-count-destructive-winds-20261231' || github.head_ref == 'fix/wallboard-flood-first-parse-20261231' || github.head_ref == 'fix/transport-verified-nil-20261231' || github.head_ref == 'feature/critical-transport-20261231' || github.head_ref == 'fix/critical-transport-source-20261231'
+        if: github.head_ref == 'fix/wallboard-bulletin-count-destructive-winds-20261231' || github.head_ref == 'fix/wallboard-flood-first-parse-20261231' || github.head_ref == 'fix/transport-verified-nil-20261231' || github.head_ref == 'feature/critical-transport-20261231' || github.head_ref == 'fix/critical-transport-source-20261231'
         timeout-minutes: 6
         run: |
           bash scripts/package-qscope-rare-catalogue-v1.sh --allow-approved-exceptions
           python scripts/apply-qscope-rare-rainfall-v1.py
           node scripts/verify-qscope-rare-package-v1.mjs
           python scripts/apply-qscope-critical-transport-v1.py
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node scripts/verify-qscope-critical-transport-browser.cjs
+      - name: Verify road category fit and cross-panel rotation in Chromium
+        if: github.head_ref == 'fix/wallboard-road-fit-rotation-20270101'
+        timeout-minutes: 6
+        run: |
+          python scripts/package-qscope-wallboard-v1.py
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
           node scripts/verify-qscope-critical-transport-browser.cjs
