@@ -251,7 +251,7 @@
 
 /* Stationary panel shells; outgoing content snapshots are isolated from
    layout, hit testing and accessibility. Incoming content is the live DOM. */
-#power,#warnings,#cyclones,#winds,#rain{position:relative}
+#power,#warnings,#cyclones,#winds,#rain,#roads{position:relative}
 .wallboard-fade-snapshot{pointer-events:none!important;user-select:none!important}
 .wallboard-fade-snapshot *{animation:none!important;transition:none!important}
 #cyclones [hidden]{display:none!important}
@@ -290,3 +290,17 @@
 #roads .transport-empty{padding:.45em .25em;font-size:.84em;line-height:1.2;color:#c9e0e7}
 #roads .transport-page-note{font-size:.69em;line-height:1.1;color:var(--muted);flex:none}
 #roads .transport-page-note:empty{display:none}
+
+/* The road face keeps every verified source category and count, not a chart
+   that spends two rows of height on each category. Overflow is paginated
+   inside the same fixed tile; no scrolling or clipped rows on the wall. */
+#roads{isolation:isolate}
+#transportRoadPage{gap:.3em;padding:.42em .55em;overflow:hidden}
+#transportRoadPage .hero{flex-direction:row;justify-content:space-between;text-align:left;padding:.26em .45em;gap:.5em}
+#transportRoadPage .hero small{font-size:.76em;line-height:1.14;min-width:0}
+#transportRoadPage .hero strong{font-size:clamp(23px,2.15vw,49px);line-height:1.02;color:var(--accent)}
+#roadRows{flex:1;display:flex;flex-direction:column;gap:.1em;min-height:0;min-width:0;overflow:hidden}
+#roadRows .road-category{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.35em;flex:none;padding:.10em .3em;border-bottom:1px solid #315568;line-height:1.15}
+#roadRows .road-category span{font-size:clamp(11px,.82vw,20px);font-weight:600;overflow-wrap:anywhere}
+#roadRows .road-category b{font-size:clamp(11px,.9vw,22px);white-space:nowrap;color:var(--text)}
+#roadUnverified{flex:none;font-size:.72em;line-height:1.12}

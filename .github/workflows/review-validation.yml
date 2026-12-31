@@ -167,10 +167,25 @@ jobs:
         if: github.head_ref == 'fix/wallboard-road-fit-rotation-20270101'
         timeout-minutes: 6
         run: |
+          # Dashboard-only browser fixture. Supply source dependencies without
+          # reapplying unrelated map overlay transformations to the release.
+          cp -a frontend/src/. _site/src/
           python scripts/package-qscope-wallboard-v1.py
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
+          # Reproduce the defects against the exact last accepted display, then
+          # test the new package with the same real Chromium instrumentation.
+          git fetch --no-tags --depth=1 origin afc8c955877a91af34d5c0ecf362aa600144ca4d
+          saved="$(mktemp -d)"
+          for path in dashboard.html src/qscope-wallboard-v1.css src/qscope-wallboard-v1.js src/qscope-wallboard-motion-v1.js; do
+            mkdir -p "$saved/$(dirname "$path")"
+            cp "_site/$path" "$saved/$path"
+            git show "afc8c955877a91af34d5c0ecf362aa600144ca4d:frontend/$path" > "_site/$path"
+          done
+          node scripts/verify-qscope-critical-transport-browser.cjs --baseline
+          cp -a "$saved/." _site/
           node scripts/verify-qscope-critical-transport-browser.cjs
+          node frontend/tests/run-qscope-wallboard-flood-motion-fit-v1.cjs
       - name: Verify AIMS marine wallboard layout
         if: github.head_ref == 'feature/aims-marine-observations' || github.head_ref == 'feature/aims-marine-rainfall'
         timeout-minutes: 6

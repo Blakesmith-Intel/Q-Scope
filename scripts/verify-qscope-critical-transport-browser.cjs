@@ -9,7 +9,7 @@ const assert=require("node:assert/strict"),{createServer}=require("node:http"),{
   const date="2026-12-31T08:45:00Z";let railFail=false,roadRequests=0;
   const roadTypes=["Flash flooding","Long-term flooding","Earlier flooding","Heavy rain","Crash","Smoke","Landslip","Debris on road","Vehicle incident","Fallen tree","Water over road","Emergency repair","Pavement damage","Traffic incident","Structural damage","Rescue operation","Hazardous material spill","Storm damage"];
   const roadFeatures=roadTypes.map((subtype,i)=>({type:"Feature",geometry:{type:"Point",coordinates:[145.7,-16.9]},properties:{id:810000+i,status:"published",event_type:"Hazard",event_subtype:subtype,road_summary:{road_name:"Test Road "+i,local_government_area:"Cairns Regional"},impact:{impact_type:"Closures",impact_subtype:"Road closed to all traffic"}}}));
-  let activeRoadCount=8;
+  const baseline=process.argv.includes("--baseline");let activeRoadCount=baseline?roadTypes.length:8;
   const watchFade=()=>{
    const nativeAnimate=Element.prototype.animate;window.__fadeBounds=[];
    const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom};};
@@ -36,7 +36,7 @@ const assert=require("node:assert/strict"),{createServer}=require("node:http"),{
   await page.goto(origin+"/dashboard.html");await page.clock.runFor(2000);
   assert.equal(await page.locator("#roads").getAttribute("data-face"),"road");
   assert.equal(await page.locator(".panel").count(),10);
-  await page.waitForFunction(()=>document.getElementById("roadTotal").textContent==="8");
+  await page.waitForFunction(count=>document.getElementById("roadTotal").textContent===String(count),activeRoadCount);
   const roadLayout=()=>page.evaluate(()=>{
    const p=document.getElementById("transportRoadPage"),b=p.getBoundingClientRect(),root=document.getElementById("roadRows");
    const rows=[...root.children],clip=e=>{const r=e.getBoundingClientRect();return r.top<b.top-1||r.bottom>b.bottom+1||r.left<b.left-1||r.right>b.right+1;};
@@ -51,6 +51,14 @@ const assert=require("node:assert/strict"),{createServer}=require("node:http"),{
   const misplaced=fades.filter(({clone,owner})=>clone.left<owner.left-1||clone.top<owner.top-1||clone.right>owner.right+1||clone.bottom>owner.bottom+1);
   console.log("Actual 15s transition snapshots",JSON.stringify({panels:fades.map(x=>x.panel),misplaced}));
   assert(fades.some(x=>x.panel==="power")&&fades.some(x=>x.panel==="roads"),"must sample the real simultaneous transition");
+  if(baseline){
+   const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+   assert(misplaced.some(x=>x.panel==="roads"&&overlaps(x.clone,x.ddmg)),"pre-fix transport snapshot must overlap the DDMG panel");
+   assert(!misplaced.some(x=>x.panel==="power"),"power snapshots themselves must be stationary in the pre-fix baseline");
+   assert(originalRoad.clipped.length>0||originalRoad.overflow>1,"pre-fix road list must exceed its body");
+   console.log("REPRODUCED: road list overflows and transport fade is painted over DDMG; power itself does not move");
+   return;
+  }
   assert.deepEqual(await panelBounds(),beforeBounds,"power, road and DDMG panel shells must not move");
   assert.equal(misplaced.length,0,JSON.stringify(misplaced));
   assert.equal(originalRoad.labels.length,8,"all 8 normal road types must fit in the road face");

@@ -27,7 +27,8 @@ function snapshot(node,panel){
 // synchronously, then fade the two layers concurrently. No layout delay.
 export function crossfadeWallboard(panel,targets,swap){
  active.get(panel)?.();
- if(!canAnimate(panel)){swap();return;}
+ // Refuse an unanchored absolute snapshot: it could paint over another tile.
+ if(!canAnimate(panel)||getComputedStyle(panel).position==="static"){swap();return;}
  let before;try{before=targets().filter(Boolean).map(n=>snapshot(n,panel)).filter(Boolean);}catch{swap();return;}
  swap();
  if(!before.length)return;

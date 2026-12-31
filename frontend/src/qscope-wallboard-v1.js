@@ -22,7 +22,7 @@ import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPa
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1-destructive-winds-v1";
 import {sharedFloodStore} from "./context-layers/qscope-flood-current-v1.js?v=20261205-flood-v3";
 import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-live-index-v1-first-parse-v1-product-count-v1";
-import {crossfadeWallboard,cancelWallboardFade} from "./qscope-wallboard-motion-v1.js?v=20261230-static-power-total-v1";
+import {crossfadeWallboard,cancelWallboardFade} from "./qscope-wallboard-motion-v1.js?v=20270101-contained-fade-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
 const $=id=>document.getElementById(id),now=()=>Date.now(),fmt=n=>Number(n).toLocaleString("en-AU");
@@ -242,8 +242,38 @@ task("power",DEFAULT_POWER_OUTAGE_REFRESH_MS,["powerStatus"],async()=>{
  }finally{await lgaUpdate;}
 },()=>unavailable(["powerStatus"],clearPower,"Provider data unavailable"));
 
-let roadOwnership=null,ownershipAt=0;
-function clearRoads(){set("roadTotal","—");set("roadUnverified","");bars("roadRows",[]);}
+let roadOwnership=null,ownershipAt=0,roadCategoryRows=[];
+// Use the real rendered row heights (including wrapped official cause names),
+// not a fixed item count. Only presentation changes; all source groups,
+// counts, ownership exclusions, and refresh cadence are preserved.
+function renderRoadRows(phase){
+ const container=$("transportRoadPage"),root=$("roadRows"),note=$("roadPageNote");
+ if(container.hidden)return;
+ const rows=roadCategoryRows.map(r=>{
+  const row=el("div",null,"road-category");
+  row.append(el("span",r.name),el("b",fmt(r.count)));return row;
+ });
+ note.textContent="";
+ root.replaceChildren(...rows);
+ const gap=parseFloat(getComputedStyle(root).rowGap)||0;
+ const heights=rows.map(r=>r.getBoundingClientRect().height);
+ const needed=heights.reduce((sum,h)=>sum+h,0)+Math.max(0,rows.length-1)*gap;
+ if(needed<=root.clientHeight+.5)return;
+ // Reserve the continuation label before packing whole rows into pages.
+ note.textContent="Page 1 / 1 · "+rows.length+" types";
+ const available=root.clientHeight;
+ const pages=[];let items=[],height=0;
+ for(let i=0;i<rows.length;i++){
+  const next=heights[i]+(items.length?gap:0);
+  if(items.length&&height+next>available+.5){pages.push(items);items=[];height=0;}
+  height+=heights[i]+(items.length?gap:0);items.push(rows[i]);
+ }
+ if(items.length)pages.push(items);
+ const page=Math.floor(Math.max(0,phase)/3)%pages.length;
+ root.replaceChildren(...pages[page]);
+ note.textContent="Page "+(page+1)+" / "+pages.length+" · "+rows.length+" types";
+}
+function clearRoads(){set("roadTotal","—");set("roadUnverified","");roadCategoryRows=[];renderRoadRows(rotationClock.phase());}
 task("roads",5*60000,["roadStatus"],async()=>{
  const due=!ownershipAt||now()-ownershipAt>=10*60000;
  const requests=[loadFloodRoadClosures(),due?json(relay+"/road-ownership-report"):Promise.resolve(roadOwnership)];
@@ -256,8 +286,9 @@ task("roads",5*60000,["roadStatus"],async()=>{
  if(closures.status!=="fulfilled")throw closures.reason;
  const s=summariseRoads(closures.value.payload.features,roadOwnership);
  set("roadTotal",roadOwnership?fmt(s.total):"—");
- bars("roadRows",roadOwnership?s.rows:[]);
- set("roadUnverified",fmt(s.unverified)+" unverified ownership · excluded from state total");
+ roadCategoryRows=roadOwnership?s.rows:[];
+ set("roadUnverified",s.unverified?fmt(s.unverified)+" unverified ownership · excluded from state total":"");
+ renderRoadRows(rotationClock.phase());
  health("roadStatus",!roadOwnership||s.unverified?"warning":"ok",roadOwnership?"QLDTraffic · ownership checked "+time(ownershipAt):"Road ownership unavailable · no state total",now());
 },()=>unavailable(["roadStatus"],clearRoads,"Road closure feed unavailable"));
 
@@ -306,7 +337,7 @@ function showTransportPage(phase){
   }
   $("roads").dataset.face=next;
   $("roads").dataset.stale=$(next+"Status").dataset.stale??"false";
-  if(next!=="road")renderTransport(next,phase);
+  if(next==="road")renderRoadRows(phase);else renderTransport(next,phase);
  };
  if(changed)fadePanel("roads",()=>[$("transportHeading"),$("transportIcon"),$("roads").querySelector(".transport-face:not([hidden])")],swap);else swap();
 }
@@ -316,7 +347,7 @@ for(const kind of ["rail","marine"]){
   if(shownTransport===kind)renderTransport(kind,rotationClock.phase());
  },()=>{if(shownTransport===kind)renderTransport(kind,rotationClock.phase());});
 }
-if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(shownTransport!=="road")renderTransport(shownTransport,rotationClock.phase());}).observe($("roads"));
+if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(shownTransport==="road")renderRoadRows(rotationClock.phase());else renderTransport(shownTransport,rotationClock.phase());}).observe($("roads"));
 
 // Source-specific rain pages; never merge AIMS into the BoM/AEP classifications.
 let rainPage=-1,aimsRainData=[],aimsRainAt=0;
