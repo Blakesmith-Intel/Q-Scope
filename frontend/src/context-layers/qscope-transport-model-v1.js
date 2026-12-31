@@ -4,6 +4,7 @@ export const TRANSPORT_SOURCES=Object.freeze({
  rail:"https://www.queenslandrailtravel.com.au/ServiceUpdates/Pages/default.aspx",
  marine:"https://qldmaritime.msq.qld.gov.au/"
 });
+export const TRANSPORT_MIRROR="https://raw.githubusercontent.com/Blakesmith-Intel/Q-Scope/transport-data-v1/";
 export const TRANSPORT_RELAY="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/qscope-critical-transport";
 export const TRANSPORT_COLOURS={cancelled:"#ff7878",advice:"#ffd43b",watch:"#ff9b36",emergency:"#ff575f",closed:"#ff575f"};
 export const text=v=>String(v??"").replace(/\u200b|\u200c|\u200d|\ufeff/g,"").replace(/\s+/g," ").trim();
@@ -180,10 +181,19 @@ export function createTransportStore(kind,{fetchImpl=globalThis.fetch,storage,no
  async function refresh(){
   if(inFlight)return inFlight;
   inFlight=(async()=>{try{
-    const r=await fetchImpl(TRANSPORT_RELAY+"?kind="+kind,{signal:AbortSignal.timeout(45000),credentials:"omit",cache:"no-store"});
-    if(!r.ok)throw Error("Transport HTTP "+r.status);
-    snapshot=validateTransport(await r.json(),kind);failed=false;
-    try{storage?.setItem(key,JSON.stringify(snapshot));}catch{}
+    let result=null;
+    for(const url of [TRANSPORT_RELAY+"?kind="+kind,TRANSPORT_MIRROR+kind+".json"]){
+     try{
+      const r=await fetchImpl(url,{signal:AbortSignal.timeout(20000),credentials:"omit",cache:"no-store"});
+      if(!r.ok)throw Error("Transport HTTP "+r.status);
+      const candidate=validateTransport(await r.json(),kind),t=Date.parse(candidate.checkedAt);
+      if(t>now()+120000)throw Error("Future transport source");
+      if(!snapshot||t>=Date.parse(snapshot.checkedAt))snapshot=candidate;
+      if(now()-t<=2*TRANSPORT_REFRESH_MS){result=candidate;break;}
+     }catch{}
+    }
+    failed=!result;
+    if(snapshot)try{storage?.setItem(key,JSON.stringify(snapshot));}catch{}
    }catch{failed=true;}return state();})();
   try{return await inFlight;}finally{inFlight=null;}
  }
