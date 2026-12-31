@@ -1675,6 +1675,10 @@ async function dispatchRelayRequest(request,env,ctx){
     if (incoming.pathname === "/flood-road-closures-v9-15") {
       return relayFloodRoadClosures(origin,true);
     }
+    if (incoming.pathname === "/qscope-critical-transport") {
+      const {relayCriticalTransport}=await import("./qscope-critical-transport-v1.js");
+      return relayCriticalTransport(request,incoming,origin,corsHeaders);
+    }
     if (incoming.pathname === "/road-ownership-report") {
       return relayRoadOwnershipReports(request,origin,corsHeaders,errorResponse);
     }

@@ -112,3 +112,6 @@ Capture the following before contacting the Q-SCOPE maintainer through your norm
 - Whether the problem persisted after the normal refresh and one page reload.
 
 **Useful links:** [Full operator guide](OPERATOR_GUIDE_CURRENT.md) · [Map](https://blakesmith-intel.github.io/Q-Scope/) · [Wallboard](https://blakesmith-intel.github.io/Q-Scope/dashboard.html) · [BoM](https://www.bom.gov.au/) · [QLDTraffic](https://qldtraffic.qld.gov.au/).
+
+### Why does the transport tile alternate, or show a service as unverified?
+The existing road closure tile alternates with regional rail cancellations and MSQ warnings/port closures every 15 seconds. Multiple records page on successive visits; the map List buttons show all items, including those awaiting location verification. Only confirmed no-alternative incident-related rail cancellations and MSQ formal warning levels or explicit port closures qualify. An unavailable source is unverified, not zero. Aviation is excluded pending approval.

@@ -272,3 +272,21 @@
 @media(min-width:1280px) and (max-height:760px){.flood-warning-group{padding:.14em .35em;gap:.06em;font-size:11px}#cyclones .hazard-context{font-size:.69em;padding:.2em .3em}}
 @media(max-width:1279px){#floodWarningRows{overflow:visible}}
 #floodWarningRows .flood-warning-unverified{color:var(--warn);border-color:#aa8747;background:#352d20}
+
+/* Critical transport uses the existing roads panel only. No extra grid cells. */
+#roads .transport-face[hidden],#roads .transport-footer[hidden]{display:none!important}
+#roads #transportHeading{font-size:inherit;color:inherit;flex:1;min-width:0}
+#roads .transport-list-page{gap:.3em;padding:.42em .55em;overflow:hidden}
+#roads .transport-count{display:flex;align-items:center;gap:.55em;flex:none;border-bottom:1px solid #37677b;padding-bottom:.2em}
+#roads .transport-count strong{font-size:clamp(23px,2.3vw,50px);line-height:1.02;color:var(--accent)}
+#roads .transport-count span{font-size:.77em;color:var(--muted);line-height:1.12}
+#roads .transport-rows{display:flex;flex-direction:column;gap:.25em;min-height:0}
+#roads .transport-row{display:flex;align-items:center;gap:.4em;min-width:0;background:#102f40;border:1px solid #315568;border-radius:4px;padding:.26em .36em;flex:none}
+#roads .transport-row i{height:1.8em;width:.35em;flex:none;border-radius:2px}
+#roads .transport-row div{min-width:0;flex:1}
+#roads .transport-row b,#roads .transport-row small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;line-height:1.18}
+#roads .transport-row b{font-size:.80em}
+#roads .transport-row small{font-size:.70em;color:#c9e0e7}
+#roads .transport-empty{padding:.45em .25em;font-size:.84em;line-height:1.2;color:#c9e0e7}
+#roads .transport-page-note{font-size:.69em;line-height:1.1;color:var(--muted);flex:none}
+#roads .transport-page-note:empty{display:none}

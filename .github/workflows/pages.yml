@@ -491,6 +491,7 @@ jobs:
           bash scripts/package-qscope-rare-catalogue-v1.sh --allow-approved-exceptions
           python scripts/apply-qscope-rare-rainfall-v1.py
           node scripts/verify-qscope-rare-package-v1.mjs
+          python scripts/apply-qscope-critical-transport-v1.py
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
