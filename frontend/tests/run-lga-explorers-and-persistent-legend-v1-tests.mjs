@@ -84,8 +84,8 @@ const powerExplorerSource=read("../src/context-layers/power-outage-suburb-explor
 const impactReportSource=read("../src/context-layers/qscope-community-impact-v1.js");
 const publishedPowerSource=read("../src/context-layers/power-outage-published-lga-v1.js");
 for(const view of [powerExplorerSource,impactReportSource]){
- assert.match(view,/sharedPublishedProviderLga\.refresh\(\)/);
- assert.match(view,/sharedPublishedProviderLga\.read\(\)/);
+ assert.match(view,/sharedIndependentPowerLga\.(refresh|update)\(/);
+ assert.match(view,/sharedIndependentPowerLga\.read\(\)/);
  assert.doesNotMatch(view,/\bfetchPublishedProviderLga\b/);
 }
 const cacheImport=/from "\.\/power-outage-published-lga-v1\.js\?v=([^"]+)"/;
@@ -93,10 +93,10 @@ const explorerCache=powerExplorerSource.match(cacheImport);
 const impactCache=impactReportSource.match(cacheImport);
 assert.ok(explorerCache&&impactCache,"Both views must import the versioned shared store");
 assert.equal(explorerCache[1],impactCache[1],"Both views must share one module instance");
-assert.match(publishedPowerSource,/createPublishedProviderLgaStore\(\{load=fetchPublishedProviderLga/);
-assert.match(publishedPowerSource,/export const sharedPublishedProviderLga=createPublishedProviderLgaStore\(\)/);
+assert.match(publishedPowerSource,/createIndependentPowerLgaStore\(\{load=loadPowerOutages/);
+assert.match(publishedPowerSource,/export const sharedIndependentPowerLga=createIndependentPowerLgaStore\(\)/);
 assert.match(read("../src/context-layers/power-outage-suburb-explorer-v1.js"),
- /Provider-published LGA customers/);
+ /Location-based allocation/);
 assert.doesNotMatch(read("../src/context-layers/power-outage-suburb-explorer-v1.js"),
  /confirmed \+ shared unallocated/);
 
@@ -142,7 +142,7 @@ assert.match(outageUi,/groupOutagesByVerifiedGeometry/);
 assert.doesNotMatch(outageUi,/LGA not verified/);
 assert.match(outageUi,/councilOutageCustomerSummary\(council,groups\)/);
 assert.match(outageUi,/outage-council-customers/);
-assert.match(outageUi,/crossCouncilEvents/);
+assert.match(outageUi,/eventAssignments.get/);
 const outageCss=read("../src/power-outage-suburb-explorer-v1.css");
 assert.match(outageCss,/outage-council-metrics/);
 assert.match(outageCss,/outage-council-customers/);

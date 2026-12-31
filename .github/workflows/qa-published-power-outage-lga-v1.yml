@@ -1,4 +1,4 @@
-name: Verify exact provider-published Queensland outage LGA customers
+name: Verify independent Queensland outage LGA allocation
 
 on:
   pull_request:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Prove exact event-to-council counts and fail-closed protection
+      - name: Prove independent event-to-council allocation and reconciliation
         run: node frontend/tests/run-power-outage-published-lga-v1-tests.mjs
-      - name: Verify published Ergon and Energex data, browser CORS, event reconciliation
+      - name: Verify direct Ergon and Energex data, government boundaries, browser CORS and reconciliation
         run: node scripts/probe-published-qld-provider-council-counts-20261113.mjs

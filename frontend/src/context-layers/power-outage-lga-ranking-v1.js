@@ -1,6 +1,6 @@
 // Provider-published allocations first; conservative geographic fallback from existing incidents.
 import {uniqueOutageEvents,outageGeometrySignature} from "./outage-lga-spatial-v2.js?v=outage-geometry-lga-20261020-v1";
-import {publishedLgaKey} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
+import {publishedLgaKey} from "./power-outage-published-lga-v1.js?v=20270101-independent-power-v1";
 
 export function completePowerLgaCoverage(snapshot){
  if(typeof snapshot?.rankingComplete==="boolean")return snapshot.rankingComplete;

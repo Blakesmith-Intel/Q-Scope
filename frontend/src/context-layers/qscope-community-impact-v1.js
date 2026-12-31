@@ -1,7 +1,7 @@
 import {floodImpactPresentation,sharedFloodStore} from "./qscope-flood-current-v1.js?v=20261205-flood-v3";
 // Read-only consolidation of road, power and water snapshots. No relay or map changes.
 import {waterImpactPresentation,sharedWaterStore} from "./qscope-water-current-v1.js?v=20261205-water-v3";
-import {publishedLgaKey,sharedPublishedProviderLga} from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
+import {publishedLgaKey,sharedIndependentPowerLga} from "./power-outage-published-lga-v1.js?v=20270101-independent-power-v1";
 import {roadOwnershipClass} from "./road-ownership-report-v1.js?v=road-ownership-report-20261027-v1";
 export const COUNCILS=Object.freeze([
 "Aurukun","Balonne","Banana","Barcaldine","Barcoo","Blackall-Tambo","Boulia","Brisbane","Bulloo","Bundaberg","Burdekin","Burke","Cairns","Carpentaria","Cassowary Coast","Central Highlands","Charters Towers","Cherbourg","Cloncurry","Cook","Croydon","Diamantina","Doomadgee","Douglas","Etheridge","Flinders","Fraser Coast","Gladstone","Gold Coast","Goondiwindi","Gympie","Hinchinbrook","Hope Vale","Ipswich","Isaac","Kowanyama","Livingstone","Lockhart River","Lockyer Valley","Logan","Longreach","Mackay","Mapoon","Maranoa","Mareeba","McKinlay","Moreton Bay","Mornington","Mount Isa","Murweh","Napranum","Noosa","North Burnett","Northern Peninsula Area","Palm Island","Paroo","Pormpuraaw","Quilpie","Redland","Richmond","Rockhampton","Scenic Rim","Somerset","South Burnett","Southern Downs","Sunshine Coast","Tablelands","Toowoomba","Torres","Torres Strait Island","Townsville","Western Downs","Whitsunday","Winton","Woorabinda","Wujal Wujal","Yarrabah","Weipa"
@@ -90,8 +90,9 @@ export function buildImpactReport({road,ownership,power,powerMap,water,flood,now
  const owner=fresh(ownership?.at,now,10*60000)?ownership.snapshot:null;
  const p=power?.snapshot;
  const pFresh=(stamp,max)=>Number.isFinite(Date.parse(stamp))&&Date.parse(stamp)<=now+5*60000&&now-Date.parse(stamp)<=max;
- const pValid=!!p&&pFresh(p.snapshotUtc,35*60000)&&p.verifiedProviders?.size>0&&[...p.verifiedProviders.values()].every(v=>pFresh(v.sourceUpdatedUtc,45*60000));
- const providers=pValid?[...p.verifiedProviders.values()].filter(v=>Object.hasOwn(providerLinks,v.name)):[];
+ const sources=p?.independent?p.rankingParts:p?.verifiedProviders;
+ const pValid=!!p&&pFresh(p.snapshotUtc,35*60000)&&sources?.size>0&&[...sources.values()].every(v=>pFresh(v.sourceUpdatedUtc,45*60000));
+ const providers=pValid?[...sources.values()].filter(v=>Object.hasOwn(providerLinks,v.name)):[];
  const pState=!pValid?"unavailable":providers.length!==2?"partial":/unavailable|checking/i.test(power?.message??"")||providers.some(v=>v.retained)?"retained":"current";
  const pBy=new Map(),powerUnknown=[];
  if(pValid)for(const [raw,group] of p.byLga){
@@ -100,7 +101,7 @@ export function buildImpactReport({road,ownership,power,powerMap,water,flood,now
    pBy.set(key,group);
  }
  const partialProviders=new Map(providers.filter(v=>v.partial).map(v=>[v.name,v]));
- const mapped=mappedPowerByCouncil(powerMap,now,known,partialProviders);
+ const mapped=p?.independent?{byLga:new Map(),providers:new Map(),unknown:new Set(),at:null}:mappedPowerByCouncil(powerMap,now,known,partialProviders);
  const fallbackProviders=[...mapped.providers.values()].filter(v=>!providers.some(p=>p.name===v.name&&!p.partial));
  const rows=councils.map(name=>{
    const key=impactKey(name),items=roadBy.get(key)??[],split={state:0,local:0,unverified:0};
@@ -114,9 +115,9 @@ export function buildImpactReport({road,ownership,power,powerMap,water,flood,now
      if(v&&(!v.partial||pg?.providers?.has(name))){
        const eventIds=[...(pg?.events??[])];
        const events=eventIds.filter(id=>id.startsWith(name+":")).length;
-       return {name,at:v.sourceUpdatedUtc,url:v.sourceUrl,count:pg?.providers?.get(name)??0,
+       return {name,at:v.sourceUpdatedUtc,url:v.sourceUrl??providerLinks[name],count:pg?.providers?.get(name)??0,
          events:pg?.providers?.size===1&&pg.providers.has(name)?eventIds.length:events,
-         incomplete:!!v.partial||powerUnknown.length>0,retained:!!(v.retained||/unavailable|checking/i.test(power?.message??"")),basis:"published"};
+         incomplete:!!v.partial||powerUnknown.length>0,retained:!!(v.retained||/unavailable|checking/i.test(power?.message??"")),basis:p?.independent?"mapped":"published"};
      }
      const fallback=mapped.providers.get(name),row=mapRow?.get(name);
      if(fallback){
@@ -155,12 +156,13 @@ export function buildImpactReport({road,ownership,power,powerMap,water,flood,now
  });
  return {rows,roadState,pState,roadAt:roadFresh?road.at:null,ownerAt:owner?ownership.at:null,
    unknownRoads:uniq(unknown).length,unknownPower:powerUnknown,powerAt:pValid?p.snapshotUtc:mapped.at,providers,
-   fallbackProviders,unallocatedMapEvents:mapped.unknown.size};
+   fallbackProviders,unallocatedMapEvents:p?.independent?p.unresolved:mapped.unknown.size,independent:!!p?.independent};
 }
 const fmt=n=>n==null?"—":n.toLocaleString("en-AU");
 export const metric=n=>n==null?"Unavailable":fmt(n);
 export function coverageNotice(report){
  const issues=["electricity figures cover Energex and Ergon only"];
+ if(report.independent)issues.push("location-based LGA counts calculated by Q-SCOPE from direct provider incidents and Queensland Government boundaries; not provider-published council splits");
  if(report.roadState!=="current")issues.push("road figures may be incomplete or out of date");
  if(report.unknownRoads)issues.push(report.unknownRoads+" road closure"+(report.unknownRoads===1?" is":"s are")+" not yet assigned to a council");
  if(report.rows.some(r=>r.powerStatus!=="current")){
@@ -169,7 +171,7 @@ export function coverageNotice(report){
    else if(report.providers.some(p=>p.retained))issues.push("some power figures use the last verified provider update");
    if(report.rows.some(r=>r.powerStatus==="partial"||r.powerStatus==="unavailable"))issues.push("some council areas have incomplete power coverage");
  }
- if(report.providers.some(p=>p.partial))issues.push("published council allocations shown; some outage customers are not yet allocated");
+ if(report.providers.some(p=>p.partial))issues.push(report.independent?"some provider incident counts could not be allocated to a council or provider coverage is incomplete":"published council allocations shown; some outage customers are not yet allocated");
  if(report.fallbackProviders.length)issues.push("using existing provider outage records where published council totals are unavailable");
  if(report.unallocatedMapEvents&&report.fallbackProviders.length)issues.push("some outage customer counts cannot be assigned to one council");
  if(report.unknownPower.length)issues.push("some electricity outages could not be assigned to a council");
@@ -280,10 +282,10 @@ export function mountCommunityImpactReport(){
    if(!dialog.open)return;
    const read=name=>{try{return registry.get(name)?.();}catch{return null;}};
    // Demand refresh only while visible; shared store enforces the existing 15-minute cadence.
-   void sharedPublishedProviderLga.refresh();
+   void sharedIndependentPowerLga.refresh();
    void sharedWaterStore.refresh();
    void sharedFloodStore.refresh();
-   const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:sharedPublishedProviderLga.read(),powerMap:read("powerMap"),water:sharedWaterStore.read(),flood:sharedFloodStore.read()});
+   const report=buildImpactReport({road:read("road"),ownership:read("ownership"),power:sharedIndependentPowerLga.read(),powerMap:null,water:sharedWaterStore.read(),flood:sharedFloodStore.read()});
    const text="Roads updated: "+stamp(report.roadAt)+" · Unplanned power outages snapshot: "+stamp(report.powerAt)+" · Flood warnings checked: "+stamp(report.rows.find(r=>r.floodImpact?.checkedAt)?.floodImpact.checkedAt)+(coverageNotice(report)?" | "+coverageNotice(report):"");
    const next=JSON.stringify([report.rows,text]);if(signature===next)return;
    signature=next;rows=report.rows;status.textContent=text;renderTable();renderDetail();

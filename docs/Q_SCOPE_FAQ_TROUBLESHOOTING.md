@@ -99,7 +99,7 @@ The 11 Australian Institute of Marine Science (AIMS) marine monitoring stations 
 
 ### Why are power outage numbers or the top-five LGA list different?
 
-Check the provider and its own current publication time. Q-SCOPE covers unplanned Energex and Ergon incidents; the dashboard's five highest LGAs prefer verified provider-published counts. If those are incomplete or unavailable, labelled location-based counts use the same public mirror’s single-council containment or published primary council. For cross-boundary events, the full affected count is assigned once to the primary council; the actual customer split is not verified. Counts without usable location data remain unallocated; customers are never counted twice. A partial list or unavailable ranking is not a verified nil.
+Check the provider and its current publication time. Q-SCOPE retrieves unplanned Energex and Ergon incidents directly, then assigns each whole customer count once using the event geometry and official Queensland Government LGA boundaries. Cross-boundary customer splits are not available from the direct feeds, so the primary LGA receives the whole event. No third-party outage data is used. Unlocated or unavailable records remain unallocated or partial; customers are never counted twice and unavailable is not a verified nil.
 
 ### Why is a road closure or water notice absent or still listed?
 
