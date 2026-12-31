@@ -1,8 +1,8 @@
 import {TRANSPORT_REFRESH_MS,TRANSPORT_COLOURS,createTransportStore,transportFace,transportSummary,transportEmptyMessage} from "./context-layers/qscope-transport-model-v1.js?v=20261231-nil-status-v1-source-health-v1";
 import {projectLdmgActivation} from "./context-layers/qscope-ldmg-identity-v1.js?v=20261228-verified-identity-v1";
 import {loadPowerOutages,DEFAULT_POWER_OUTAGE_REFRESH_MS} from "./context-layers/power-outages-v1.js";
-import {wallboardPublishedProviderLga} from "./context-layers/power-outage-published-lga-v1.js?v=20261214-wallboard-list-v1";
-import {summariseTopPowerLgas} from "./context-layers/power-outage-lga-ranking-v1.js?v=20261214-geographic-v1";
+import {wallboardPublishedProviderLga} from "./context-layers/power-outage-published-lga-v1.js?v=20270101-wallboard-single-lga-v1";
+import {summariseTopPowerLgas} from "./context-layers/power-outage-lga-ranking-v1.js?v=20270101-wallboard-single-lga-v1";
 import {loadFloodRoadClosures} from "./context-layers/flood-road-closures-v1.js";
 import {ROAD_OWNERSHIP_SCHEMA} from "./context-layers/road-ownership-report-v1.js";
 import {createRiverGaugeLayer} from "./context-layers/river-gauge-wallboard-v1.js?v=20261120-history-v4";
@@ -16,7 +16,7 @@ import {AIMS_REFRESH_MS,fetchAimsMarine,summariseAims} from "./context-layers/qs
 import {AIMS_RAIN_REFRESH_MS,fetchAimsRainfall,summariseAimsRain} from "./context-layers/qscope-aims-rainfall-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
 import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1-ldmg-identity-v1";
-import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261230-rare-rainfall-v1";
+import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20270101-wallboard-single-lga-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1-destructive-winds-v1";
@@ -232,7 +232,8 @@ function renderPowerLgas(state){
 function clearPower(){set("powerTotal","—");set("powerEvents","");bars("powerRows",[]);}
 task("power",DEFAULT_POWER_OUTAGE_REFRESH_MS,["powerStatus"],async()=>{
  // Start both independent reads on the existing schedule. Neither depends on
- // the other's success, and the council list requires no map geometry.
+ // the other's success. The wallboard may use mirror containment metadata,
+ // not a Q-SCOPE map or spatial join.
  const lgaUpdate=wallboardPublishedProviderLga.refresh().then(renderPowerLgas,()=>renderPowerLgas(null));
  try{
  const report=summarisePower(await loadPowerOutages());

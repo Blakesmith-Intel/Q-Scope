@@ -173,6 +173,13 @@ export function createPublishedProviderLgaStore({load=fetchPublishedProviderLga,
  function read(){
    const at=now();
    if(!snapshot||!sourceFresh(snapshot.snapshotUtc,at,PUBLISHED_LGA_MAX_SNAPSHOT_AGE_MS))return {snapshot:null,message};
+   // Wallboard parts retain independent original source times; a mixed part
+   // expires at its oldest contributing timestamp. The map/report cache is unchanged.
+   if(snapshot.rankingParts){
+     const parts=new Map([...snapshot.rankingParts].filter(([,p])=>sourceFresh(p.sourceUpdatedUtc,at,PUBLISHED_LGA_MAX_PROVIDER_AGE_MS)));
+     if(!parts.size)return {snapshot:null,message:"Provider LGA data expired"};
+     return {snapshot:assembleWallboardRanking(snapshot.snapshotUtc,parts),message:parts.size===snapshot.rankingParts.size?message:"Some provider LGA figures expired"};
+   }
    const verifiedProviders=new Map([...snapshot.verifiedProviders].filter(([,p])=>sourceFresh(p.sourceUpdatedUtc,at,PUBLISHED_LGA_MAX_PROVIDER_AGE_MS)));
    if(!verifiedProviders.size)return {snapshot:null,message:"Provider council figures have expired; awaiting verified update"};
    if(verifiedProviders.size===snapshot.verifiedProviders.size)return {snapshot,message};
@@ -197,7 +204,8 @@ export function createPublishedProviderLgaStore({load=fetchPublishedProviderLga,
    attemptAt=at;
    pending=Promise.resolve().then(()=>load({nowMs:at})).then(data=>{
      snapshot=data;
-     message=Object.keys(data.errors).length?"Partial official council source (see affected provider)":"Verified publisher council figures";
+     message=data.rankingParts?(data.geographic?"Current location-based LGA counts":"Current provider LGA counts"):
+       Object.keys(data.errors).length?"Partial official council source (see affected provider)":"Verified publisher council figures";
    }).catch(error=>{
      message="Official council figures unavailable: "+String(error?.message??error).slice(0,110);
    }).then(read).finally(()=>{pending=null;});
@@ -255,4 +263,134 @@ export async function fetchPublishedProviderLgaList({fetchImpl=globalThis.fetch,
   return validatePublishedProviderLgaList(await res.json(),{nowMs});
  }finally{if(timer!==null)clearTimeout(timer)}
 }
-export const wallboardPublishedProviderLga=createPublishedProviderLgaStore({load:fetchPublishedProviderLgaList});
+// Wallboard-only, operator-approved fallback. The mirror supplies explicit
+// complete-polygon containment metadata, not its centroid/primary LGA guess.
+const MAP_SOURCES={
+ Energex:["https://services.arcgis.com/bfVzktoY0OhzQCDj/ArcGIS/rest/services/VwEnergexOutages/FeatureServer/0",
+  "https://www.energex.com.au/static/PRD/ex_map_current_unplanned.geojson"],
+ Ergon:["https://services.arcgis.com/33eHbTVqo7gtiCE8/arcgis/rest/services/VwErgonOutages/FeatureServer/0",
+  "https://www.ergon.com.au/static/PRD/ee_map_current_unplanned.geojson"]
+};
+function validMapSource(name,url){
+ return typeof url==="string"&&MAP_SOURCES[name].some(s=>s.toLowerCase()===url.toLowerCase());
+}
+function officialWallboardParts(list){
+ const parts=new Map();
+ for(const [name,official] of list?.verifiedProviders??[]){
+  const rows=new Map();
+  for(const [key,row] of list.byLga)if(row.providers.has(name))
+   rows.set(key,{name:row.name,count:row.providers.get(name)});
+  parts.set(name,{official,rows,sourceUpdatedUtc:official.sourceUpdatedUtc,partial:official.partial,geographic:false,unallocated:0});
+ }
+ return parts;
+}
+function assembleWallboardRanking(snapshotUtc,parts){
+ const verifiedProviders=new Map(),byLga=new Map(),errors={};
+ let geographic=false,unallocated=0;
+ for(const {name} of Object.values(CHECKED_PROVIDERS)){
+  const part=parts.get(name);
+  if(!part){errors[name]="LGA data unavailable";continue}
+  if(part.official)verifiedProviders.set(name,part.official);
+  if(part.partial)errors[name]="Incomplete LGA coverage";
+  geographic||=part.geographic;unallocated+=part.unallocated;
+  for(const [key,row] of part.rows){
+   if(!byLga.has(key))byLga.set(key,{name:row.name,customers:0,providers:new Map(),events:new Set()});
+   const council=byLga.get(key);council.customers+=row.count;council.providers.set(name,row.count);
+  }
+ }
+ return {snapshotUtc,rankingParts:parts,verifiedProviders,byLga,byEventLga:new Map(),errors,
+  geographic,unallocated,rankingComplete:Object.keys(errors).length===0,mirror:"gowlettluke/qldpoweroutages"};
+}
+function mapEventsForProvider(manifest,geo,meta,nowMs){
+ const current=manifest.provider_current_status?.[meta.name];
+ if(current?.status!=="ok"||current.basis!=="map"||!validMapSource(meta.name,current.source_url)||
+    !sourceFresh(current.source_updated_utc,nowMs,PUBLISHED_LGA_MAX_PROVIDER_AGE_MS)||
+    !sourceFresh(current.fetched_utc,nowMs,PUBLISHED_LGA_MAX_SNAPSHOT_AGE_MS)||
+    !validCount(current.event_count)||!validCount(current.total_customers)||
+    manifest.outage_type_filter!=="unplanned_only"||geo?.type!=="FeatureCollection"||!Array.isArray(geo.features))
+  throw Error("Unverified current provider map snapshot");
+ const events=new Map();let total=0;
+ for(const feature of geo.features){
+  const p=feature?.properties;
+  if(p?.provider_code!==meta.code)continue;
+  const id=typeof p.outage_id==="string"?p.outage_id.trim():"";
+  if(!id||events.has(id)||p.snapshot_utc!==manifest.generated_utc||p.outage_type!=="unplanned"||
+     p.affected_customers_known!==true||!validCount(p.affected_customers)||
+     !validMapSource(meta.name,p.source_url)||p.source_url.toLowerCase()!==current.source_url.toLowerCase()||
+     dateValue(p.provider_data_as_of_utc)!==dateValue(current.source_updated_utc))
+   throw Error("Inconsistent current provider event");
+  events.set(id,feature);total+=p.affected_customers;
+ }
+ if(events.size!==current.event_count||total!==current.total_customers)
+  throw Error("Incomplete or unbalanced current provider events");
+ return {events,current};
+}
+export function validateWallboardProviderLgaRanking(manifest,geo,{nowMs=Date.now()}={}){
+ if(manifest?.provider_council_counts?.schema_version!==1||
+    manifest.generated_utc!==manifest.provider_council_counts.snapshot_utc||
+    !sourceFresh(manifest.generated_utc,nowMs,PUBLISHED_LGA_MAX_SNAPSHOT_AGE_MS))
+  throw Error("Published council snapshot unavailable or stale");
+ let list=null;
+ try{list=validatePublishedProviderLgaList(manifest,{nowMs})}catch{}
+ const parts=officialWallboardParts(list);
+ let detailed=null;
+ if(geo)try{detailed=validatePublishedProviderLga(manifest,geo,{nowMs})}catch{}
+ for(const meta of Object.values(CHECKED_PROVIDERS)){
+  const part=parts.get(meta.name);
+  if(part&&!part.partial)continue; // complete official council list always wins
+  try{
+   const {events,current}=mapEventsForProvider(manifest,geo,meta,nowMs);
+   let candidates=[...events.values()];
+   if(part){
+    // Only supplement exactly reconciled unmatched events; never add geometry
+    // to council totals for a matched event (including cross-council splits).
+    const matched=detailed?.verifiedProviders.get(meta.name);
+    const source=manifest.provider_council_counts[meta.name.toLowerCase()];
+    if(!matched?.partial||!matched.unmatchedEventIds.length||
+       source.current_total_customers!==current.total_customers||
+       source.current_event_count!==current.event_count)throw Error("Unmatched scope not reconciled");
+    candidates=matched.unmatchedEventIds.map(id=>events.get(id));
+    if(candidates.some(f=>!f)||candidates.reduce((n,f)=>n+f.properties.affected_customers,0)!==source.unallocated_customers)
+     throw Error("Unmatched customers do not reconcile");
+   }
+   const rows=new Map(part?.rows??[]);
+   // Clone entries before augmenting; never mutate an accepted official list.
+   for(const [key,row] of rows)rows.set(key,{...row});
+   let unallocated=0,unresolved=0;
+   for(const f of candidates){
+    const p=f.properties,spatial=p.lga_spatial,name=spatial?.lgas?.[0],key=publishedLgaKey(name);
+    const contained=spatial?.method==="polygon_intersection"&&Array.isArray(spatial.lgas)&&spatial.lgas.length===1&&
+      typeof name==="string"&&key&&!["UNMATCHED","UNKNOWN","UNALLOCATED"].includes(key)&&
+      ["Polygon","MultiPolygon"].includes(f.geometry?.type)&&Array.isArray(f.geometry.coordinates)&&f.geometry.coordinates.length>0;
+    if(!contained){unallocated+=p.affected_customers;unresolved++;continue}
+    const row=rows.get(key)??{name,count:0};rows.set(key,{name:row.name,count:row.count+p.affected_customers});
+   }
+   const sourceUpdatedUtc=part&&dateValue(part.sourceUpdatedUtc)<dateValue(current.source_updated_utc)
+    ?part.sourceUpdatedUtc:current.source_updated_utc;
+   parts.set(meta.name,{official:part?.official,rows,sourceUpdatedUtc,partial:unresolved>0,
+    geographic:true,unallocated});
+  }catch{/* Keep valid official rows; reject the entire inconsistent fallback provider. */}
+ }
+ if(!parts.size)throw Error("Neither provider has usable council or single-LGA outage data");
+ return assembleWallboardRanking(manifest.generated_utc,parts);
+}
+export async function fetchWallboardProviderLgaRanking({fetchImpl=globalThis.fetch,nowMs=Date.now(),base=PUBLISHED_PROVIDER_LGA_DATA_BASE}={}){
+ async function get(name){
+  const controller=typeof AbortController==="function"?new AbortController():null;
+  const timer=controller?setTimeout(()=>controller.abort(),12000):null;
+  try{
+   const r=await fetchImpl(base+name,{headers:{Accept:"application/json"},cache:"no-store",...(controller?{signal:controller.signal}:{})});
+   if(!r.ok)throw Error("Provider snapshot "+name+" HTTP "+r.status);
+   return await r.json();
+  }finally{if(timer!==null)clearTimeout(timer)}
+ }
+ const manifest=await get("run_manifest.json");
+ // No GeoJSON read when both official lists are current and complete.
+ let official=null;
+ try{official=validateWallboardProviderLgaRanking(manifest,null,{nowMs})}catch{}
+ if(official?.rankingComplete)return official;
+ let geo=null;
+ try{geo=await get("current_outages.geojson")}catch{}
+ return validateWallboardProviderLgaRanking(manifest,geo,{nowMs});
+}
+export const wallboardPublishedProviderLga=createPublishedProviderLgaStore({load:fetchWallboardProviderLgaRanking});

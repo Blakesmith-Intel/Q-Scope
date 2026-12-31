@@ -139,3 +139,116 @@ const listZero=structuredClone(listOnly);
 for(const key of ["ergon","energex"])Object.assign(listZero.provider_council_counts[key],{rows:[],total_customers:0});
 assert.equal(summariseTopPowerLgas({snapshot:validatePublishedProviderLgaList(listZero,{nowMs:now})}).rows.length,0);
 console.log("PASS wallboard provider list only: one manifest request, no geometry dependency, partial and stale handling");
+
+// Wallboard fallback consumes only the published mirror's complete-polygon
+// containment metadata. Its ranking never changes a map/report allocation.
+import {validateWallboardProviderLgaRanking,fetchWallboardProviderLgaRanking} from "../src/context-layers/power-outage-published-lga-v1.js";
+import {powerLgaDisplay} from "../src/qscope-wallboard-model-v1.js";
+const mapUrl={
+ energex:"https://services.arcgis.com/bfVzktoY0OhzQCDj/ArcGIS/rest/services/VwEnergexOutages/FeatureServer/0",
+ ergon:"https://services.arcgis.com/33eHbTVqo7gtiCE8/arcgis/rest/services/VwErgonOutages/FeatureServer/0"
+};
+const mapEvent=(provider,id,n,lgas,extra={})=>({
+ type:"Feature",geometry:{type:"Polygon",coordinates:[[[150,-25],[151,-25],[151,-24],[150,-25]]]},
+ properties:{provider_code:"au.qld."+provider,outage_id:id,snapshot_utc:generated,outage_type:"unplanned",
+  affected_customers:n,affected_customers_known:true,source_url:mapUrl[provider],
+  provider_data_as_of_utc:names[provider].updated,lga_assignment_source:"geometry_fallback",
+  lga_name:"Not the containment council",lga_spatial:{method:"polygon_intersection",lgas},...extra}
+});
+const current=(provider,events)=>({status:"ok",basis:"map",source_url:mapUrl[provider],
+ source_updated_utc:names[provider].updated,fetched_utc:generated,event_count:events.length,
+ total_customers:events.reduce((sum,f)=>sum+f.properties.affected_customers,0)});
+const exEvents=[
+ mapEvent("energex","a",5854,["Moreton Bay City"]),
+ mapEvent("energex","b",2394,["Gold Coast City"]),
+ mapEvent("energex","c",167,["Gympie Regional","Sunshine Coast Regional"]),
+ mapEvent("energex","d",203,["Gympie Regional","Noosa Shire"])
+];
+const egEvents=[mapEvent("ergon","x",16,["Townsville City"])];
+const fallbackManifest=structuredClone(manifest);
+fallbackManifest.outage_type_filter="unplanned_only";
+fallbackManifest.provider_current_status={Energex:current("energex",exEvents),Ergon:current("ergon",egEvents)};
+fallbackManifest.provider_council_counts.energex={status:"error"};
+const fallbackGeo={type:"FeatureCollection",features:[...exEvents,...egEvents]};
+const fallbackRanking=validateWallboardProviderLgaRanking(fallbackManifest,fallbackGeo,{nowMs:now});
+assert.equal(fallbackRanking.verifiedProviders.has("Energex"),false,"Geographic data is not provider-published");
+assert.equal(fallbackRanking.verifiedProviders.has("Ergon"),true,"Official lists take priority");
+assert.equal(fallbackRanking.byLga.has("TOWNSVILLE"),false,"No geographic double counting");
+assert.equal(fallbackRanking.byLga.has("GYMPIE"),false,"Never guess cross-boundary customer split");
+assert.equal(fallbackRanking.byLga.has("NOTTHECONTAINMENTCOUNCIL"),false,"Ignore centroid/primary LGA");
+assert.equal(fallbackRanking.unallocated,370);
+assert.equal(fallbackRanking.rankingComplete,false);
+assert.deepEqual(summariseTopPowerLgas({snapshot:fallbackRanking}).rows.map(x=>x.count),[5854,2394,10,6]);
+assert.match(powerLgaDisplay(summariseTopPowerLgas({snapshot:fallbackRanking})).source,/Location-based LGA counts · 370 unallocated/);
+for(const alter of [
+ g=>g.features.pop(), // missing Ergon: complete official Ergon list remains usable regardless
+ g=>g.features.splice(0,1),
+ g=>g.features.push(structuredClone(g.features[0])),
+ g=>g.features[0].properties.affected_customers++,
+ g=>g.features[0].properties.provider_data_as_of_utc=ergonTime,
+ g=>g.features[0].properties.source_url="https://example.com/map",
+ g=>g.features[0].properties.snapshot_utc=energexTime,
+ g=>g.features[0].properties.outage_type="planned",
+ g=>g.features[0].properties.affected_customers_known=false
+].slice(1)){
+ const bad=structuredClone(fallbackGeo);alter(bad);
+ const r=validateWallboardProviderLgaRanking(fallbackManifest,bad,{nowMs:now});
+ assert.equal(r.rankingParts.has("Energex"),false);
+ assert.equal(r.byLga.has("MORETONBAY"),false);
+ assert.match(powerLgaDisplay(summariseTopPowerLgas({snapshot:r})).source,/Energex unavailable/);
+}
+const pointGeo=structuredClone(fallbackGeo);pointGeo.features[0].geometry={type:"Point",coordinates:[150,-25]};
+const pointResult=validateWallboardProviderLgaRanking(fallbackManifest,pointGeo,{nowMs:now});
+assert.equal(pointResult.byLga.has("MORETONBAY"),false);
+assert.equal(pointResult.unallocated,6224);
+const mixedManifest=structuredClone(matchedManifest);
+mixedManifest.outage_type_filter="unplanned_only";
+const mixedGeo=structuredClone(matchedGeo);
+const mixedErgon=mixedGeo.features.filter(f=>f.properties.provider_code==="au.qld.ergon");
+for(const f of mixedErgon)Object.assign(f.properties,{source_url:mapUrl.ergon,affected_customers_known:true,provider_data_as_of_utc:ergonTime});
+Object.assign(mixedErgon[1],{geometry:mapEvent("ergon","NEW65",65,["Cairns Regional"]).geometry});
+mixedErgon[1].properties.lga_spatial={method:"polygon_intersection",lgas:["Cairns Regional"]};
+mixedManifest.provider_current_status={Ergon:current("ergon",mixedErgon)};
+const mixed=validateWallboardProviderLgaRanking(mixedManifest,mixedGeo,{nowMs:now});
+assert.equal(mixed.byLga.get("CAIRNS").customers,65);
+assert.equal(mixed.byLga.get("CARPENTARIA").customers,10);
+assert.equal(mixed.byLga.get("BURKE").customers,6);
+assert.equal(mixed.byLga.get("BRISBANE").customers,33);
+assert.equal(mixed.rankingComplete,true);
+assert.equal(mixed.unallocated,0);
+const badPartial=structuredClone(mixedManifest);
+badPartial.council_allocation_status.Ergon.unmatched_current_event_ids=["WRONG"];
+const partialOnly=validateWallboardProviderLgaRanking(badPartial,mixedGeo,{nowMs:now});
+assert.equal(partialOnly.byLga.has("CAIRNS"),false);
+assert.equal(partialOnly.byLga.get("CARPENTARIA").customers,10);
+assert.equal(partialOnly.rankingComplete,false);
+const bothMissing=structuredClone(fallbackManifest);
+bothMissing.provider_council_counts.ergon={status:"error"};
+const bothGeo=validateWallboardProviderLgaRanking(bothMissing,fallbackGeo,{nowMs:now});
+assert.equal(bothGeo.verifiedProviders.size,0);
+assert.equal(bothGeo.byLga.get("TOWNSVILLE").customers,16);
+assert.equal(bothGeo.byLga.get("MORETONBAY").customers,5854);
+assert.throws(()=>validateWallboardProviderLgaRanking(bothMissing,null,{nowMs:now}),/Neither provider/);
+assert.throws(()=>validateWallboardProviderLgaRanking(bothMissing,fallbackGeo,{nowMs:now+60*60000}),/stale/);
+let wbCalls=[],wbManifest=fallbackManifest,wbFail=false;
+const fetchWb=async url=>{
+ wbCalls.push(url);
+ if(wbFail)throw Error("offline");
+ return {ok:true,json:async()=>url.endsWith("run_manifest.json")?wbManifest:fallbackGeo};
+};
+let wbClock=now;
+const wbStore=createPublishedProviderLgaStore({now:()=>wbClock,load:()=>fetchWallboardProviderLgaRanking({fetchImpl:fetchWb,nowMs:wbClock})});
+await Promise.all([wbStore.refresh(),wbStore.refresh()]);
+assert.equal(wbCalls.length,2);
+assert.equal(wbStore.read().snapshot.byLga.get("MORETONBAY").customers,5854);
+wbClock+=15*60000;wbFail=true;await wbStore.refresh();
+assert.match(powerLgaDisplay(summariseTopPowerLgas(wbStore.read())).source,/retained/);
+wbClock+=17*60000;
+assert.equal(wbStore.read().snapshot,null,"Original snapshot expires regardless of failed fetches");
+wbManifest=manifest;wbFail=false;wbCalls=[];
+const recovered=await fetchWallboardProviderLgaRanking({nowMs:now,fetchImpl:fetchWb});
+assert.equal(wbCalls.length,1,"Recovered official list returns to the lightweight single-request path");
+assert.equal(recovered.geographic,false);
+assert.equal(recovered.byLga.get("BRISBANE").customers,33);
+assert.equal(recovered.byLga.has("MORETONBAY"),false);
+console.log("PASS approved wallboard mirror fallback: exact single-LGA polygons only; official priority; partial reconciliation; corrupt, stale, duplicate, unknown and cross-boundary events excluded; recovery and expiry.");
