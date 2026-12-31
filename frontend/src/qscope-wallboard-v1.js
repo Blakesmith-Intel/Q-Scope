@@ -1,4 +1,4 @@
-import {TRANSPORT_REFRESH_MS,TRANSPORT_COLOURS,createTransportStore,transportFace,transportSummary} from "./context-layers/qscope-transport-model-v1.js?v=20261231";
+import {TRANSPORT_REFRESH_MS,TRANSPORT_COLOURS,createTransportStore,transportFace,transportSummary,transportEmptyMessage} from "./context-layers/qscope-transport-model-v1.js?v=20261231-nil-status-v1";
 import {projectLdmgActivation} from "./context-layers/qscope-ldmg-identity-v1.js?v=20261228-verified-identity-v1";
 import {loadPowerOutages,DEFAULT_POWER_OUTAGE_REFRESH_MS} from "./context-layers/power-outages-v1.js";
 import {wallboardPublishedProviderLga} from "./context-layers/power-outage-published-lga-v1.js?v=20261214-wallboard-list-v1";
@@ -282,7 +282,7 @@ function renderTransport(kind,phase){
  const pageCount=Math.max(1,Math.ceil(records.length/limit)),page=Math.floor(phase/3)%pageCount;
  const model=transportSummary(records.slice(page*limit),limit);
  root.replaceChildren();
- if(!records.length){root.append(el("div",state.verified&&!partial?(kind==="rail"?"No qualifying cancellations reported":"No current warnings or port closures reported"):"Current status not verified","transport-empty"));}
+ if(!records.length){root.append(el("div",transportEmptyMessage(kind,state),"transport-empty"));}
  for(const r of model.visible){
   const row=el("div",null,"transport-row"),dot=el("i");dot.style.background=TRANSPORT_COLOURS[r.level];
   const body=el("div"),title=el("b",kind==="rail"?r.route:r.location);

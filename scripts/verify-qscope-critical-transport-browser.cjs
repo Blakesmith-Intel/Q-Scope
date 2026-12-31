@@ -32,6 +32,31 @@ const assert=require("node:assert/strict"),{createServer}=require("node:http"),{
   await page.clock.runFor(14000);assert.equal(await page.locator("#roads").getAttribute("data-face"),"road");
   await page.clock.runFor(15000);assert.equal(await page.locator("#roads").getAttribute("data-face"),"rail");
   assert.match(await page.locator("#railPageNote").textContent(),/Page 2 \/ /);
+  // Test the actual text and count on both rotating faces for verified nil,
+  // a public mirror fallback, stale data, unresolved notices and failed reads.
+  for(const mode of ["direct","mirror","partial","stale","failed"]){
+   const nil=await browser.newPage({viewport:{width:1363,height:768}});
+   await nil.route("**/*",route=>{
+    const url=route.request().url();
+    if(url.startsWith(origin+"/"))return route.continue();
+    if(!url.includes("/qscope-critical-transport")&&!url.includes("/transport-data-v1/"))return route.abort();
+    const mirror=url.includes("/transport-data-v1/"),kind=mirror?url.split("/").at(-1).split(".")[0]:new URL(url).searchParams.get("kind"),headers={"Access-Control-Allow-Origin":"*"};
+    if(mode==="failed"||mode==="mirror"&&!mirror)return route.fulfill({status:503,body:"{}",headers});
+    return route.fulfill({json:{schema:"QScopeCriticalTransportV1",kind,checkedAt:mode==="stale"?new Date(Date.parse(date)-30*60000).toISOString():date,records:[],unresolved:mode==="partial"?1:0},headers});
+   });
+   await nil.clock.install({time:new Date(date)});await nil.clock.pauseAt(new Date(Date.parse(date)+1000));
+   await nil.goto(origin+"/dashboard.html");await nil.clock.runFor(17000);
+   assert.equal(await nil.locator("#roads").getAttribute("data-face"),"rail");
+   const verified=mode==="direct"||mode==="mirror";
+   assert.equal(await nil.locator("#railRows .transport-empty").textContent(),verified?"No current cancellations":"Current status not verified",mode);
+   assert.equal(await nil.locator("#railTotal").textContent(),verified?"0":"—",mode);
+   await nil.clock.runFor(15000);
+   assert.equal(await nil.locator("#roads").getAttribute("data-face"),"marine");
+   assert.equal(await nil.locator("#marineRows .transport-empty").textContent(),verified?"No current warnings":"Current status not verified",mode);
+   assert.equal(await nil.locator("#marineTotal").textContent(),verified?"0":"—",mode);
+   await nil.close();
+   console.log("Verified transport empty state:",mode);
+  }
   assert.deepEqual(errors,[]);
   console.log("Critical transport actual wallboard: shared rotation, multiple-record pagination, viewport fit and ten-panel invariance passed");
  }finally{await browser.close();await new Promise(r=>server.close(r));}

@@ -166,6 +166,12 @@ export function transportFace(phase){return ["road","rail","marine"][((phase%3)+
 export function transportSummary(records,limit=3){
  const visible=records.slice(0,Math.max(0,limit));return {total:records.length,visible,remaining:records.length-visible.length};
 }
+// Only a fresh, fully verified empty dataset may assert a nil status.
+export function transportEmptyMessage(kind,state){
+ if(state.records.length)return null;
+ if(state.verified!==true||state.unresolved!==0)return "Current status not verified";
+ return kind==="rail"?"No current cancellations":"No current warnings";
+}
 export function validateTransport(payload,kind){
  if(payload?.schema!==TRANSPORT_SCHEMA||payload.kind!==kind||!Array.isArray(payload.records)||!Number.isFinite(Date.parse(payload.checkedAt))||
   !Number.isInteger(payload.unresolved)||payload.unresolved<0||payload.records.some(r=>r.kind!==kind||!r.id||!r.location||!r.level||
