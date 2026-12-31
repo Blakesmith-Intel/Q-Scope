@@ -59,4 +59,11 @@ const result=await relayCriticalTransport(req,url,"",()=>new Headers(),{fetchImp
 assert.equal(result.status,200);assert.equal((await result.json()).records.length,1);
 const unavailable=await relayCriticalTransport(req,url,"",()=>new Headers(),{fetchImpl:async()=>new Response("",{status:503}),now,cache:null});
 assert.equal(unavailable.status,503);
+// Relay transport failure with a valid public mirror; stale mirror never asserts nil.
+const mirrorFetch=async url=>url.includes("transport-data-v1")?Response.json(snapshot):new Response("",{status:503});
+const fromMirror=await relayCriticalTransport(req,url,"",()=>new Headers(),{fetchImpl:mirrorFetch,now,cache:{match(){throw Error("cache unavailable");}}});
+assert.equal(fromMirror.status,200);assert.equal((await fromMirror.json()).transport,"public-mirror");
+assert.equal((await relayCriticalTransport(req,url,"",()=>new Headers(),{fetchImpl:mirrorFetch,now:now+3*TRANSPORT_REFRESH_MS,cache:null})).status,503);
+const fallbackStore=createTransportStore("rail",{now:()=>now,fetchImpl:mirrorFetch});
+assert.equal((await fallbackStore.refresh()).verified,true);
 console.log("Critical transport: explicit cancellation, alternatives, expiry, source health, AWS levels, all-clear, dedupe, map points, cache and shared rotation passed");

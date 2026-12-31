@@ -1,4 +1,4 @@
-import {TRANSPORT_SCHEMA,providerArray,featureCollection,qrCandidates,qrNoticeUrl,qrDetailBody,normaliseRail,normaliseMarine} from "../frontend/src/context-layers/qscope-transport-model-v1.js";
+import {TRANSPORT_SCHEMA,TRANSPORT_MIRROR,TRANSPORT_REFRESH_MS,validateTransport,providerArray,featureCollection,qrCandidates,qrNoticeUrl,qrDetailBody,normaliseRail,normaliseMarine} from "../frontend/src/context-layers/qscope-transport-model-v1.js";
 const QR="https://www.queenslandrailtravel.com.au",MSQ="https://qldmaritime.msq.qld.gov.au";
 const QR_QUERY=QR+"/SPWebApp/api/ContentQuery/GetItems";
 const type="QRT Service Disruption Event Page";
@@ -47,11 +47,24 @@ export async function relayCriticalTransport(request,incoming,origin,corsHeaders
  const response=(data,status=200)=>{const headers=corsHeaders(origin);headers.set("Content-Type","application/json; charset=utf-8");headers.set("Cache-Control","no-store");return new Response(JSON.stringify(data),{status,headers});};
  if(!["rail","marine"].includes(kind))return response({error:"Unsupported transport kind"},400);
  const key=new Request(incoming.origin+"/__qscope_transport_cache_v1/"+kind);
- try {
-  if(cache){const hit=await cache.match(key);if(hit){const v=await hit.json();if(v.schema===TRANSPORT_SCHEMA&&v.kind===kind&&now-Date.parse(v.checkedAt)<600000)return response(v);}}
+ try{
+  if(cache){const hit=await cache.match(key);if(hit){const v=validateTransport(await hit.json(),kind);if(now-Date.parse(v.checkedAt)<TRANSPORT_REFRESH_MS)return response(v);}}
+ }catch{} // cache unavailability is not an upstream failure
+ let result;
+ try{
   const model=await (kind==="rail"?retrieveRail:retrieveMarine)(fetchImpl,now);
-  const result={schema:TRANSPORT_SCHEMA,kind,checkedAt:new Date(now).toISOString(),...model};
-  if(cache){try{await cache.put(key,new Response(JSON.stringify(result),{headers:{"Content-Type":"application/json","Cache-Control":"public, max-age=600"}}));}catch{}}
-  return response(result);
- }catch{return response({error:"Official transport source unavailable",kind},503);}
+  result={schema:TRANSPORT_SCHEMA,kind,checkedAt:new Date(now).toISOString(),...model,transport:"direct"};
+ }catch(error){
+  // Same established Q-SCOPE public-source mirror pattern as SDCC and water.
+  // Do not use a credential, scrape a login page, or relabel old evidence as new.
+  console.warn("Q-SCOPE transport upstream unavailable",kind,String(error?.message??"source error").slice(0,120));
+  try {
+   const v=validateTransport(await payload(fetchImpl,TRANSPORT_MIRROR+kind+".json"),kind);
+   const age=now-Date.parse(v.checkedAt);
+   if(age< -120000||age>2*TRANSPORT_REFRESH_MS)throw Error("Mirror stale");
+   result={...v,transport:"public-mirror"};
+  }catch{return response({error:"Official transport source unavailable",kind},503);}
+ }
+ if(cache){try{await cache.put(key,new Response(JSON.stringify(result),{headers:{"Content-Type":"application/json","Cache-Control":"public, max-age=600"}}));}catch{}}
+ return response(result);
 }

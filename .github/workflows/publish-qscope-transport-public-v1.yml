@@ -1,0 +1,53 @@
+name: Publish verified public Q-SCOPE transport redundancy data
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-qscope-transport-public-v1.yml'
+      - 'scripts/collect-qscope-critical-transport-v1.mjs'
+      - 'relay/qscope-critical-transport-v1.js'
+      - 'frontend/src/context-layers/qscope-transport-model-v1.js'
+  pull_request:
+    paths:
+      - '.github/workflows/publish-qscope-transport-public-v1.yml'
+      - 'scripts/collect-qscope-critical-transport-v1.mjs'
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: qscope-transport-data-v1-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Retrieve official public transport sources
+        run: |
+          node frontend/tests/run-qscope-critical-transport-v1-tests.mjs
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            node scripts/collect-qscope-critical-transport-v1.mjs "$RUNNER_TEMP/transport" --require-both
+          else
+            node scripts/collect-qscope-critical-transport-v1.mjs "$RUNNER_TEMP/transport"
+          fi
+      - name: Publish successful datasets only to isolated public data branch
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/transport-data-v1:refs/remotes/origin/transport-data-v1
+          git worktree add --detach "$RUNNER_TEMP/qscope-transport" refs/remotes/origin/transport-data-v1
+          cd "$RUNNER_TEMP/qscope-transport"
+          for kind in rail marine; do
+            if test -s "$RUNNER_TEMP/transport/$kind.json"; then cp "$RUNNER_TEMP/transport/$kind.json" "$kind.json"; git add "$kind.json"; fi
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git diff --cached --quiet && exit 0
+          git commit -m 'Refresh verified public QR and MSQ critical transport data'
+          git push origin HEAD:refs/heads/transport-data-v1
