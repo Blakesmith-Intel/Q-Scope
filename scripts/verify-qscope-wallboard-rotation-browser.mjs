@@ -33,7 +33,7 @@ try{
   if(url.includes("/bom-cyclone-products"))return route.fulfill({json:{schema:"stormtracker-internal-cyclone-source-v1",generatedUtc:awaitedFloodCheck??"2026-12-28T05:00:00Z",adviceComplete:true,adviceStatus:cycloneClear?"no-active-products":"active",advices:cycloneClear?[]:[advisory]},headers:{"Access-Control-Allow-Origin":"*"}});
   if(url.includes("/qscope-flood-warning-status")){
    liveFloodRequests++;
-   const row={title:(floodClear?"Final":"Major")+" Flood Warning for the Synthetic Herbert River",kind:"warning",phase:floodClear?"final":"active",category:floodClear?null:"Major",catchment:"Synthetic Herbert River",code:"IDQ20705",url:"https://www.bom.gov.au/qld/warnings/flood/test.shtml"};
+   const row={title:(floodClear?"Final Minor":"Initial Minor")+" Flood Warning for the Synthetic Herbert River",kind:"warning",phase:floodClear?"final":"active",category:null,catchment:"Synthetic Herbert River",code:"IDQ20705",url:"https://www.bom.gov.au/qld/warnings/flood/test.shtml"};
    return route.fulfill({json:{schema:"QScopeBoMFloodIndexV1",source:"https://www.bom.gov.au/qld/warnings.shtml",checkedUtc:awaitedFloodCheck??snapshot.checkedUtc,status:floodPartial?"partial":"verified",entries:[row]},headers:{"Access-Control-Allow-Origin":"*"}});
   }
   if(url.includes("/flood-data-v1/flood-current.json")){floodRequests++;return route.fulfill({json:{...snapshot,checkedUtc:(awaitedFloodCheck??snapshot.checkedUtc),coverage:floodPartial?"partial":"current",rows:snapshot.rows,listedProducts:snapshot.listedProducts},headers:{"Access-Control-Allow-Origin":"*"}});}
@@ -44,6 +44,15 @@ try{
  await page.clock.install({time:new Date("2026-12-28T05:00:00Z")});
  await page.clock.pauseAt(new Date("2026-12-28T05:00:01Z"));
  await page.goto(origin+"/dashboard.html",{waitUntil:"domcontentloaded"});
+ const footerStatus=await page.evaluate(()=>[...document.querySelectorAll(".panel footer .health")].map(el=>{
+  const original=el.getAttribute("data-kind"),colors=[];
+  for(const kind of ["ok","warning","error"]){el.dataset.kind=kind;colors.push(getComputedStyle(el).color);}
+  if(original===null)el.removeAttribute("data-kind");else el.setAttribute("data-kind",original);
+  return colors;
+ }));
+ assert(footerStatus.length>0);
+ for(const colors of footerStatus)assert.deepEqual(colors,["rgb(160, 191, 204)","rgb(160, 191, 204)","rgb(160, 191, 204)"]);
+
  await page.locator("#warningProductSlots [aria-current=true]").waitFor({timeout:20000});
  await page.locator("#cycloneRows").getByText("Synthetic cyclone warning").waitFor({timeout:20000});
  const check=async phase=>{
@@ -61,6 +70,9 @@ try{
  await page.clock.runFor(14000);await check(0);
  await page.clock.runFor(2000);await check(1);
  await page.locator("#floodWarningRows").getByText("Synthetic Herbert River").waitFor({timeout:10000});
+ assert.equal(await page.locator('#floodWarningRows [data-severity="Minor"]').getByText("Synthetic Herbert River").count(),1);
+ assert.equal(await page.locator('#floodWarningRows [data-severity="Current bulletin"]').count(),0);
+
  assert.equal(await page.locator("#floodWarningRows a").count(),1,"LGA allocations must not multiply warning");
  for(let phase=2;phase<=5;phase++){await page.clock.runFor(15000);await check(phase);}
  assert.equal(floodRequests,1,"All page rotations are presentation-only");assert.equal(liveFloodRequests,1,"Live flood check does not poll on rotations");

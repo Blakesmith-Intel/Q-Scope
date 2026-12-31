@@ -43,6 +43,38 @@ assert.equal(wallboardFloodWarnings(newer,now+180000,afterFinal).state,"active",
 const pairedFinal=empty(now+30*60000);pairedFinal.products.IDQ20705={issued:iso(now+20*60000),edition:{kind:"warning",phase:"FIN",titles:["Final Flood Warning for the Daintree and Mossman Rivers"]},active:{}};
 assert.equal(wallboardFloodWarnings(pairedFinal,now+30*60000,active).state,"clear","later paired final also clears prior stale live headline");
 
+// A newly listed warning must be categorised on its first parse even if the
+// area snapshot is missing, stale, or still represents a different severity.
+const listing=(title,url="/qld/warnings/flood/bremer-river-and-warrill-creek.shtml")=>floodIndexListing('<a href="'+url+'">'+title+'</a>',iso(now));
+for(const [title,category] of [
+ ["Initial Minor Flood Warning for Warrill Creek","Minor"],
+ ["Initial Moderate Flood Warning for Warrill Creek","Moderate"],
+ ["Initial Major Flood Warning for Warrill Creek","Major"],
+ ["Initial Generalised Flood Warning for Warrill Creek","General"],
+ ["Initial Flood Watch for Warrill Creek","Watch"],
+ ["Minor to Moderate Flood Warning for Warrill Creek","Moderate"],
+ ["Updated Moderate to Major Flood Warning for Warrill Creek","Major"]
+]){
+ const live=listing(title);
+ assert.equal(live.status,"verified");assert.equal(live.entries[0].category,category);
+ const first=wallboardFloodWarnings(empty(now),now,live);
+ assert.equal(first.total,1);assert(!first.partial);
+ assert.equal(first.groups.find(g=>g.severity===category).entries[0].name,"Warrill Creek");
+}
+const earlierRelay=listing("Initial Minor Flood Warning for Warrill Creek");
+earlierRelay.entries[0].category=null;
+assert.equal(wallboardFloodWarnings(empty(now),now,earlierRelay).groups.find(g=>g.severity==="Minor").entries.length,1);
+const newMinor=listing("Initial Minor Flood Warning for the Daintree and Mossman Rivers","/qld/warnings/flood/daintree-river.shtml");
+const changed=wallboardFloodWarnings(fresh,now,newMinor);
+assert.equal(changed.groups.find(g=>g.severity==="Major").entries.length,0);
+assert.equal(changed.groups.find(g=>g.severity==="Minor").entries.length,1);
+const finalMinor=listing("Final Minor Flood Warning for the Daintree and Mossman Rivers","/qld/warnings/flood/daintree-river.shtml");
+assert(validLiveFloodIndex(finalMinor,now));assert.equal(finalMinor.entries[0].phase,"final");
+assert.equal(wallboardFloodWarnings(fresh,now,finalMinor).state,"clear");
+assert.equal(listing("Flood Warning for Minor Creek").entries[0].category,null);
+for(const title of ["Cancellation of the Flood Warning for Warrill Creek","Cancellation of Flood Warning for Warrill Creek","Flood Warning Cancellation for Warrill Creek","Final Generalised Flood Warning for Warrill Creek"]){
+ const ended=listing(title);assert.equal(ended.status,"verified");assert.equal(ended.entries[0].phase,"final");assert(validLiveFloodIndex(ended,now));
+}
 const conflict=parseCurrentQldBoMWarningsIndex(page(major+daintree+heat),{nowMs:now}).floodWarnings;assert.equal(conflict.status,"partial");
 assert.equal(wallboardFloodWarnings(empty(),now,conflict).state,"active");
 const interstate={...snapshot,rows:{...snapshot.rows,"LGA 0":[{...area,product:"IDN36632"}]},products:{IDN36632:{edition:{kind:"warning",titles:["Major Flood Warning for the Daintree and Mossman Rivers"]},active:{x:area}}}};
