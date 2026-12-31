@@ -14,7 +14,7 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/s
   document.getElementById('rainRows').innerHTML=[['Gauges reporting','1,824'],['50+ mm gauges','999'],['100+ mm gauges','999'],['Highest 24h to 9 am','998.8 mm']].map(([name,value])=>'<div><span>'+name+'</span><b>'+value+'</b></div>').join('');
   document.querySelector('#rainStatus .health').textContent='BoM network · includes border gauges · checked 28 Dec, 14:34 AEST';
   set('powerTotal','9,999');set('powerEvents','101 distinct unplanned incidents · Energex / Ergon only · partial coverage');
-  set('powerLgaStatus','Partial provider LGA listing · 28 Dec, 14:01 AEST');
+  set('powerLgaStatus','Location-based LGA counts · 1,234 unallocated · Ergon unavailable · 01 Jan, 02:02 AEST');
   const bars=(id,names)=>document.getElementById(id).innerHTML=names.map((name,i)=>'<div class="barline"><span>'+name+'</span><b>'+[12345,1523,1234,567,4][i].toLocaleString('en-AU')+'</b><div class="track"><i style="width:80%"></i></div></div>').join('');
   bars('powerRows',['Energex · unavailable','Ergon']);
   document.getElementById('powerLgaEmpty').hidden=true;

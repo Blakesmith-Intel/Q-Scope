@@ -25,8 +25,8 @@ export function summariseTopPowerLgas(state){
   .filter(row=>Number.isSafeInteger(row.customers)&&row.customers>0)
   .slice(0,5).map(row=>({name:row.name,count:row.customers}));
  const retained=[...snapshot.verifiedProviders.values()].some(p=>p.retained)||
-  (!snapshot.geographic&&/unavailable|checking|expired/i.test(state.message??""));
- return {rows,status:!completePowerLgaCoverage(snapshot)?"partial":retained?"retained":"current",at:snapshot.snapshotUtc,geographic:!!snapshot.geographic,notice:powerLgaRankingNotice(snapshot)};
+  ((!snapshot.geographic||snapshot.rankingParts)&&/unavailable|checking|expired/i.test(state.message??""));
+ return {rows,status:!completePowerLgaCoverage(snapshot)?"partial":retained?"retained":"current",at:snapshot.snapshotUtc,geographic:!!snapshot.geographic,coverage:!!snapshot.rankingParts,notice:powerLgaRankingNotice(snapshot,retained)};
 }
 
 // Only missing providers or explicitly unmatched events qualify. A complete
@@ -83,8 +83,22 @@ export function combinePowerLgaRanking(state,groups,eventLgas,feed){
   snapshotUtc:published?.snapshotUtc??(feed?.loadedAt?new Date(feed.loadedAt).toISOString():null),
   rankingComplete:complete,geographic:usesGeometry,geographicEvents,unresolved,unallocated,unknownCounts}};
 }
-export function powerLgaRankingNotice(snapshot){
+export function powerLgaRankingNotice(snapshot,retained=false){
  if(!snapshot)return "LGA data unavailable";
+ if(snapshot.rankingParts){
+  const parts=snapshot.rankingParts,details=[];
+  if(snapshot.geographic)details.push("Location-based LGA counts");
+  else details.push(retained?"Last verified LGA counts":"Provider LGA counts");
+  if(snapshot.geographic&&retained)details.push("retained");
+  if(snapshot.unallocated)details.push(snapshot.unallocated.toLocaleString("en-AU")+" unallocated");
+  for(const name of ["Energex","Ergon"]){
+   const part=parts.get(name);
+   if(!part)details.push(name+" unavailable");
+   else if(part.partial&&!part.geographic)details.push(name+" partial");
+   else if(part.partial&&part.geographic&&!part.unallocated)details.push(name+" incomplete");
+  }
+  return details.join(" · ");
+ }
  if(!snapshot.geographic)return completePowerLgaCoverage(snapshot)?"Provider-published LGA counts":"Partial provider LGA coverage";
  const details=snapshot.unresolved?" · "+snapshot.unresolved+" unresolved incident"+(snapshot.unresolved===1?"":"s")+
   " ("+snapshot.unallocated.toLocaleString("en-AU")+" known customers unallocated"+(snapshot.unknownCounts?"; some counts unknown":"")+")":"";

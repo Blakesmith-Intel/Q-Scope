@@ -34,7 +34,7 @@ export function powerLgaDisplay(ranking){
  const source=status==="partial"?"Partial provider LGA listing":
   status==="retained"?"Last verified provider LGA listing":
   status==="current"?"Provider-published customer counts":"Provider LGA listing unavailable";
- return {kind,empty,source};
+ return {kind,empty,source:ranking?.coverage&&ranking.notice?ranking.notice:source};
 }
 export function summariseRoads(features,ownership){
  const classified=groupedRoadOwnershipFeatures(features,ownership);
