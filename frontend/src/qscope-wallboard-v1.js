@@ -1,3 +1,4 @@
+import {TRANSPORT_REFRESH_MS,TRANSPORT_COLOURS,createTransportStore,transportFace,transportSummary} from "./context-layers/qscope-transport-model-v1.js?v=20261231";
 import {projectLdmgActivation} from "./context-layers/qscope-ldmg-identity-v1.js?v=20261228-verified-identity-v1";
 import {loadPowerOutages,DEFAULT_POWER_OUTAGE_REFRESH_MS} from "./context-layers/power-outages-v1.js";
 import {wallboardPublishedProviderLga} from "./context-layers/power-outage-published-lga-v1.js?v=20261214-wallboard-list-v1";
@@ -41,7 +42,7 @@ const floodWarningDeck=createFloodWarningDeck($("floodWarningRows"),$("floodWarn
 const cycloneIcon=$("hazardIcon").innerHTML;
 const floodWarningIcon='<path d="M24 5 42 37H6z"/><path d="M24 15v10m0 5v1"/><path d="M4 43q5-4 10 0t10 0t10 0t10 0" stroke="#35dfd0"/>';
 const json=async(url,ms=25000)=>{const r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(ms)});if(!r.ok)throw Error("HTTP "+r.status);return r.json();};
-const statusIds=["ddmgActivationStatus","ldmgActivationStatus","powerStatus","warningStatus","cycloneStatus","floodWarningStatus","windStatus","aimsStatus","floodStatus","rainStatus","aimsRainStatus","aepStatus","roadStatus"];
+const statusIds=["ddmgActivationStatus","ldmgActivationStatus","powerStatus","warningStatus","cycloneStatus","floodWarningStatus","windStatus","aimsStatus","floodStatus","rainStatus","aimsRainStatus","aepStatus","roadStatus","railStatus","marineStatus"];
 const statusMap=new Map();
 for(const id of statusIds){
  const footer=$(id),health=el("span",footer.textContent,"health"),timer=el("span",null,"countdown");
@@ -126,7 +127,7 @@ async function execute(t){
 function tick(){
  const at=now();
  const phase=rotationClock.tick();
- warningDeck.tick();presentHazards(phase,{animate:true});showPowerPage(phase);showWindPage(phase);showRainPage(phase);
+ warningDeck.tick();presentHazards(phase,{animate:true});showPowerPage(phase);showWindPage(phase);showRainPage(phase);showTransportPage(phase);
  if(rainData&&rainRenderedDay!==rainfallReportingStart(at))renderRain();
  set("boardClock",new Date(at).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour12:false}));
  set("boardDate",new Date(at).toLocaleDateString("en-AU",{timeZone:"Australia/Brisbane",weekday:"short",day:"numeric",month:"short",year:"numeric"})+" AEST");
@@ -260,6 +261,63 @@ task("roads",5*60000,["roadStatus"],async()=>{
  set("roadUnverified",fmt(s.unverified)+" unverified ownership · excluded from state total");
  health("roadStatus",!roadOwnership||s.unverified?"warning":"ok",roadOwnership?"QLDTraffic · ownership checked "+time(ownershipAt):"Road ownership unavailable · no state total",now());
 },()=>unavailable(["roadStatus"],clearRoads,"Road closure feed unavailable"));
+
+// Shared 15-second clock; existing road source and refresh are untouched.
+let transportStorage;try{transportStorage=globalThis.localStorage;}catch{}
+const transportStores=Object.fromEntries(["rail","marine"].map(k=>[k,createTransportStore(k,{storage:transportStorage})]));
+const transportLabels={road:"State-controlled road closures by hazard",rail:"Regional rail cancellations",marine:"Maritime warnings & port closures"};
+const transportIcons={road:$("transportIcon").innerHTML,
+ rail:'<rect x="10" y="5" width="28" height="30" rx="5"/><path d="M10 19h28M24 5v14M15 42l5-7m13 7-5-7"/><circle cx="17" cy="27" r="2"/><circle cx="31" cy="27" r="2"/>',
+ marine:'<circle cx="24" cy="8" r="4"/><path d="M24 12v28M14 19h20M5 27c0 10 9 16 19 16s19-6 19-16M5 27l6 5m32-5-6 5"/>'};
+let shownTransport="road",lastTransportPhase=-1;
+function renderTransport(kind,phase){
+ const state=transportStores[kind].state(),records=state.records,container=$("transport"+(kind==="rail"?"Rail":"Marine")+"Page");
+ const label=kind==="rail"?"Cancelled regional services":"Affected maritime locations";
+ const partial=state.unresolved>0,unmapped=records.filter(r=>!r.coordinates).length;
+ set(kind+"Total",state.verified&&!partial||records.length?fmt(records.length)+(partial?"+":""):"—");
+ set(kind+"Label",label+(state.verified?"":" · last reported"));
+ const root=$(kind+"Rows"),note=$(kind+"PageNote");
+ // Fit complete compact rows; paginate on the next visit to this face.
+ const limit=container.clientHeight>=255?3:container.clientHeight>=185?2:1;
+ const pageCount=Math.max(1,Math.ceil(records.length/limit)),page=Math.floor(phase/3)%pageCount;
+ const model=transportSummary(records.slice(page*limit),limit);
+ root.replaceChildren();
+ if(!records.length){root.append(el("div",state.verified&&!partial?(kind==="rail"?"No qualifying cancellations reported":"No current warnings or port closures reported"):"Current status not verified","transport-empty"));}
+ for(const r of model.visible){
+  const row=el("div",null,"transport-row"),dot=el("i");dot.style.background=TRANSPORT_COLOURS[r.level];
+  const body=el("div"),title=el("b",kind==="rail"?r.route:r.location);
+  title.title=title.textContent;
+  const levels={advice:"Advice",watch:"Watch & Act",emergency:"Emergency Warning",closed:"Port closed",cancelled:"Cancelled"};
+  const desc=el("small",kind==="rail"?r.label+" · "+r.reason:levels[r.level]+(r.closed&&r.level!=="closed"?" · Port closed":"")+" · "+r.reason);
+  desc.title=desc.textContent;body.append(title,desc);row.append(dot,body);root.append(row);
+ }
+ note.textContent=(pageCount>1?"Page "+(page+1)+" / "+pageCount+" · "+records.length+" total":"")+(unmapped?(pageCount>1?" · ":"")+unmapped+" awaiting map location":"");
+ const agency=kind==="rail"?"Queensland Rail Travel":"Maritime Safety Queensland";
+ health(kind+"Status",!state.verified?"error":partial||unmapped?"warning":"ok",
+  !state.verified?(state.checkedAt?"Last confirmed data · latest check unverified":"Source not verified"):partial?agency+" · "+state.unresolved+" pending verification":agency+(unmapped?" · location coverage incomplete":""),state.checkedAt?Date.parse(state.checkedAt):0);
+}
+function showTransportPage(phase){
+ const next=transportFace(phase);if(lastTransportPhase===phase)return;
+ lastTransportPhase=phase;const changed=next!==shownTransport;
+ const swap=()=>{
+  shownTransport=next;set("transportHeading",transportLabels[next]);$("transportIcon").innerHTML=transportIcons[next];
+  for(const kind of ["road","rail","marine"]){
+   const cap=kind[0].toUpperCase()+kind.slice(1);
+   $("transport"+cap+"Page").hidden=kind!==next;$(kind+"Status").hidden=kind!==next;
+  }
+  $("roads").dataset.face=next;
+  $("roads").dataset.stale=$(next+"Status").dataset.stale??"false";
+  if(next!=="road")renderTransport(next,phase);
+ };
+ if(changed)fadePanel("roads",()=>[$("transportHeading"),$("transportIcon"),$("roads").querySelector(".transport-face:not([hidden])")],swap);else swap();
+}
+for(const kind of ["rail","marine"]){
+ task(kind,TRANSPORT_REFRESH_MS,[kind+"Status"],async()=>{
+  await transportStores[kind].refresh();
+  if(shownTransport===kind)renderTransport(kind,rotationClock.phase());
+ },()=>{if(shownTransport===kind)renderTransport(kind,rotationClock.phase());});
+}
+if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{if(shownTransport!=="road")renderTransport(shownTransport,rotationClock.phase());}).observe($("roads"));
 
 // Source-specific rain pages; never merge AIMS into the BoM/AEP classifications.
 let rainPage=-1,aimsRainData=[],aimsRainAt=0;
@@ -540,7 +598,7 @@ task("flood-warnings",FLOOD_WARNING_REFRESH_MS,["floodWarningStatus"],async(t)=>
  renderFloodWarnings();
 },renderFloodWarnings);
 const cycloneExpiryTimer=setInterval(()=>{if(cycloneData)renderCyclones();renderFloodWarnings();},15000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();else for(const id of ["power","warnings","cyclones","winds","rain"])cancelWallboardFade($(id));});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();else for(const id of ["power","warnings","cyclones","winds","rain","roads"])cancelWallboardFade($(id));});
 const clock=setInterval(tick,1000);
 window.addEventListener("pagehide",()=>{clearInterval(clock);clearInterval(cycloneExpiryTimer);floodLayer.stop();},{once:true});
 tick();
