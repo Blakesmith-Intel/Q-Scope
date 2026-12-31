@@ -1,3 +1,4 @@
+import {classifyFloodListingTitle} from "../frontend/src/context-layers/qscope-flood-current-v1.js";
 // BoM Queensland warning summary is an official product CURRENT index, while
 // WMO CAP RSS is a bounded national history of issues. A missing product from
 // the first 22 CAP records does NOT mean QLD has no such warning.
@@ -26,14 +27,12 @@ export function floodIndexListing(body,checkedUtc){
   if(official&&title)officialLinks++;
   if(!isFlood)continue;
   if(!official||!named||!title||title.length>350){incomplete=true;continue;}
-  const kind=named[1].toLowerCase();
-  const final=/^(?:final\s+(?:general(?:ised|ized)?\s+)?flood\s+(?:warning|watch)|cancellation\s+of\s+(?:the\s+)?flood\s+(?:warning|watch)|flood\s+(?:warning|watch)\s+cancellation)\b/i.test(title);
-  if(!final&&/\b(?:final|cancelled|canceled|cancellation)\b/i.test(title)){incomplete=true;continue;}
-  const category=kind==="watch"?"Watch":/^Major Flood Warning\b/i.test(title)?"Major":/^Moderate Flood Warning\b/i.test(title)?"Moderate":/^Minor Flood Warning\b/i.test(title)?"Minor":/^General(?:ised|ized)? Flood Warning\b/i.test(title)?"General":null;
+  const {kind,phase,category}=classifyFloodListingTitle(title);
+  if(phase!=="final"&&/\b(?:final|cancelled|canceled|cancellation)\b/i.test(title)){incomplete=true;continue;}
   const catchment=title.match(/\b(?:warning|watch)\s+for\s+(.+)$/i)?.[1]?.replace(/^the\s+/i,"")??title;
   const code=(url.pathname+url.search).match(/\b(IDQ20[789]\d{2})\b/i)?.[1]?.toUpperCase()??null;
   url.protocol="https:";url.hash="";
-  const row={title,kind,phase:final?"final":"active",category,catchment,code,url:url.href};
+  const row={title,kind,phase,category,catchment,code,url:url.href};
   const key=url.href+"\n"+title.toLowerCase(),old=records.get(key);
   if(old&&old.phase!==row.phase)incomplete=true;
   records.set(key,row);

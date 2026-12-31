@@ -21,7 +21,7 @@ import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardF
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1";
 import {sharedFloodStore} from "./context-layers/qscope-flood-current-v1.js?v=20261205-flood-v3";
-import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-live-index-v1";
+import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-live-index-v1-first-parse-v1";
 import {crossfadeWallboard,cancelWallboardFade} from "./qscope-wallboard-motion-v1.js?v=20261230-static-power-total-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";

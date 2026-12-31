@@ -50,3 +50,8 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -m 'Refresh verified official flood warnings'
           git push origin HEAD:refs/heads/flood-data-v1
+  # Independent of the flood publishing job; same public transport collector and lease.
+  transport-redundancy:
+    uses: ./.github/workflows/publish-qscope-transport-public-v1.yml
+    permissions:
+      contents: write

@@ -1,6 +1,27 @@
 // Shared read-only flood warning snapshot. No DOM access or polling on import.
 const URL_CURRENT="https://raw.githubusercontent.com/Blakesmith-Intel/Q-Scope/flood-data-v1/flood-current.json";
 const RANK=Object.freeze({Watch:1,General:2,Minor:3,Moderate:4,Major:5});
+// Classify the official heading alone; a catchment name or body is never severity evidence.
+// Recognise lifecycle qualifiers before the severity, and explicit compound levels.
+export function classifyFloodListingTitle(value){
+ const title=String(value??"").replace(/\s+/g," ").trim();
+ const named=/\bflood\s+(warning|watch)\b/i.exec(title);
+ if(!named)return null;
+ const kind=named[1].toLowerCase();
+ const prefix=title.slice(0,named.index).trim();
+ const qualifiers=/^(initial|updated|revised|final)\s*/i;
+ const levelText=prefix.replace(qualifiers,"").trim();
+ const levels=/^(?:major|moderate|minor|general(?:ised|ized)?)(?:\s*(?:,|\band\b|\bto\b|\/)\s*(?:major|moderate|minor))*$/i;
+ const final=(/^final(?:\s|$)/i.test(prefix)&&(!levelText||levels.test(levelText)))||
+  /^cancellation\s+of(?:\s+the)?$/i.test(prefix)||
+  (!prefix&&/^\s+cancellation\b/i.test(title.slice(named.index+named[0].length)));
+ let category=kind==="watch"?"Watch":null;
+ if(kind==="warning"&&levels.test(levelText)){
+  const matches=levelText.match(/major|moderate|minor|general(?:ised|ized)?/gi).map(v=>v.toLowerCase());
+  category=["Major","Moderate","Minor"].find(v=>matches.includes(v.toLowerCase()))??"General";
+ }
+ return {kind,phase:final?"final":"active",category};
+}
 const validTime=(value,now)=>Number.isFinite(Date.parse(value))&&Date.parse(value)<=now+120000;
 export const floodSnapshotValid=(s,now)=>s?.schema==="qscope-flood-current-v1"&&s.operational===true&&validTime(s.checkedUtc,now)&&["current","partial"].includes(s.coverage)&&s.rows&&typeof s.rows==="object";
 export const floodSnapshotDelayed=(s,now)=>!!s&&(s.refreshFailed===true||now-Date.parse(s.checkedUtc)>60*60000);
