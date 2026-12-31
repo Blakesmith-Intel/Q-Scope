@@ -54,6 +54,19 @@ const fetchRail=async(url,options)=>url.includes("GetItems")?Response.json(JSON.
 assert.equal((await retrieveRail(fetchRail,now)).records.length,1);
 const fetchMarine=async url=>Response.json(url.includes("dashOutages")?JSON.stringify(fc([red,zone])):fc([]));
 assert.equal((await retrieveMarine(fetchMarine,now)).records.length,1);
+// Cloudflare compatibility date 2026-10-03 predates fetch_redirect_error.
+// Mimic the old runtime rejecting the unsupported option BEFORE sending HTTP.
+const olderWorker=(impl)=>async(url,options)=>{
+ if(options.redirect==="error")throw new TypeError("unsupported redirect mode");
+ assert.equal(options.redirect,"manual");
+ return impl(url,options);
+};
+assert.equal((await retrieveRail(olderWorker(fetchRail),now)).records.length,1);
+assert.equal((await retrieveMarine(olderWorker(fetchMarine),now)).records.length,1);
+await assert.rejects(retrieveRail(async(url,options)=>{
+ assert.equal(options.redirect,"manual");return new Response(null,{status:302,headers:{Location:"https://example.invalid/"}});
+},now),e=>e.status===302);
+
 const url=new URL("https://example.com/qscope-critical-transport?kind=rail"), req=new Request(url);
 const result=await relayCriticalTransport(req,url,"",()=>new Headers(),{fetchImpl:fetchRail,now,cache:null});
 assert.equal(result.status,200);assert.equal((await result.json()).records.length,1);
