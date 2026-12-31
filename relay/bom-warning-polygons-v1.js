@@ -2,7 +2,7 @@ import {bomCapRssLinks,parseOfficialBomCap,parseBomCapProductNotice}
  from "../frontend/src/context-layers/bom-warning-cap-source-v1.js";
 import {reconcileLatestBoMWarnings}
  from "./bom-warning-product-reconcile-v1.js";
-import {fetchOriginalBoMFtpWarning,fetchOriginalWarningNextIssue,verifyOriginalWarningNextIssue} from "./bom-warning-ftp-v1.js";
+import {fetchOriginalBoMFtpWarning,fetchOriginalWarningNextIssue,verifyOriginalWarningNextIssue,verifyOriginalWarningHeader} from "./bom-warning-ftp-v1.js";
 import {fetchCurrentQldBoMWarningsIndex}
  from "./bom-warning-qld-current-index-v1.js";
 import {fetchQldBomWfsGeometry,fetchQldBomWfsCurrentIndexGeometry,fetchQldBomStormLocations}
@@ -243,13 +243,15 @@ export async function relayBomWarningPolygons(request,origin,corsHeaders){
   }
   const enriched=await enrichedPending;
   // Join ONLY the matching CAP issue edition. A future/older XML edition,
-  // missing next issue or failed read leaves the field explicitly unavailable.
+  // missing header/next issue or failed read leaves those fields unavailable.
   const nextIssueResults=await nextIssuePending;
   for(const [i,result] of nextIssueResults.entries()){
    const code=indexedCodes[i],notice=latestIssued.get(code),p=products[code];
    if(result.status!=="fulfilled"||!notice||!p||!["active","geometry-unavailable"].includes(p.status))continue;
    const nextIssue=verifyOriginalWarningNextIssue(code,result.value,notice.issuedUtc);
    if(nextIssue){p.nextIssue=nextIssue.text;p.nextIssueFinal=nextIssue.final;p.nextIssueSource="https://www.bom.gov.au/fwo/"+code+".xml";p.nextIssueIssuedUtc=notice.issuedUtc;}
+   const header=verifyOriginalWarningHeader(code,result.value,notice.issuedUtc);
+   if(header){p.warningHeader=header;p.warningHeaderSource="https://www.bom.gov.au/fwo/"+code+".xml";p.warningHeaderIssuedUtc=notice.issuedUtc;}
   }
 
   // Never label incomplete CAP source scans as confirmed "no warnings".

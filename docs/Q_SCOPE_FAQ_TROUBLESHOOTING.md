@@ -54,6 +54,10 @@ No. Missing or unverified evidence is not an activation decision. A source-repor
 
 Warning text and geometry may publish independently, particularly on a reissue. Inspect the product ID, original issue time and map status. A qualified last-published boundary may remain while an update is pending; it is not the revised footprint. Use the official [BoM warnings](https://www.bom.gov.au/) if the updated geometry is not verified. Use the dedicated warning refresh control if needed.
 
+### Why is flash flooding or a temporarily eased thunderstorm not listed on the wallboard?
+
+The severe weather/thunderstorm tile displays only approved hazards explicitly named in the current official warning header: heavy rainfall, intense rainfall, damaging wind, large hailstones, giant hail, flash flooding and tornadoes. Narrative impacts such as rainfall leading to flash flooding are not separate header hazards. An official thunderstorm bulletin with no header phenomena whose opening forecast confirms temporary easing is omitted from the active count and rotation. This is a suspension, not an all-clear or a final cancellation; a new active issue returns automatically. Consult the original BoM warning for full advice.
+
 ### Why does a cyclone warning display without a track, or vice versa?
 
 The warning/advice and forecast track are separate products. Missing or unavailable track imagery does not cancel a verified warning. Check the separate advice and track source status, and use the official BoM source. The issued watch/warning area is distinct from the forecast uncertainty extent. An amended track may supersede a previous edition without changing its nominal issue time.

@@ -54,15 +54,15 @@ const cap=parseBomCapProductNotice(xml,{nowMs:now});assert.equal(cap.productCode
 assert.equal(parseBomCapProductNotice(xml.replace("Severe Weather Warning for Peninsula","General weather forecast"),{nowMs:now}),null);
 const poly={productCode:"IDQ21037",official:true,expiresUtc:cap.expiresUtc,hazardAssessment:{hazards:["Heavy rainfall"],highEnd:["Intense rainfall"]},ldmgStatus:"verified",ddmgStatus:"verified",ldmgs:["Cook Shire"],ddmgs:["CAIRNS"]};
 const details=wallboardWarningDetails("IDQ21037",{...cap,status:"active"},[poly],{now});
-assert.equal(details.keyLines.length,2);assert.match(details.keyLines[0],/100 mm/);assert.deepEqual(details.lg,["Cook Shire"]);assert.deepEqual(details.highEnd,["Intense rainfall"]);
-const without=wallboardWarningDetails("IDQ21037",{...cap,status:"active",description:""},[poly],{now});assert.equal(without.bulletin,null);assert.match(without.hazards.join(),/Heavy rainfall/);
+assert.equal(details.keyLines.length,2);assert.match(details.keyLines[0],/100 mm/);assert.deepEqual(details.lg,["Cook Shire"]);assert.deepEqual(details.hazards,[],"Narrative and polygons must not supply wallboard hazards");
+const without=wallboardWarningDetails("IDQ21037",{...cap,status:"active",description:""},[poly],{now});assert.equal(without.bulletin,null);assert.deepEqual(without.hazards,[]);
 assert.equal(wallboardWarningDetails("IDQ21037",{...cap,status:"listed-active"},[],{now}).bulletin,null);
 console.log("PASS activation persistence, independent relay, partial data, explicit negative, dated fallback, QPS/council parsers and advisory details");
 
 // Static display: explicitly published schedule, source edition matching,
 // synonym deduplication, bounded cancellation and no track-only resurrection.
-const {compactNextIssue,compactHazards,staticWeatherWarning,staticCycloneWarning,isFinalCycloneAdvice,reconcileWallboardCyclones,verifiedFinalWeatherWarning,createStaticWarningDeck}=await import('../src/qscope-wallboard-warning-details-v1.js');
-const {verifyOriginalWarningNextIssue}=await import('../../relay/bom-warning-ftp-v1.js');
+const {compactNextIssue,compactHazards,staticWeatherWarning,staticCycloneWarning,isFinalCycloneAdvice,reconcileWallboardCyclones,verifiedFinalWeatherWarning,weatherHazardsFromHeader,verifiedSoftWeatherWarning,wallboardWeatherProduct,createStaticWarningDeck}=await import('../src/qscope-wallboard-warning-details-v1.js');
+const {verifyOriginalWarningNextIssue,verifyOriginalWarningHeader,fetchOriginalWarningNextIssue}=await import('../../relay/bom-warning-ftp-v1.js');
 const originalXml='<product><amoc><source><sender>Australian Government Bureau of Meteorology</sender></source><identifier>IDQ21037</identifier><status>O</status><issue-time-utc>2026-12-27T23:50:00Z</issue-time-utc><phase>NEW</phase></amoc><warning><warning-info><text type="warning_next_issue">The next Severe Weather Warning will be issued by 5:00 pm AEST Monday.</text></warning-info></warning></product>';
 const originalSchedule=verifyOriginalWarningNextIssue('IDQ21037',originalXml,cap.issuedUtc);assert.deepEqual(originalSchedule,{text:'The next Severe Weather Warning will be issued by 5:00 pm AEST Monday.',final:false});
 assert.equal(verifyOriginalWarningNextIssue('IDQ21038',originalXml,cap.issuedUtc),null);
@@ -75,6 +75,39 @@ const model=staticWeatherWarning('IDQ21037','Severe weather',p,[poly],{now});ass
 assert.equal(staticWeatherWarning('IDQ21037','Severe weather',{...p,nextIssueIssuedUtc:new Date(now).toISOString()},[poly],{now}).next,'Not published / verified');assert.equal(staticWeatherWarning('IDQ21037','Severe weather',{...p,nextIssue:undefined},[poly],{now}).next,'Not published / verified');
 assert.deepEqual(compactHazards(['Heavy rainfall','Heavy Rain','Intense Rain','Intense rainfall','Damaging wind gusts','Damaging winds']),['Heavy rainfall','Intense rainfall','Damaging winds']);
 assert.equal(verifiedFinalWeatherWarning('IDQ21037',{...p,nextIssueFinal:true,nextIssue:'No further warnings will be issued.'}),true);assert.equal(verifiedFinalWeatherWarning('IDQ21037',{...p,nextIssueFinal:true,nextIssue:'No further warnings will be issued.',nextIssueIssuedUtc:new Date(now).toISOString()}),false);
+// Scope the dashboard list to the exact, edition-matched public header. The
+// separate CAP headline normally describes geography, not warning phenomena.
+const headXml=originalXml.replace('<warning-info>','<warning-info><text type="warning_title">Severe Weather Warning</text><text type="warning_phenomena_summary">for HEAVY RAINFALL and DAMAGING WINDS</text>').replace('</warning-info>','</warning-info><area><forecast-period><text type="forecast">Heavy rainfall may lead to flash flooding. Large hailstones may also occur.</text></forecast-period></area>');
+const header=verifyOriginalWarningHeader('IDQ21037',headXml,cap.issuedUtc);
+assert.equal(header.phenomenaSummary,'for HEAVY RAINFALL and DAMAGING WINDS');
+const withHeader={...p,warningHeader:header,warningHeaderSource:'https://www.bom.gov.au/fwo/IDQ21037.xml',warningHeaderIssuedUtc:cap.issuedUtc,description:'Heavy rainfall may lead to flash flooding and giant hail.'};
+assert.deepEqual(staticWeatherWarning('IDQ21037','Severe weather',withHeader,[poly],{now,dangerous:3}).hazards,['Heavy rainfall','Damaging winds']);
+assert.deepEqual(staticWeatherWarning('IDQ21037','Severe weather',{...withHeader,warningHeaderIssuedUtc:new Date(now).toISOString()},[poly],{now}).hazards,[]);
+assert.deepEqual(staticWeatherWarning('IDQ21037','Severe weather',{...withHeader,warningHeaderSource:'https://example.com'},[poly],{now}).hazards,[]);
+assert.deepEqual(weatherHazardsFromHeader('for HEAVY, LOCALLY INTENSE RAINFALL, DAMAGING WIND, LARGE HAILSTONES, GIANT HAIL, FLASH FLOODING and TORNADOES'),['Heavy rainfall','Intense rainfall','Damaging winds','Large hailstones','Giant hail','Flash flooding','Tornadoes']);
+assert.deepEqual(weatherHazardsFromHeader('for DESTRUCTIVE WINDS, STORM SURGE, COASTAL INUNDATION and DANGEROUS SURF'),[]);
+assert.equal(verifyOriginalWarningHeader('IDQ21037',headXml,new Date(now).toISOString()),null);
+assert.equal(verifyOriginalWarningHeader('IDQ21038',headXml,cap.issuedUtc),null);
+assert.equal(verifyOriginalWarningHeader('IDQ21037',headXml.replace('Government Bureau','Government Office'),cap.issuedUtc),null);
+// Actual detailed XML can exceed the CAP bound. This read stays bounded, but
+// a 330 KB original warning must still yield the exact matched header.
+const largeXml=headXml.replace('</area>','<!--'+'x'.repeat(330000)+'--></area>');
+assert.equal(await fetchOriginalWarningNextIssue('IDQ21037',{fetchImpl:async()=>new Response(largeXml)}),largeXml);
+assert.deepEqual(verifyOriginalWarningHeader('IDQ21037',largeXml,cap.issuedUtc),header);
+const softText='Severe thunderstorms in the warning area have temporarily eased. However, redevelopment remains possible.';
+const soft={...p,headline:'Severe Thunderstorm Warning for Queensland Anonymous Locale 1',description:softText,
+ warningHeader:{title:'Severe Thunderstorm Warning - Southeast Queensland',phenomenaSummary:'',firstForecast:softText},
+ warningHeaderSource:'https://www.bom.gov.au/fwo/IDQ21035.xml',warningHeaderIssuedUtc:cap.issuedUtc};
+assert(verifiedSoftWeatherWarning('IDQ21035',soft,{now}));
+assert.equal(wallboardWeatherProduct('IDQ21035',soft,{now}).status,'suspended');
+assert(verifiedSoftWeatherWarning('IDQ21035',{...soft,warningHeader:undefined},{now}),"Explicit current CAP suspension remains usable when original XML is unavailable");
+assert(!verifiedSoftWeatherWarning('IDQ21035',{...soft,description:'Other warning. '+softText,warningHeader:undefined},{now}));
+assert(!verifiedSoftWeatherWarning('IDQ21035',{...soft,description:'A new warning.',warningHeader:{...soft.warningHeader,firstForecast:'A new warning. '+softText}},{now}));
+assert(!verifiedSoftWeatherWarning('IDQ21035',{...soft,warningHeader:{...soft.warningHeader,phenomenaSummary:'for DESTRUCTIVE WINDS'}},{now}));
+assert(!verifiedSoftWeatherWarning('IDQ21035',{...soft,status:'listed-active'},{now}));
+assert.equal(wallboardWeatherProduct('IDQ21035',{...soft,expiresUtc:new Date(now-1).toISOString()},{now}).status,'unavailable');
+assert.equal(wallboardWeatherProduct('IDQ21035',{...soft,description:'Severe thunderstorms are likely.',warningHeader:{...soft.warningHeader,phenomenaSummary:'for GIANT HAIL',firstForecast:'Severe thunderstorms are likely.'}},{now}).status,'active');
+console.log('PASS exact warning-header allowlist, no narrative/geometry hazards, oversized original XML, verified soft suspension, expiry, and reissue');
 const advisory={productId:'IDQ20023',systemId:'AU202627_04U',name:'Tropical Low 04U',headline:'Tropical low approaching the coast.',adviceNumber:'TROPICAL CYCLONE ADVICE NUMBER 18',issueUtc:cap.issuedUtc,expiresUtc:cap.expiresUtc,adviceUrl:'https://www.bom.gov.au/warning/tropical-cyclone-advice/IDQ20023',warningZone:'Cooktown to Cape Tribulation',watchZone:'None.',nextAdvice:'The next advice will be issued by 11:00 am AEST.',impacts:['DAMAGING WIND GUSTS are possible. Heavy rainfall may lead to flash flooding.']};
 const finalAdvice={...advisory,issueUtc:new Date(now).toISOString(),warningZone:'None.',nextAdvice:'No further advices will be issued for this system.'};
 assert(isFinalCycloneAdvice(finalAdvice));assert(!isFinalCycloneAdvice({...finalAdvice,warningZone:'Cooktown'}));assert(!isFinalCycloneAdvice({...finalAdvice,nextAdvice:'If the system weakens, no further advices will be issued.'}));
