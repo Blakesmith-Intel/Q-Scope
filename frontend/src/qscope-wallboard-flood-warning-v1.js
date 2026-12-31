@@ -106,6 +106,40 @@ function matchesProduct(listing,record){
  if(listing.code&&listing.code!==record.code)return false;
  return listing.code===record.code||record.catchments.includes(canonical(listing.catchment));
 }
+// The wallboard counts issued BoM PRODUCTS, not their constituent river
+// basins, forecast sites, or LGA intersections. Preserve the area records
+// internally for validation and the independent map/LGA reporting layers.
+function summariseFloodBulletins(model,snapshot){
+ const byProduct=new Map();
+ for(const g of model.groups)for(const e of g.entries){
+  const key=isProduct(e.product)?e.product:e.id;
+  if(!byProduct.has(key))byProduct.set(key,[]);
+  byProduct.get(key).push(e);
+ }
+ const groups=FLOOD_SEVERITIES.map(severity=>({severity,entries:[]}));
+ const rank=severity=>{const i=FLOOD_SEVERITIES.indexOf(severity);return i<0?FLOOD_SEVERITIES.length:i;};
+ for(const [id,items] of byProduct){
+  const ordered=[...items].sort((a,b)=>rank(a.severity)-rank(b.severity)||Date.parse(b.issued)-Date.parse(a.issued));
+  const direct=ordered.find(e=>e.scope==="official-listing"),best=direct??ordered[0];
+  // A current listing's explicit title always wins. In the geographic
+  // fallback, use a source-issued active product heading when available;
+  // otherwise retain the highest explicitly issued area/site severity and
+  // its qualifying scope, not a speculative catchment-wide level.
+  const titles=(snapshot?.products?.[best.product]?.edition?.titles??[]).map(title=>({title,classification:classifyFloodListingTitle(title)}))
+    .filter(x=>x.classification?.phase==="active"&&x.classification.kind===best.kind&&x.classification.category);
+  const named=[...titles].sort((a,b)=>rank(a.classification.category)-rank(b.classification.category))[0];
+  const category=direct?best.severity:named?.classification.category??best.severity;
+  const catchments=[...new Set(titles.map(t=>identityFromTitle(t.title)?.[2]?.replace(/^the\s+/i,"")).filter(Boolean))];
+  const name=direct?best.name:named&&catchments.length?catchments.join(" · "):best.name;
+  const item={...best,id,name,severity:category,scope:direct?best.scope:named?"official-bulletin":best.scope,
+    retained:items.some(e=>e.retained),areaCount:items.length};
+  let group=groups.find(g=>g.severity===category);
+  if(!group){group={severity:category,entries:[]};groups.push(group);}
+  group.entries.push(item);
+ }
+ for(const g of groups)g.entries.sort((a,b)=>a.name.localeCompare(b.name,"en-AU")||a.id.localeCompare(b.id));
+ return {...model,groups,total:byProduct.size};
+}
 export function wallboardFloodWarnings(snapshot,now=Date.now(),index=null){
  const base=snapshotFloodWarnings(snapshot,now);
  const stale=!validLiveFloodIndex(index,now);
@@ -114,7 +148,7 @@ export function wallboardFloodWarnings(snapshot,now=Date.now(),index=null){
  if(stale){
   const checked=Date.parse(index?.checkedUtc);
   if(!Number.isFinite(checked)||checked>now||!validLiveFloodIndex(index,checked)||
-     !index.entries.some(e=>e.phase==="active"))return base;
+     !index.entries.some(e=>e.phase==="active"))return summariseFloodBulletins(base,snapshot);
   index={...index,status:"partial",entries:index.entries.filter(e=>e.phase==="active").map(e=>({...e,retained:true}))};
  }
  const checkedAt=Date.parse(index.checkedUtc);
@@ -128,7 +162,7 @@ export function wallboardFloodWarnings(snapshot,now=Date.now(),index=null){
    ["FIN","CAN"].includes(p.edition?.phase)&&!Object.keys(p.active??{}).length&&
    matchesProduct(e,snapshotListing(snapshot,code))&&Date.parse(p.issued)>Date.parse(e.observedUtc??index.checkedUtc));
  });
- if(stale&&!active.length&&snapshotCurrent)return base;
+ if(stale&&!active.length&&snapshotCurrent)return summariseFloodBulletins(base,snapshot);
  const finals=index.entries.filter(e=>e.phase==="final"&&!e.retained),groups=FLOOD_SEVERITIES.map(severity=>({severity,entries:[]}));
  let partial=index.status!=="verified",total=0;
  const satisfied=new Set(),represented=new Set();
@@ -145,7 +179,7 @@ export function wallboardFloodWarnings(snapshot,now=Date.now(),index=null){
   if(matchedActive.length===0&&finals.some(a=>matchesProduct(a,record)&&Number.isFinite(Date.parse(record.issued))&&Date.parse(record.issued)<=Date.parse(a.finalCheckedUtc??index.checkedUtc))){represented.add(e.product);continue;}
   // Only a matching edition title can supply detailed area severities.
   // A changed headline wins immediately, even before GIS publication.
-  const sameEdition=matchedActive.filter(a=>record.titles.some(t=>canonical(t)===canonical(a.title)));
+  const sameEdition=matchedActive.filter(a=>!classifyFloodListingTitle(a.title)?.category&&!a.category&&record.titles.some(t=>canonical(t)===canonical(a.title)));
   if(sameEdition.length&&!base.delayed&&!e.retained&&!stale){
    add(g.severity,e);for(const a of sameEdition)satisfied.add(a);represented.add(e.product);continue;
   }
@@ -169,11 +203,13 @@ export function wallboardFloodWarnings(snapshot,now=Date.now(),index=null){
   const stated=classifyFloodListingTitle(a.title)?.category??a.category;
   const category=stated??"Current bulletin";
   if(!stated||a.retained)partial=true;
-  add(category,{id:a.url+"\n"+a.title,product:a.code??"BoM Queensland",aac:"",name:stated?a.catchment:a.title,
+  const matchingCodes=Object.keys(snapshot?.products??{}).filter(code=>matchesProduct(a,snapshotListing(snapshot,code)));
+  const product=a.code??(matchingCodes.length===1?matchingCodes[0]:"BoM Queensland");
+  add(category,{id:a.url+"\n"+canonical(a.catchment)+"\n"+a.kind,product,aac:"",name:stated?a.catchment:a.title,
     severity:category,kind:a.kind,scope:"official-listing",retained:!!a.retained,issued:a.observedUtc??index.checkedUtc,sourceUrl:a.url});
  }
  for(const g of groups)g.entries.sort((a,b)=>a.name.localeCompare(b.name,"en-AU"));
- return {state:total?"active":partial?"unverified":"clear",partial,checkedAt,groups,total,delayed:stale,source:"live-index"};
+ return summariseFloodBulletins({state:total?"active":partial?"unverified":"clear",partial,checkedAt,groups,total,delayed:stale,source:"live-index"},snapshot);
 }
 // Always give both hazards a 15-second face, irrespective of source status.
 // A clear or unverified state changes its own content, never the shared phase.
@@ -190,13 +226,13 @@ export function createFloodWarningDeck(root,pager,{documentRef=document,rotation
   const heading=el("h3",null,"flood-warning-heading");heading.append(el("span",g.severity),el("b",g.entries.length?String(g.entries.length)+(model.partial?"+":""):model.partial?"—":"0"));
   const names=el("div",null,"flood-warning-catchments");
   if(!entries.length)names.textContent=model.partial?"Details pending":"Nil reported";
-  else entries.forEach((e,i)=>{if(i)names.append(el("span"," · "));const a=el("a",label(e));a.href=e.sourceUrl||"https://www.bom.gov.au/qld/warnings.shtml";a.target="_blank";a.rel="noopener noreferrer";a.title=e.scope==="official-listing"?"BoM current bulletin · index checked "+e.issued:e.product+" · "+e.aac+" · "+e.issued;names.append(a);});
+  else entries.forEach((e,i)=>{if(i)names.append(el("span"," · "));const a=el("a",label(e));a.href=e.sourceUrl||"https://www.bom.gov.au/qld/warnings.shtml";a.target="_blank";a.rel="noopener noreferrer";a.title=e.scope==="official-listing"?"BoM current bulletin · index checked "+e.issued:e.scope==="official-bulletin"?e.product+" · issued "+e.issued:e.product+" · "+e.aac+" · "+e.issued;names.append(a);});
   n.append(heading,names);return n;
  }
  const selected=()=>rotationPhase()%Math.max(1,pages.length);
  function show(){
   page=selected();root.replaceChildren(...(pages[page]??[]));
-  pager.textContent=pages.length>1?"Flood areas · "+(page+1)+" / "+pages.length:"";
+  pager.textContent=pages.length>1?"Flood warnings · "+(page+1)+" / "+pages.length:"";
   pager.dataset.visible=String(pages.length>1);
  }
  function layout(){

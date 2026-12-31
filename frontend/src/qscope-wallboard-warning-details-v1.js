@@ -10,7 +10,9 @@ const sourceUrl=code=>"https://www.bom.gov.au/warning/"+(/IDQ2103[35]/.test(code
 const weatherTitleHazards=[
  [/\bheavy(?:\s*,\s*(?:locally\s+)?intense|\s+(?:to|and)\s+(?:locally\s+)?intense)?\s+rainfall\b/i,"Heavy rainfall"],
  [/\bintense rainfall\b/i,"Intense rainfall"],
- [/\bdamaging(?:\s+(?:to|and)\s+(?:very\s+)?destructive)?\s+winds?\b/i,"Damaging winds"],
+ [/\bdamaging(?:\s*(?:,|\band\b|\bto\b)\s*(?:locally\s+)?(?:very\s+)?destructive)?\s+winds?\b/i,"Damaging winds"],
+ [/\bvery\s+destructive\s+winds?\b/i,"Very destructive winds"],
+ [/\bdestructive\s+winds?\b/i,"Destructive winds"],
  [/\blarge(?:\s+(?:and|to)\s+giant)?\s+hail(?:stones?)?\b/i,"Large hailstones"],
  [/\bgiant\s+hail(?:stones?)?\b/i,"Giant hail"],
  [/\bflash flooding\b/i,"Flash flooding"],
@@ -18,7 +20,9 @@ const weatherTitleHazards=[
 ];
 export function weatherHazardsFromHeader(header){
  const title=clean(header);
- return weatherTitleHazards.filter(([term])=>term.test(title)).map(([,label])=>label);
+ // "Very destructive" is a distinct explicit level; do not duplicate it
+ // with a weaker label unless the heading independently names that level.
+ return weatherTitleHazards.filter(([term,label])=>term.test(label==="Destructive winds"?title.replace(/\bvery\s+destructive\b/gi,""):title)).map(([,label])=>label);
 }
 const liveWeatherProduct=(p,now)=>["active","geometry-unavailable"].includes(p?.status)&&(!p.expiresUtc||Date.parse(p.expiresUtc)>now);
 function matchedWeatherHeader(code,p){

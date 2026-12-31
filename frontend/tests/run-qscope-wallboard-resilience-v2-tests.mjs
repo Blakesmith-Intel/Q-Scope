@@ -85,7 +85,12 @@ assert.deepEqual(staticWeatherWarning('IDQ21037','Severe weather',withHeader,[po
 assert.deepEqual(staticWeatherWarning('IDQ21037','Severe weather',{...withHeader,warningHeaderIssuedUtc:new Date(now).toISOString()},[poly],{now}).hazards,[]);
 assert.deepEqual(staticWeatherWarning('IDQ21037','Severe weather',{...withHeader,warningHeaderSource:'https://example.com'},[poly],{now}).hazards,[]);
 assert.deepEqual(weatherHazardsFromHeader('for HEAVY, LOCALLY INTENSE RAINFALL, DAMAGING WIND, LARGE HAILSTONES, GIANT HAIL, FLASH FLOODING and TORNADOES'),['Heavy rainfall','Intense rainfall','Damaging winds','Large hailstones','Giant hail','Flash flooding','Tornadoes']);
-assert.deepEqual(weatherHazardsFromHeader('for DESTRUCTIVE WINDS, STORM SURGE, COASTAL INUNDATION and DANGEROUS SURF'),[]);
+assert.deepEqual(weatherHazardsFromHeader('for DESTRUCTIVE WINDS, STORM SURGE, COASTAL INUNDATION and DANGEROUS SURF'),['Destructive winds']);
+assert.deepEqual(weatherHazardsFromHeader('for DESTRUCTIVE WINDS and HEAVY RAINFALL'),['Heavy rainfall','Destructive winds']);
+assert.deepEqual(weatherHazardsFromHeader('for DAMAGING, LOCALLY DESTRUCTIVE WINDS and HEAVY RAINFALL'),['Heavy rainfall','Damaging winds','Destructive winds']);
+assert.deepEqual(weatherHazardsFromHeader('for DAMAGING TO VERY DESTRUCTIVE WINDS'),['Damaging winds','Very destructive winds']);
+assert.deepEqual(weatherHazardsFromHeader('for VERY DESTRUCTIVE WINDS'),['Very destructive winds']);
+
 assert.equal(verifyOriginalWarningHeader('IDQ21037',headXml,new Date(now).toISOString()),null);
 assert.equal(verifyOriginalWarningHeader('IDQ21038',headXml,cap.issuedUtc),null);
 assert.equal(verifyOriginalWarningHeader('IDQ21037',headXml.replace('Government Bureau','Government Office'),cap.issuedUtc),null);

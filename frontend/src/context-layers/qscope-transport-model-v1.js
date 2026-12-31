@@ -188,7 +188,7 @@ export function createTransportStore(kind,{fetchImpl=globalThis.fetch,storage,no
   if(inFlight)return inFlight;
   inFlight=(async()=>{try{
     let result=null;
-    for(const url of [TRANSPORT_RELAY+"?kind="+kind,TRANSPORT_MIRROR+kind+".json"]){
+    for(const url of [TRANSPORT_RELAY+"?kind="+kind,TRANSPORT_MIRROR+kind+".json?qscopeCheck="+Math.floor(now()/60000)]){
      try{
       const r=await fetchImpl(url,{signal:AbortSignal.timeout(20000),credentials:"omit",cache:"no-store"});
       if(!r.ok)throw Error("Transport HTTP "+r.status);

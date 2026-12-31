@@ -13,9 +13,9 @@ assert.equal(wallboardFloodWarnings({...empty(),coverage:'partial'},now).state,'
 assert.equal(wallboardFloodWarnings({...empty(),checkedUtc:new Date(now-3600001).toISOString()},now).state,'unverified');
 let snapshot=empty();snapshot.rows['LGA 1']=[a,b];snapshot.rows['LGA 2']=[a,w];snapshot.rows['LGA 3']=[a];
 let model=wallboardFloodWarnings(snapshot,now);
-assert.equal(model.state,'active');assert.deepEqual(model.groups.map(g=>g.severity),FLOOD_SEVERITIES);assert.equal(model.total,3);assert.equal(model.groups[0].entries.length,1);assert.equal(model.groups[1].entries[0].scope,'forecast-site');assert(!model.partial);
+assert.equal(model.state,'active');assert.deepEqual(model.groups.map(g=>g.severity),FLOOD_SEVERITIES);assert.equal(model.total,2);assert.equal(model.groups[0].entries.length,1);assert.equal(model.groups[1].entries.length,0);assert(!model.partial);
 model=wallboardFloodWarnings({...snapshot,refreshFailed:true},now);assert(model.partial&&model.delayed&&model.groups[0].entries[0].retained);
-snapshot.rows['LGA 2']=[a,{...w,expiry:new Date(now-1).toISOString()}];model=wallboardFloodWarnings(snapshot,now);assert(model.partial);assert.equal(model.total,2);
+snapshot.rows['LGA 2']=[a,{...w,expiry:new Date(now-1).toISOString()}];model=wallboardFloodWarnings(snapshot,now);assert(model.partial);assert.equal(model.total,1);
 snapshot.rows['LGA 1']=[{...a,expiry:new Date(now-1).toISOString()}];snapshot.rows['LGA 2']=[];snapshot.rows['LGA 3']=[];model=wallboardFloodWarnings(snapshot,now);assert.equal(model.state,'active');assert(model.groups[0].entries[0].retained);
 // A verified final/empty snapshot supersedes the previous positive; a partial
 // empty snapshot and expired watches are not inferred all-clear.
@@ -25,7 +25,7 @@ snapshot=empty();snapshot.rows['LGA 1']=[{...w,expiry:new Date(now-1).toISOStrin
 // cross-border assignment, and never whole-catchment severity from site.
 snapshot=empty();snapshot.coverage='partial';snapshot.listedProducts=['IDQ20705','IDN36503'];
 snapshot.products={IDQ20705:{active:{x:{...a,type:'river-basin',phase:'UPD'},y:{...b,type:'river-site',phase:'NEW'}}},IDN36503:{active:{z:{...w,product:'IDN36503',type:'flood-watch-area',phase:'UPD'}}}};
-model=wallboardFloodWarnings(snapshot,now);assert.equal(model.total,2);assert.equal(model.groups[0].entries[0].scope,'unverified-area');assert.equal(model.groups[1].entries[0].scope,'forecast-site-unverified');assert(model.partial);
+model=wallboardFloodWarnings(snapshot,now);assert.equal(model.total,1);assert.equal(model.groups[0].entries[0].scope,'unverified-area');assert.equal(model.groups[1].entries.length,0);assert(model.partial);
 snapshot=empty();snapshot.rows['LGA 1']=[a];snapshot.rows['LGA 2']=[{...a,severity:'Minor'}];model=wallboardFloodWarnings(snapshot,now);assert.equal(model.total,0);assert(model.partial);
 snapshot=empty();delete snapshot.rows['LGA 0'];assert.equal(wallboardFloodWarnings(snapshot,now).state,'unverified');
 // Every source-state combination uses the same phase sequence. Each face

@@ -59,11 +59,16 @@ const result=await relayCriticalTransport(req,url,"",()=>new Headers(),{fetchImp
 assert.equal(result.status,200);assert.equal((await result.json()).records.length,1);
 const unavailable=await relayCriticalTransport(req,url,"",()=>new Headers(),{fetchImpl:async()=>new Response("",{status:503}),now,cache:null});
 assert.equal(unavailable.status,503);
+const unavailableBody=await unavailable.json();assert.equal(unavailableBody.sourceHealth.primary.status,503);assert.equal(unavailableBody.sourceHealth.mirror.status,503);
+assert(["qr-services","qr-disruptions"].includes(unavailableBody.sourceHealth.primary.stage));
 // Relay transport failure with a valid public mirror; stale mirror never asserts nil.
 const mirrorFetch=async url=>url.includes("transport-data-v1")?Response.json(snapshot):new Response("",{status:503});
 const fromMirror=await relayCriticalTransport(req,url,"",()=>new Headers(),{fetchImpl:mirrorFetch,now,cache:{match(){throw Error("cache unavailable");}}});
 assert.equal(fromMirror.status,200);assert.equal((await fromMirror.json()).transport,"public-mirror");
-assert.equal((await relayCriticalTransport(req,url,"",()=>new Headers(),{fetchImpl:mirrorFetch,now:now+3*TRANSPORT_REFRESH_MS,cache:null})).status,503);
+const staleMirror=await relayCriticalTransport(req,url,"",()=>new Headers(),{fetchImpl:mirrorFetch,now:now+3*TRANSPORT_REFRESH_MS,cache:null});
+assert.equal(staleMirror.status,503);const staleReason=await staleMirror.json();
+assert.equal(staleReason.sourceHealth.primary.reason,"http-error");assert.equal(staleReason.sourceHealth.mirror.reason,"stale-snapshot");
+assert.equal(staleReason.sourceHealth.mirror.checkedAt,snapshot.checkedAt);
 const fallbackStore=createTransportStore("rail",{now:()=>now,fetchImpl:mirrorFetch});
 assert.equal((await fallbackStore.refresh()).verified,true);
 // Both direct and public-mirror success may confirm an empty result. Failure,
