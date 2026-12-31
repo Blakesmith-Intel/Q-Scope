@@ -3,6 +3,7 @@
 from pathlib import Path
 from shutil import copy2
 import subprocess
+import sys
 
 site=Path("_site")
 front=Path("frontend")
@@ -200,4 +201,5 @@ with (site/"BUILD.txt").open("a") as f:
 
 
 # Update only the final accepted cyclone renderer, without changing map camera or other layers.
-subprocess.run(["python3","scripts/apply-qscope-live-cyclone-v1.py","--site","_site"],check=True)
+if "--dashboard-only" not in sys.argv:
+    subprocess.run(["python3","scripts/apply-qscope-live-cyclone-v1.py","--site","_site"],check=True)

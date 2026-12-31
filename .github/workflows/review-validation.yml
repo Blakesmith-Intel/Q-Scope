@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   browser-regression:
-    runs-on: ${{ (github.head_ref == 'fix/wallboard-cyclone-clockwise-20261231' || github.head_ref == 'fix/wallboard-bulletin-count-destructive-winds-20261231' || github.head_ref == 'fix/wallboard-flood-first-parse-20261231' || github.head_ref == 'fix/transport-verified-nil-20261231' || github.head_ref == 'fix/wallboard-warning-header-20261231' || github.head_ref == 'fix/critical-transport-source-20261231' || github.head_ref == 'feature/critical-transport-20261231' || github.head_ref == 'feature/rare-rainfall-operational-v1' || github.head_ref == 'feature/verified-ldmg-identity-v1' || (github.head_ref == 'feature/sync-wallboard-rotation-20261228' || github.head_ref == 'feature/wallboard-flood-fade-20261229' || (github.head_ref == 'fix/wallboard-always-rotate-ses-audit-20261229' || github.head_ref == 'fix/wallboard-flood-live-index-20261229')) || github.head_ref == 'feature/aims-marine-rainfall' || github.head_ref == 'feature/aims-marine-observations' || github.head_ref == 'feature/sdcc-activation-wallboard-20261228' || (github.head_ref == 'fix/cyclone-live-ingestion-20261225' || github.head_ref == 'fix/cyclone-visual-acceptance-20261226' || github.head_ref == 'fix/cyclone-map-interaction-20261226' || github.head_ref == 'fix/cyclone-forecast-selection-20261226' || github.head_ref == 'fix/cyclone-production-pointer-20261226' || github.head_ref == 'fix/cyclone-label-cleanup-20261226' || github.head_ref == 'fix/cyclone-track-revision-20261227') || (github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'fix/lightning-live-refresh-20261213' || github.head_ref == 'fix/lightning-responsive-render-20261213' || github.head_ref == 'fix/lightning-playback-starvation-20261213') || github.head_ref == 'fix/radar-texture-handover-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))) && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ (github.head_ref == 'fix/wallboard-road-fit-rotation-20270101' || github.head_ref == 'fix/wallboard-cyclone-clockwise-20261231' || github.head_ref == 'fix/wallboard-bulletin-count-destructive-winds-20261231' || github.head_ref == 'fix/wallboard-flood-first-parse-20261231' || github.head_ref == 'fix/transport-verified-nil-20261231' || github.head_ref == 'fix/wallboard-warning-header-20261231' || github.head_ref == 'fix/critical-transport-source-20261231' || github.head_ref == 'feature/critical-transport-20261231' || github.head_ref == 'feature/rare-rainfall-operational-v1' || github.head_ref == 'feature/verified-ldmg-identity-v1' || (github.head_ref == 'feature/sync-wallboard-rotation-20261228' || github.head_ref == 'feature/wallboard-flood-fade-20261229' || (github.head_ref == 'fix/wallboard-always-rotate-ses-audit-20261229' || github.head_ref == 'fix/wallboard-flood-live-index-20261229')) || github.head_ref == 'feature/aims-marine-rainfall' || github.head_ref == 'feature/aims-marine-observations' || github.head_ref == 'feature/sdcc-activation-wallboard-20261228' || (github.head_ref == 'fix/cyclone-live-ingestion-20261225' || github.head_ref == 'fix/cyclone-visual-acceptance-20261226' || github.head_ref == 'fix/cyclone-map-interaction-20261226' || github.head_ref == 'fix/cyclone-forecast-selection-20261226' || github.head_ref == 'fix/cyclone-production-pointer-20261226' || github.head_ref == 'fix/cyclone-label-cleanup-20261226' || github.head_ref == 'fix/cyclone-track-revision-20261227') || (github.head_ref == 'feature/lightning-temporal-persistence' || github.head_ref == 'fix/lightning-live-refresh-20261213' || github.head_ref == 'fix/lightning-responsive-render-20261213' || github.head_ref == 'fix/lightning-playback-starvation-20261213') || github.head_ref == 'fix/radar-texture-handover-20261212' || (github.head_ref == 'fix/lightning-symbol-scale-20261212' || (github.head_ref == 'fix/lightning-texture-legend-20261213' || github.head_ref == 'fix/lightning-restore-pre373'))) && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -163,6 +163,29 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
           node scripts/verify-qscope-critical-transport-browser.cjs
+      - name: Verify road category fit and cross-panel rotation in Chromium
+        if: github.head_ref == 'fix/wallboard-road-fit-rotation-20270101'
+        timeout-minutes: 6
+        run: |
+          # Dashboard-only browser fixture. Supply source dependencies without
+          # reapplying unrelated map overlay transformations to the release.
+          cp -a frontend/src/. _site/src/
+          python scripts/package-qscope-wallboard-v1.py --dashboard-only
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+          # Reproduce the defects against the exact last accepted display, then
+          # test the new package with the same real Chromium instrumentation.
+          git fetch --no-tags --depth=1 origin afc8c955877a91af34d5c0ecf362aa600144ca4d
+          saved="$(mktemp -d)"
+          for path in dashboard.html src/qscope-wallboard-v1.css src/qscope-wallboard-v1.js src/qscope-wallboard-motion-v1.js; do
+            mkdir -p "$saved/$(dirname "$path")"
+            cp "_site/$path" "$saved/$path"
+            git show "afc8c955877a91af34d5c0ecf362aa600144ca4d:frontend/$path" > "_site/$path"
+          done
+          node scripts/verify-qscope-critical-transport-browser.cjs --baseline
+          cp -a "$saved/." _site/
+          node scripts/verify-qscope-critical-transport-browser.cjs
+          node frontend/tests/run-qscope-wallboard-flood-motion-fit-v1.cjs
       - name: Verify AIMS marine wallboard layout
         if: github.head_ref == 'feature/aims-marine-observations' || github.head_ref == 'feature/aims-marine-rainfall'
         timeout-minutes: 6
