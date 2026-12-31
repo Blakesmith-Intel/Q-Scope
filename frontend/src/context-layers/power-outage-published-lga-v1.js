@@ -263,8 +263,9 @@ export async function fetchPublishedProviderLgaList({fetchImpl=globalThis.fetch,
   return validatePublishedProviderLgaList(await res.json(),{nowMs});
  }finally{if(timer!==null)clearTimeout(timer)}
 }
-// Wallboard-only, operator-approved fallback. The mirror supplies explicit
-// complete-polygon containment metadata, not its centroid/primary LGA guess.
+// Wallboard-only, operator-approved fallback: prefer complete single-LGA
+// containment; otherwise use the mirror's published primary LGA once.
+// Per-LGA counts remain location-based, not provider-published allocations.
 const MAP_SOURCES={
  Energex:["https://services.arcgis.com/bfVzktoY0OhzQCDj/ArcGIS/rest/services/VwEnergexOutages/FeatureServer/0",
   "https://www.energex.com.au/static/PRD/ex_map_current_unplanned.geojson"],
@@ -325,6 +326,35 @@ function mapEventsForProvider(manifest,geo,meta,nowMs){
   throw Error("Incomplete or unbalanced current provider events");
  return {events,current};
 }
+// The upstream mirror publishes a primary council and its LGA code for each
+// geographically allocated incident. Never distribute one event total among
+// several councils or override a valid single-council polygon assignment.
+function wallboardLocationCouncil(feature){
+ const p=feature.properties,spatial=p.lga_spatial,lgas=spatial?.lgas;
+ const validName=name=>typeof name==="string"&&publishedLgaKey(name)&&
+  !["UNMATCHED","UNKNOWN","UNALLOCATED","OTHER","NOTAVAILABLE","NA"].includes(publishedLgaKey(name));
+ const hasPolygon=["Polygon","MultiPolygon"].includes(feature.geometry?.type)&&
+  Array.isArray(feature.geometry.coordinates)&&feature.geometry.coordinates.length>0;
+ const hasPoint=feature.geometry?.type==="Point"&&Array.isArray(feature.geometry.coordinates)&&
+  feature.geometry.coordinates.length>=2&&feature.geometry.coordinates.slice(0,2).every(Number.isFinite);
+ const contained=spatial?.method==="polygon_intersection"&&Array.isArray(lgas)&&lgas.length===1&&validName(lgas[0])&&hasPolygon;
+ if(contained)return lgas[0];
+ // This is the comparison site's location allocation, not an official split.
+ // Where intersection metadata exists, the primary council must be consistent.
+ const primary=p.lga_name,code=p.lga_code;
+ if(!validName(primary)||!/^[1-9][0-9]*$/.test(String(code??""))||!(hasPolygon||hasPoint))return null;
+ const corroborated=spatial?.method==="polygon_intersection"&&Array.isArray(lgas)&&lgas.length>0&&
+  lgas.every(validName)&&lgas.some(name=>publishedLgaKey(name)===publishedLgaKey(primary));
+ if(spatial!=null&&!corroborated)return null;
+ if(p.lga_assignment_source==="geometry_fallback")return primary;
+ // A council edition can expire before its matching current map edition.
+ // In that case its primary council is usable as a location allocation only
+ // if the fresh polygon independently corroborates it. Never use the old split.
+ if(["provider","provider_cache"].includes(p.lga_assignment_source)&&hasPolygon&&corroborated&&
+    Array.isArray(p.lga_allocations)&&p.lga_allocations.some(a=>publishedLgaKey(a?.lga_name)===publishedLgaKey(primary)))
+  return primary;
+ return null;
+}
 export function validateWallboardProviderLgaRanking(manifest,geo,{nowMs=Date.now()}={}){
  if(manifest?.provider_council_counts?.schema_version!==1||
     manifest.generated_utc!==manifest.provider_council_counts.snapshot_utc||
@@ -358,11 +388,8 @@ export function validateWallboardProviderLgaRanking(manifest,geo,{nowMs=Date.now
    for(const [key,row] of rows)rows.set(key,{...row});
    let unallocated=0,unresolved=0;
    for(const f of candidates){
-    const p=f.properties,spatial=p.lga_spatial,name=spatial?.lgas?.[0],key=publishedLgaKey(name);
-    const contained=spatial?.method==="polygon_intersection"&&Array.isArray(spatial.lgas)&&spatial.lgas.length===1&&
-      typeof name==="string"&&key&&!["UNMATCHED","UNKNOWN","UNALLOCATED"].includes(key)&&
-      ["Polygon","MultiPolygon"].includes(f.geometry?.type)&&Array.isArray(f.geometry.coordinates)&&f.geometry.coordinates.length>0;
-    if(!contained){unallocated+=p.affected_customers;unresolved++;continue}
+    const p=f.properties,name=wallboardLocationCouncil(f),key=publishedLgaKey(name);
+    if(!key){unallocated+=p.affected_customers;unresolved++;continue}
     const row=rows.get(key)??{name,count:0};rows.set(key,{name:row.name,count:row.count+p.affected_customers});
    }
    const sourceUpdatedUtc=part&&dateValue(part.sourceUpdatedUtc)<dateValue(current.source_updated_utc)
@@ -371,7 +398,7 @@ export function validateWallboardProviderLgaRanking(manifest,geo,{nowMs=Date.now
     geographic:true,unallocated});
   }catch{/* Keep valid official rows; reject the entire inconsistent fallback provider. */}
  }
- if(!parts.size)throw Error("Neither provider has usable council or single-LGA outage data");
+ if(!parts.size)throw Error("Neither provider has usable council or location-based outage data");
  return assembleWallboardRanking(manifest.generated_utc,parts);
 }
 export async function fetchWallboardProviderLgaRanking({fetchImpl=globalThis.fetch,nowMs=Date.now(),base=PUBLISHED_PROVIDER_LGA_DATA_BASE}={}){
