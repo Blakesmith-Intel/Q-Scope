@@ -20,7 +20,7 @@ assert.deepEqual(rankPowerLgaGroups(groups,null).map(x=>x.name),[...groups].sort
 const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 assert.match(read("../src/context-layers/power-outage-suburb-explorer-v1.js"),/rankPowerLgaGroups\(filterLgaGroups\(groups,search.value\),ranking\)/);
 const wallboard=read("../src/qscope-wallboard-v1.js");
-assert.match(wallboard,/wallboardPublishedProviderLga\.refresh\(\)\.then\(renderPowerLgas/);
+assert.match(wallboard,/renderPowerLgas\(await sharedIndependentPowerLga\.update\(result,\{checkedAt\}\)/);
 assert.doesNotMatch(wallboard,/combinePowerLgaRanking|geographicOutageGroups|resolveOutageEventLgas|powerLgaGeometry|unallocated/i);
 assert.doesNotMatch(wallboard.match(/function clearPower\(\)\{[^}]*\}/)[0],/renderPowerLgas/);
 assert.match(read("../dashboard.html"),/id="powerLgaRows"/);

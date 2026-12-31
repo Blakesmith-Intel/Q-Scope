@@ -9,9 +9,9 @@ import {groupOutagesByVerifiedGeometry,resolveOutageEventLgas,
  from "./outage-lga-spatial-v2.js?v=outage-geometry-lga-20261020-v1";
 import {groupOutagesBySuburb,filterOutageSuburbGroups,outageLocation}
   from "./power-outage-suburb-model-v1.js?v=suburb-explorer-20261017-v1";
-import {rankPowerLgaGroups,officialLgaCustomers,completePowerLgaCoverage,combinePowerLgaRanking,powerLgaRankingNotice} from "./power-outage-lga-ranking-v1.js?v=20261214-geographic-v1";
-import {sharedPublishedProviderLga,publishedLgaKey}
- from "./power-outage-published-lga-v1.js?v=20261205-shared-power-v3";
+import {rankPowerLgaGroups,officialLgaCustomers,completePowerLgaCoverage,powerLgaRankingNotice} from "./power-outage-lga-ranking-v1.js?v=20261214-geographic-v1-independent-v1";
+import {sharedIndependentPowerLga,publishedLgaKey}
+ from "./power-outage-published-lga-v1.js?v=20270101-independent-power-v1";
 
 // View over the EXISTING layer snapshot; no duplicate requests, no map pick,
 // no new Cesium entities, no weather-frame redraws.
@@ -88,15 +88,11 @@ export function createPowerOutageSuburbExplorer({
 
   let groups=[],suburbGroups=[],unlocated=[];
   let localityLgas=new Map(),eventLgas=new Map(),attemptedLocalities=new Set();
-  // The provider-published council snapshot is fetched DIRECTLY from public
-  // GitHub Pages, not through a Q-Scope Worker. Exactly once per existing
-  // 15-minute layer-refresh window. Never manufacture an LGA customer total
-  // from shared polygons when official publisher allocations are unavailable.
-  const providerCouncilSourceStatus=()=>sharedPublishedProviderLga.read().message;
-  const freshPublishedCouncil=()=>sharedPublishedProviderLga.read().snapshot;
-  function refreshPublishedCouncil(){
-    if(disposed)return;
-    sharedPublishedProviderLga.refresh().then(()=>{
+  const providerCouncilSourceStatus=()=>sharedIndependentPowerLga.read().message;
+  const freshPublishedCouncil=()=>sharedIndependentPowerLga.read().snapshot;
+  function refreshIndependentCouncil(){
+    if(disposed||!hasSnapshot||!["ok","warning"].includes(status.kind)||!status.loadedAt)return;
+    sharedIndependentPowerLga.update({reportFeatures:latestFeatures,providers:status.providers,failedProviders:status.failedProviders},{checkedAt:status.loadedAt}).then(()=>{
       if(disposed)return;
       rebuildSpatialGroups();
       if(dialog.open)render();
@@ -236,15 +232,14 @@ export function createPowerOutageSuburbExplorer({
     if(providerView){renderProviderReport();return;}
     results.replaceChildren();
     const published=freshPublishedCouncil();
-    const ranking=combinePowerLgaRanking(sharedPublishedProviderLga.read(),suburbGroups,eventLgas,
-      hasSnapshot&&["ok","warning"].includes(status.kind)?status:null).snapshot;
+    const ranking=published;
     const matching=rankPowerLgaGroups(filterLgaGroups(groups,search.value),ranking);
     const listed=matching.slice(0,visibleLimit);
     const unique=new Set([...matching.flatMap(g=>g.items.map(i=>i.id)),
       ...unlocated.map(item=>item.id)]);
     summary.textContent=hasSnapshot
       ? `${matching.length} council areas · ${unique.size} distinct mapped outages`+
-        (ranking?" · "+powerLgaRankingNotice(ranking)+" · highest first":" · "+providerCouncilSourceStatus())+
+        (ranking?" · "+powerLgaRankingNotice(ranking,/unavailable|expired/i.test(providerCouncilSourceStatus()))+" · highest first":" · "+providerCouncilSourceStatus())+
         (unlocated.length?` · ${unlocated.length} awaiting location`:"")
       : "Waiting for outage information";
     if(!hasSnapshot){
@@ -252,7 +247,7 @@ export function createPowerOutageSuburbExplorer({
     }else if(!matching.length && !unlocated.length){
       results.append(create("p","outage-empty",search.value
         ? "No matching council areas, suburbs or outage details.":
-          "No unplanned outages are currently reported in this feed."));
+          "No unplanned outages in the available feed; check source coverage above."));
     }
     for(const council of listed){
       const parent=create("details","outage-suburb outage-council");
@@ -267,7 +262,7 @@ export function createPowerOutageSuburbExplorer({
       const basis=ranking?.byLga.get(publishedLgaKey(council.name))?.basis;
       const mapped=basis==="geographic"||basis==="mixed";
       const officialEvents=officialCouncil?officialCouncil.events.size:complete?0:null;
-      const confirmedProviders=published?[...published.verifiedProviders.keys()].join("/"):"";
+      const confirmedProviders=published?[...published.rankingParts.keys()].join("/"):"";
       const badges=create("span","outage-council-metrics");
       badges.append(
         create("span","outage-suburb-count",
@@ -277,36 +272,15 @@ export function createPowerOutageSuburbExplorer({
             "Provider LGA customers unavailable":
             `${number(officialCustomers)} ${mapped?"":confirmedProviders+" "}customer${officialCustomers===1?"":"s"}${mapped?" · "+(basis==="mixed"?"mixed":"geographic"):""}`)
       );
-      badges.title=mapped?"Confirmed provider event counts assigned only where full mapped outage geometry intersects a single council (or a single-customer point); cross-boundary counts excluded.":published?
-        "Official Ergon/Energex council allocations as published via a verified public snapshot. Map locations and event totals can have different retrieval times.":
-        "Official council totals not verified. Map outage event totals are not a safe substitute for council-specific customers.";
+      badges.title="Location-based allocation of each provider's whole incident count to a single Queensland Government LGA; not a verified customer-by-council split.";
       parentTitle.append(create("span","outage-suburb-name",council.name),badges);
       parent.append(parentTitle);
       const parentInner=create("div","outage-suburb-inner outage-lga-inner");
-      // All listed councils are verified by intersecting the actual mapped
-      // outage geometry with Queensland Government LGA boundary polygons.
-      if(mapped||ranking?.geographic){
-        parentInner.append(create("p","outage-suburb-note",powerLgaRankingNotice(ranking)+". Geographic allocations are not provider-published council totals; multi-council events and multi-customer points are not assigned."));
-      }
-      if(published&&!mapped){
-        const sourceTimes=[...published.verifiedProviders.values()].map(p=>
-          p.name+" "+formatIncidentRefreshTime(Date.parse(p.sourceUpdatedUtc))).join(" · ");
-        parentInner.append(create("p","outage-suburb-note",
-          "Provider-published LGA customers (not estimated from outage polygons). "+
-          (totals.crossCouncilEvents?" Multi-council mapped events are attributed using each provider's genuine LGA allocations. ":"")+
-          sourceTimes+" · Source: published Ergon/Energex text-view allocations, "+
-          "independently verified and mirrored at gowlettluke.github.io/qldpoweroutages. "+
-          ((published.verifiedProviders.size<2||[...published.verifiedProviders.values()].some(p=>p.partial))?
-            "Provider coverage PARTIAL; the displayed count excludes unavailable provider data. ":"")+
-          "Coverage: Energex and Ergon."));
-      }else if(!ranking?.geographic){
-        parentInner.append(create("p","outage-suburb-note",
-          "Exact customer total unavailable. Provider council data have not passed the current source validation. "+
-          "No polygon-based customer estimate or artificial zero is shown."));
-      }
+      parentInner.append(create("p","outage-suburb-note",ranking?
+        powerLgaRankingNotice(ranking)+". Direct Energex/Ergon event counts assigned once using Q-SCOPE's own government-boundary calculation. Cross-boundary customer splits are not published in these feeds.":
+        "LGA customer counts unavailable; no artificial zero is shown."));
       if(council.providerOnly)
-        parentInner.append(create("p","outage-suburb-note",
-          "Provider confirms affected customers in this council, but Q-Scope has no independently mapped incident to show here."));
+        parentInner.append(create("p","outage-suburb-note","Location-based allocation available; incident detail is awaiting the current map snapshot."));
       for(const group of council.suburbs){
       const section=create("details","outage-suburb outage-locality");
       section.open=openKeys.has(group.key);
@@ -397,7 +371,7 @@ export function createPowerOutageSuburbExplorer({
             number(info.customersAffected):number(actualCouncilCustomers));
         customers.title=actualCouncilCustomers===undefined?
           "Whole map-event count, NOT verified as an individual council allocation":
-          "Exact provider-published LGA customer allocation for this outage. This is NOT a suburb-specific count.";
+          "Location-based assignment of the whole provider event count. This is NOT a verified customer split or a suburb-specific count.";
         const eta=create("td","outage-eta",
           formatTime(info.estimatedFix,info.provider)||"Not supplied");
         row.append(eventCell,customers,eta);
@@ -454,9 +428,18 @@ export function createPowerOutageSuburbExplorer({
   }
   let latestFeatures=[];
   function rebuildSpatialGroups(){
-    const grouped=groupOutagesByVerifiedGeometry(suburbGroups,eventLgas,localityLgas);
-    groups=grouped.groups;unlocated=grouped.unlocated;
     const snapshot=freshPublishedCouncil();
+    const primary=new Map(eventLgas);
+    for(const [id,item] of uniqueOutageEvents(suburbGroups)){
+      const match=snapshot?.eventAssignments.get(item.summary.provider+":"+String(item.summary.eventId??""));
+      if(match)primary.set(id,{signature:outageGeometrySignature(item.feature),councils:[match.name],verified:true});
+    }
+    // Keep the existing official locality-detail logic; use the same primary
+    // allocation as the dashboard wherever the independent snapshot has one.
+    const names=new Map([...snapshot?.byLga??[]].map(([key,row])=>[key,row.name]));
+    const localities=new Map([...localityLgas].map(([key,name])=>[key,names.get(publishedLgaKey(name))??name]));
+    const grouped=groupOutagesByVerifiedGeometry(suburbGroups,primary,localities);
+    groups=grouped.groups;unlocated=grouped.unlocated;
     if(snapshot){
       const known=new Set(groups.map(g=>publishedLgaKey(g.name)));
       for(const [key,council] of snapshot.byLga){
@@ -518,11 +501,12 @@ export function createPowerOutageSuburbExplorer({
       });
     }
     hasSnapshot=true;
-    refreshPublishedCouncil();
     if(dialog.open)render();
   }
   function updateStatus(next){
     if(next)status=next;
+    if(["ok","warning"].includes(status.kind))refreshIndependentCouncil();
+    else if(status.kind==="error")sharedIndependentPowerLga.fail(status.message);
   const checkedAt=Number(status.loadedAt);
   if(Number.isFinite(checkedAt) && checkedAt>0)lastSuccessfulAt=checkedAt;
     if(status.kind==="error" && /source expired|old outage markers removed/i.test(status.message||"")){hasSnapshot=false;groups=[];suburbGroups=[];unlocated=[];openKeys.clear();}
