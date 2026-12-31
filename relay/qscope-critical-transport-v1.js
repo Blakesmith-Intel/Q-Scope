@@ -15,13 +15,25 @@ export function qrQueries(now){
   OrderByClauses:[{Field:"qrt_Status",Direction:"Asc"}],RowLimit:1000}
  ];
 }
-async function payload(fetchImpl,url,options={}){
- const r=await fetchImpl(url,{...options,signal:AbortSignal.timeout(15000),headers:{Accept:"application/json",...options.headers},redirect:"error"});
- if(!r.ok)throw Error("Upstream "+r.status);return r.json();
+// Bounded diagnostics expose only stages, HTTP status and known failure
+// classes. No credential, provider response body or internal stack is returned.
+class TransportSourceError extends Error{
+ constructor(stage,reason,status=null){super(reason+(status===null?"":" "+status));this.stage=stage;this.reason=reason;this.status=status;}
+}
+function transportFailure(error,stage){
+ if(error instanceof TransportSourceError)return {stage:error.stage,reason:error.reason,...(error.status===null?{}:{status:error.status})};
+ return {stage,reason:"source-validation-failed"};
+}
+async function payload(fetchImpl,url,options={},stage="provider"){
+ let r;
+ try{r=await fetchImpl(url,{...options,signal:AbortSignal.timeout(15000),headers:{Accept:"application/json",...options.headers},redirect:"error"});}
+ catch(error){throw new TransportSourceError(stage,["TimeoutError","AbortError"].includes(error?.name)?"timeout":"request-failed");}
+ if(!r.ok)throw new TransportSourceError(stage,"http-error",r.status);
+ try{return await r.json();}catch{throw new TransportSourceError(stage,"invalid-json");}
 }
 export async function retrieveRail(fetchImpl=fetch,now=Date.now()){
- const [services,pages]=await Promise.all(qrQueries(now).map(q=>payload(fetchImpl,QR_QUERY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(q)}).then(providerArray)));
- if(!services.length||services.some(s=>!s.Title||!s.qrt_ServiceLine)||pages.length>=1000||pages.some(p=>p.ContentType!==type||!p.FileRef||!p.qrt_Status||!p.qrt_StartServiceDate||!p.qrt_EndServiceDate))throw Error("Incomplete QR listing");
+ const [services,pages]=await Promise.all(qrQueries(now).map((q,i)=>payload(fetchImpl,QR_QUERY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(q)},i?"qr-disruptions":"qr-services").then(providerArray)));
+ if(!services.length||services.some(s=>!s.Title||!s.qrt_ServiceLine)||pages.length>=1000||pages.some(p=>p.ContentType!==type||!p.FileRef||!p.qrt_Status||!p.qrt_StartServiceDate||!p.qrt_EndServiceDate))throw new TransportSourceError("qr-listing","incomplete-source");
  const candidates=qrCandidates(pages,now),details=new Map();
  // Query only possible unplanned cancellations; same official public published detail links.
  // Bound concurrent requests, and never treat a failed detail lookup as an all-clear.
@@ -32,13 +44,13 @@ export async function retrieveRail(fetchImpl=fetch,now=Date.now()){
    details.set(p.FileRef,qrDetailBody(await r.text()));
   }catch{}
  }));
- if(candidates.some(p=>!details.has(p.FileRef)))throw Error("Incomplete QR notice details");
+ if(candidates.some(p=>!details.has(p.FileRef)))throw new TransportSourceError("qr-details","incomplete-source");
  return normaliseRail(pages,services,details,now);
 }
 export async function retrieveMarine(fetchImpl=fetch,now=Date.now()){
- const [impacts,bulletins]=await Promise.all([payload(fetchImpl,MSQ+"/dashboard/dashOutages"),payload(fetchImpl,MSQ+"/dashboard/imsBulletin")].map(p=>p.then(featureCollection)));
+ const [impacts,bulletins]=await Promise.all([payload(fetchImpl,MSQ+"/dashboard/dashOutages",{},"msq-impacts"),payload(fetchImpl,MSQ+"/dashboard/imsBulletin",{},"msq-bulletins")].map(p=>p.then(featureCollection)));
  for(const v of [impacts,bulletins]){
-  if(!Number.isFinite(Date.parse(v.published))||v.features.some(f=>!f.properties||Number(f.properties.group_id)!==6191))throw Error("Incomplete MSQ listing");
+  if(!Number.isFinite(Date.parse(v.published))||v.features.some(f=>!f.properties||Number(f.properties.group_id)!==6191))throw new TransportSourceError("msq-listing","incomplete-source");
  }
  return normaliseMarine(impacts,bulletins,now);
 }
@@ -57,13 +69,22 @@ export async function relayCriticalTransport(request,incoming,origin,corsHeaders
  }catch(error){
   // Same established Q-SCOPE public-source mirror pattern as SDCC and water.
   // Do not use a credential, scrape a login page, or relabel old evidence as new.
-  console.warn("Q-SCOPE transport upstream unavailable",kind,String(error?.message??"source error").slice(0,120));
+  const primary=transportFailure(error,kind+"-provider");
+  console.warn("Q-SCOPE transport upstream unavailable",kind,JSON.stringify(primary));
+  let mirrorCheckedAt=null;
   try {
-   const v=validateTransport(await payload(fetchImpl,TRANSPORT_MIRROR+kind+".json"),kind);
+   // A time-bucketed public URL avoids stale intermediary HTTP caches.
+   // Never increase the allowed data age or substitute a fetch time.
+   const mirrorUrl=TRANSPORT_MIRROR+kind+".json?qscopeCheck="+Math.floor(now/60000);
+   const v=validateTransport(await payload(fetchImpl,mirrorUrl,{cache:"no-store"},"public-mirror"),kind);
+   mirrorCheckedAt=v.checkedAt;
    const age=now-Date.parse(v.checkedAt);
-   if(age< -120000||age>2*TRANSPORT_REFRESH_MS)throw Error("Mirror stale");
+   if(age< -120000||age>2*TRANSPORT_REFRESH_MS)throw new TransportSourceError("public-mirror",age<0?"future-timestamp":"stale-snapshot");
    result={...v,transport:"public-mirror"};
-  }catch{return response({error:"Official transport source unavailable",kind},503);}
+  }catch(mirrorError){
+   return response({error:"Official transport source unavailable",kind,sourceHealth:{primary,
+    mirror:{...transportFailure(mirrorError,"public-mirror"),...(mirrorCheckedAt?{checkedAt:mirrorCheckedAt}:{})}}},503);
+  }
  }
  if(cache){try{await cache.put(key,new Response(JSON.stringify(result),{headers:{"Content-Type":"application/json","Cache-Control":"public, max-age=600"}}));}catch{}}
  return response(result);

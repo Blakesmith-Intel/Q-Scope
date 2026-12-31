@@ -1,4 +1,4 @@
-import {TRANSPORT_REFRESH_MS,TRANSPORT_COLOURS,createTransportStore,transportFace,transportSummary,transportEmptyMessage} from "./context-layers/qscope-transport-model-v1.js?v=20261231-nil-status-v1";
+import {TRANSPORT_REFRESH_MS,TRANSPORT_COLOURS,createTransportStore,transportFace,transportSummary,transportEmptyMessage} from "./context-layers/qscope-transport-model-v1.js?v=20261231-nil-status-v1-source-health-v1";
 import {projectLdmgActivation} from "./context-layers/qscope-ldmg-identity-v1.js?v=20261228-verified-identity-v1";
 import {loadPowerOutages,DEFAULT_POWER_OUTAGE_REFRESH_MS} from "./context-layers/power-outages-v1.js";
 import {wallboardPublishedProviderLga} from "./context-layers/power-outage-published-lga-v1.js?v=20261214-wallboard-list-v1";
@@ -19,9 +19,9 @@ import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-opera
 import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261230-rare-rainfall-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
-import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1";
+import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1-destructive-winds-v1";
 import {sharedFloodStore} from "./context-layers/qscope-flood-current-v1.js?v=20261205-flood-v3";
-import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-live-index-v1-first-parse-v1";
+import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-live-index-v1-first-parse-v1-product-count-v1";
 import {crossfadeWallboard,cancelWallboardFade} from "./qscope-wallboard-motion-v1.js?v=20261230-static-power-total-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
@@ -73,8 +73,7 @@ function presentHazards(phase,{animate=false}={}){
    $("hazardIcon").innerHTML=face==="cyclone"?cycloneIcon:floodWarningIcon;
    $("cyclones").dataset.face=face;
   }
-  const liveListings=floodWarningModel.groups.some(g=>g.entries.some(e=>e.scope==="official-listing"));
-   const message=face==="flood"&&floodWarningModel.total?fmt(floodWarningModel.total)+(liveListings?" bulletins / issued areas":" issued areas / sites")+(floodWarningModel.partial?" · details pending":""):"";
+    const message=face==="flood"&&floodWarningModel.total?fmt(floodWarningModel.total)+(floodWarningModel.total===1?" warning / watch":" warnings / watches")+(floodWarningModel.partial?" · details pending":""):"";
   const note=$("hazardContext"),contextChanged=note.textContent!==message||note.hidden!==!message;
   if(contextChanged){note.textContent=message;note.hidden=!message;}
   const footer=$(face==="cyclone"?"cycloneStatus":"floodWarningStatus");
@@ -294,7 +293,7 @@ function renderTransport(kind,phase){
  note.textContent=(pageCount>1?"Page "+(page+1)+" / "+pageCount+" · "+records.length+" total":"")+(unmapped?(pageCount>1?" · ":"")+unmapped+" awaiting map location":"");
  const agency=kind==="rail"?"Queensland Rail Travel":"Maritime Safety Queensland";
  health(kind+"Status",!state.verified?"error":partial||unmapped?"warning":"ok",
-  !state.verified?(state.checkedAt?"Last confirmed data · latest check unverified":"Source not verified"):partial?agency+" · "+state.unresolved+" pending verification":agency+(unmapped?" · location coverage incomplete":""),state.checkedAt?Date.parse(state.checkedAt):0);
+  !state.verified?(state.checkedAt&&now()-Date.parse(state.checkedAt)>2*TRANSPORT_REFRESH_MS?"Last confirmed data over 20 min old":state.checkedAt?"Live refresh failed · last confirmed":"Source not verified"):partial?agency+" · "+state.unresolved+" pending verification":agency+(unmapped?" · location coverage incomplete":""),state.checkedAt?Date.parse(state.checkedAt):0);
 }
 function showTransportPage(phase){
  const next=transportFace(phase);if(lastTransportPhase===phase)return;

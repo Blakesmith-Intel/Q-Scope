@@ -31,7 +31,7 @@ result=wallboardFloodWarnings(snapshot,now,active);assert.equal(result.total,1);
 active=parseCurrentQldBoMWarningsIndex(page(major+heat),{nowMs:now}).floodWarnings;
 result=wallboardFloodWarnings(snapshot,now,active);assert.equal(result.total,1);assert.equal(result.groups[0].entries[0].name,"Daintree and Mossman Rivers");assert(!result.partial);
 const fresh={...snapshot,checkedUtc:iso(now)};
-result=wallboardFloodWarnings(fresh,now,active);assert.equal(result.total,1);assert.equal(result.groups[0].entries[0].name,"Daintree River");
+result=wallboardFloodWarnings(fresh,now,active);assert.equal(result.total,1);assert.equal(result.groups[0].entries[0].name,"Daintree and Mossman Rivers");
 result=wallboardFloodWarnings(empty(),now+25*60000,active);assert.equal(result.state,"active");assert(result.delayed&&result.partial&&result.groups[0].entries[0].retained);
 const retained=reconcileLiveFloodIndex(active,{...newIndex,checkedUtc:iso(now+60000)},now+60000);assert.equal(retained.status,"partial");assert(retained.entries[0].retained);
 const final=reconcileLiveFloodIndex(retained,{...index,checkedUtc:iso(now+120000)},now+120000);assert.equal(final.status,"verified");assert(final.entries.every(e=>e.phase==="final"));
@@ -61,6 +61,25 @@ for(const [title,category] of [
  assert.equal(first.total,1);assert(!first.partial);
  assert.equal(first.groups.find(g=>g.severity===category).entries[0].name,"Warrill Creek");
 }
+// Exact Warrill Creek structure: one IDQ20809 bulletin, one basin and three
+// forecast sites across several LGAs, not four independently issued warnings.
+const warrill=empty(now);
+const warrillTitle="Initial Minor Flood Warning for Warrill Creek";
+const warrillAreas=[["QLD_RC162","Warrill Creek","river-basin"],["QLD_RS022","Warrill Creek at Kalbar","river-site"],["QLD_RS023","Warrill Creek at Harrisville","river-site"],["QLD_RS024","Warrill Creek at Amberley","river-site"]].map(([aac,description,type])=>({...area,product:"IDQ20809",aac,description,type,severity:"Minor",scope:type==="river-site"?"forecast-site":"issued-area-applicability",phase:"NEW"}));
+warrill.products.IDQ20809={issued:issue,edition:{kind:"warning",titles:[warrillTitle]},active:Object.fromEntries(warrillAreas.map(a=>[a.aac,a]))};
+warrill.listedProducts=["IDQ20809"];
+warrill.rows["LGA 0"]=[warrillAreas[0],warrillAreas[3]];
+warrill.rows["LGA 1"]=[...warrillAreas];
+warrill.rows["LGA 2"]=[warrillAreas[0]];
+for(const live of [null,listing(warrillTitle)]){
+ const model=wallboardFloodWarnings(warrill,now,live);
+ assert.equal(model.total,1);
+ assert.equal(model.groups.find(g=>g.severity==="Minor").entries[0].name,"Warrill Creek");
+ assert.equal(model.groups.find(g=>g.severity==="Minor").entries[0].product,"IDQ20809");
+}
+const withAnother=listing(warrillTitle);
+withAnother.entries.push(...listing("Minor Flood Warning for Another River","/qld/warnings/flood/another.shtml").entries);
+assert.equal(wallboardFloodWarnings(warrill,now,withAnother).total,2,"two independent bulletins remain two");
 const earlierRelay=listing("Initial Minor Flood Warning for Warrill Creek");
 earlierRelay.entries[0].category=null;
 assert.equal(wallboardFloodWarnings(empty(now),now,earlierRelay).groups.find(g=>g.severity==="Minor").entries.length,1);
