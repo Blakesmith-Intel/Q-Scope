@@ -1,3 +1,4 @@
+import {CACHE_SCHEMA,HEALTH_SCHEMA,readTransportSchedule,publishTransportAttempt} from "./qscope-transport-cache-v1.js";
 import {TRANSPORT_SCHEMA,TRANSPORT_MIRROR,TRANSPORT_REFRESH_MS,validateTransport,providerArray,featureCollection,qrCandidates,qrNoticeUrl,qrDetailBody,normaliseRail,normaliseMarine} from "../frontend/src/context-layers/qscope-transport-model-v1.js";
 const QR="https://www.queenslandrailtravel.com.au",MSQ="https://qldmaritime.msq.qld.gov.au";
 const QR_QUERY=QR+"/SPWebApp/api/ContentQuery/GetItems";
@@ -56,13 +57,74 @@ export async function retrieveMarine(fetchImpl=fetch,now=Date.now()){
  }
  return normaliseMarine(impacts,bulletins,now);
 }
-export async function relayCriticalTransport(request,incoming,origin,corsHeaders,{fetchImpl=fetch,cache=globalThis.caches?.default,now=Date.now()}={}){
+// A single invocation shares a hard subrequest budget across both sources.
+// The SQLite cache requires two write subrequests, and the cap preserves
+// headroom beneath the free Worker's 50 subrequests per invocation.
+export const MAX_SCHEDULED_PROVIDER_REQUESTS=42;
+const freshTransport=(snapshot,now)=>!!snapshot&&Number.isFinite(Date.parse(snapshot.checkedAt))&&
+ now-Date.parse(snapshot.checkedAt)>=-120000&&now-Date.parse(snapshot.checkedAt)<=2*TRANSPORT_REFRESH_MS;
+export async function runScheduledTransport(binding,{fetchImpl=fetch,clock=()=>Date.now(),scheduledTime=clock()}={}){
+ if(!binding||!Number.isFinite(scheduledTime))throw Error("Scheduled transport cache unavailable");
+ const scheduledFor=new Date(scheduledTime).toISOString(),queryTime=clock();
+ let remaining=MAX_SCHEDULED_PROVIDER_REQUESTS;
+ const boundedFetch=(...args)=>{
+  if(remaining<=0)throw new TransportSourceError("scheduled-budget","subrequest-limit");
+  remaining--;return fetchImpl(...args);
+ };
+ const result=await Promise.allSettled(["rail","marine"].map(async kind=>{
+  let attempt;
+  // Mark actual completion time, never the nominal cron time, as checkedAt.
+  try{
+   const model=await (kind==="rail"?retrieveRail:retrieveMarine)(boundedFetch,queryTime);
+   const attemptedAt=new Date(clock()).toISOString();
+   const snapshot=validateTransport({schema:TRANSPORT_SCHEMA,kind,checkedAt:attemptedAt,...model,transport:"cloudflare-scheduled"},kind);
+   attempt={schema:CACHE_SCHEMA,kind,scheduledFor,attemptedAt,status:"verified",snapshot};
+  }catch(error){
+   attempt={schema:CACHE_SCHEMA,kind,scheduledFor,attemptedAt:new Date(clock()).toISOString(),status:"unavailable",snapshot:null,error:transportFailure(error,kind+"-provider")};
+  }
+  const stored=await publishTransportAttempt(binding,kind,attempt);
+  return {kind,status:attempt.status,scheduledFor,attemptedAt:attempt.attemptedAt,stored:stored.stored,
+   ...(attempt.status==="verified"?{count:attempt.snapshot.records.length,unresolved:attempt.snapshot.unresolved}:{error:attempt.error})};
+ }));
+ const outcomes=result.map((x,i)=>x.status==="fulfilled"?x.value:{kind:i?"marine":"rail",status:"unavailable",error:{stage:"scheduled-cache",reason:"write-failed"}});
+ return outcomes;
+}
+function transportScheduledHealth(kind,record,now,readError){
+ const snapshot=record?.snapshot;
+ const fresh=record?.status==="verified"&&freshTransport(snapshot,now);
+ return {schema:HEALTH_SCHEMA,kind,status:fresh?"verified":"unavailable",fresh:!!fresh,
+  scheduledFor:record?.scheduledFor??null,attemptedAt:record?.attemptedAt??null,
+  checkedAt:snapshot?.checkedAt??null,count:fresh?snapshot.records.length:null,unresolved:fresh?snapshot.unresolved:null,
+  reason:readError??(!record?"not-yet-collected":record.status==="unavailable"?"last-attempt-failed":!fresh?"stale-snapshot":null),
+  history:record?.history??[]};
+}
+export async function relayCriticalTransport(request,incoming,origin,corsHeaders,{fetchImpl=fetch,cache=globalThis.caches?.default,now=Date.now(),scheduleBinding=null}={}){
  const kind=incoming.searchParams.get("kind");
  const response=(data,status=200)=>{const headers=corsHeaders(origin);headers.set("Content-Type","application/json; charset=utf-8");headers.set("Cache-Control","no-store");return new Response(JSON.stringify(data),{status,headers});};
  if(!["rail","marine"].includes(kind))return response({error:"Unsupported transport kind"},400);
+ // The healthy cron cache is primary. All clients read the same verified
+ // data, without issuing upstream QR/MSQ requests or mutating storage.
+ let scheduled=null,readError=null;
+ if(scheduleBinding){
+  try{
+   scheduled=await readTransportSchedule(scheduleBinding,kind);
+   if(scheduled?.snapshot)validateTransport(scheduled.snapshot,kind);
+  }catch{scheduled=null;readError="cache-unavailable";}
+ }else readError="cache-not-configured";
+ if(incoming.searchParams.get("scheduled")==="1"){
+  // Read-only audit: this mode can never stimulate an upstream collection.
+  const health=transportScheduledHealth(kind,scheduled,now,readError);
+  return response(health,health.fresh?200:503);
+ }
+ if(scheduled?.status==="verified"&&freshTransport(scheduled.snapshot,now))
+  return response(scheduled.snapshot);
+ // Retain the established bounded direct/edge-cache and GitHub pathways
+ // during cron propagation, outages or lost storage; do not publish a
+ // scheduled timestamp for an on-demand fetch.
+
  const key=new Request(incoming.origin+"/__qscope_transport_cache_v1/"+kind);
  try{
-  if(cache){const hit=await cache.match(key);if(hit){const v=validateTransport(await hit.json(),kind);if(now-Date.parse(v.checkedAt)<TRANSPORT_REFRESH_MS)return response(v);}}
+  if(cache){const hit=await cache.match(key);if(hit){const v=validateTransport(await hit.json(),kind);if(freshTransport(v,now)&&now-Date.parse(v.checkedAt)<TRANSPORT_REFRESH_MS&&(!scheduled||scheduled.status!=="unavailable"||Date.parse(v.checkedAt)>=Date.parse(scheduled.attemptedAt)))return response(v);}}
  }catch{} // cache unavailability is not an upstream failure
  let result;
  try{
