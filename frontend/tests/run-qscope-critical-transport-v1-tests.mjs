@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {TRANSPORT_SCHEMA,TRANSPORT_REFRESH_MS,normaliseRail,normaliseMarine,qrDate,qrCandidates,qrDetailBody,qrNoticeUrl,transportFace,transportSummary,createTransportStore} from "../src/context-layers/qscope-transport-model-v1.js";
+import {TRANSPORT_SCHEMA,TRANSPORT_REFRESH_MS,normaliseRail,normaliseMarine,qrDate,qrCandidates,qrDetailBody,qrNoticeUrl,transportFace,transportSummary,transportEmptyMessage,createTransportStore} from "../src/context-layers/qscope-transport-model-v1.js";
 import {groupTransportPoints,transportMarker} from "../src/context-layers/qscope-critical-transport-map-v1.js";
 import {qrQueries,retrieveRail,retrieveMarine,relayCriticalTransport} from "../../relay/qscope-critical-transport-v1.js";
 const now=Date.parse("2026-12-31T08:45:00Z");
@@ -66,4 +66,22 @@ assert.equal(fromMirror.status,200);assert.equal((await fromMirror.json()).trans
 assert.equal((await relayCriticalTransport(req,url,"",()=>new Headers(),{fetchImpl:mirrorFetch,now:now+3*TRANSPORT_REFRESH_MS,cache:null})).status,503);
 const fallbackStore=createTransportStore("rail",{now:()=>now,fetchImpl:mirrorFetch});
 assert.equal((await fallbackStore.refresh()).verified,true);
+// Both direct and public-mirror success may confirm an empty result. Failure,
+ // a stale snapshot, or unresolved qualifying notices must never assert nil.
+for(const [kind,message] of [["rail","No current cancellations"],["marine","No current warnings"]]){
+ const empty={schema:TRANSPORT_SCHEMA,kind,checkedAt:new Date(now).toISOString(),records:[],unresolved:0};
+ for(const mirror of [false,true]){
+  let failing=false,at=now;
+  const s=createTransportStore(kind,{now:()=>at,fetchImpl:async url=>failing||mirror&&!url.includes("transport-data-v1")?new Response("",{status:503}):Response.json(empty)});
+  assert.equal(transportEmptyMessage(kind,s.state()),"Current status not verified");
+  assert.equal(transportEmptyMessage(kind,await s.refresh()),message);
+  at+=3*TRANSPORT_REFRESH_MS;
+  assert.equal(transportEmptyMessage(kind,s.state()),"Current status not verified");
+  at=now;failing=true;
+  assert.equal(transportEmptyMessage(kind,await s.refresh()),"Current status not verified");
+ }
+ const partial=createTransportStore(kind,{now:()=>now,fetchImpl:async()=>Response.json({...empty,unresolved:1})});
+ assert.equal(transportEmptyMessage(kind,await partial.refresh()),"Current status not verified");
+}
+assert.equal(transportEmptyMessage("rail",{records:[record],verified:true,unresolved:0}),null);
 console.log("Critical transport: explicit cancellation, alternatives, expiry, source health, AWS levels, all-clear, dedupe, map points, cache and shared rotation passed");
