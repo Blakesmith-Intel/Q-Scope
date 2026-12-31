@@ -16,7 +16,7 @@ import {AIMS_REFRESH_MS,fetchAimsMarine,summariseAims} from "./context-layers/qs
 import {AIMS_RAIN_REFRESH_MS,fetchAimsRainfall,summariseAimsRain} from "./context-layers/qscope-aims-rainfall-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
 import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1-ldmg-identity-v1";
-import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20270101-wallboard-single-lga-v1";
+import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261230-rare-rainfall-v1-single-lga-20270101-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1-destructive-winds-v1";
