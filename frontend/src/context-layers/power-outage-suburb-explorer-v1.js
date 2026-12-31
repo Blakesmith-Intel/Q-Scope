@@ -505,8 +505,8 @@ export function createPowerOutageSuburbExplorer({
   }
   function updateStatus(next){
     if(next)status=next;
-    if(["ok","warning"].includes(status.kind))refreshIndependentCouncil();
-    else if(status.kind==="error")sharedIndependentPowerLga.fail(status.message);
+    if(["ok","warning"].includes(status.kind)&&status.loadedAt&&Array.isArray(status.providers))refreshIndependentCouncil();
+    else if(status.kind==="error"||status.kind==="warning"&&/source unavailable/i.test(status.message??""))sharedIndependentPowerLga.fail(status.message);
   const checkedAt=Number(status.loadedAt);
   if(Number.isFinite(checkedAt) && checkedAt>0)lastSuccessfulAt=checkedAt;
     if(status.kind==="error" && /source expired|old outage markers removed/i.test(status.message||"")){hasSnapshot=false;groups=[];suburbGroups=[];unlocated=[];openKeys.clear();}

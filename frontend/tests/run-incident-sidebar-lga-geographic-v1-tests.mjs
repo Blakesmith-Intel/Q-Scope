@@ -72,7 +72,7 @@ for(const key of ["sidebarPowerOutageCount","sidebarPowerCustomerCount",
 assert.match(html,/incident-button-name/);
 assert.match(html,/incident-button-numbers/);
 assert.match(css,/grid-template-columns:minmax\(0,1fr\)!important/);
-assert.match(sourcePower,/groupOutagesByVerifiedGeometry\(suburbGroups,eventLgas,localityLgas\)/);
+assert.match(sourcePower,/groupOutagesByVerifiedGeometry\(suburbGroups,primary,localities\)/);
 assert.doesNotMatch(sourcePower,/LGA not verified/);
 // Both the sidebar and provider report now use the same unique-event
 // aggregation. Council/suburb multiplicity must never inflate statewide totals.

@@ -74,14 +74,14 @@ export function allocateOutageGeometry(geometry,boundaries){
  if(geometry?.type==="Point")return atPoint(geometry.coordinates,boundaries);
  const parts=polygons(geometry),centroids=parts.map(polygonCentroid),center=weighted(centroids)?.point;
  if(!center)return null;
- const primary=atPoint(center,boundaries);
+ const primary=parts.some(poly=>inPolygon(center,poly))?atPoint(center,boundaries):null;
  if(primary)return primary;
  // Offshore/concave centroid: choose a matching real footprint point nearest
  // the overall centroid. Never assign to an unrelated nearest council.
  let best=null,dist=Infinity;
  for(let i=0;i<parts.length;i++){
   for(const p of [centroids[i]?.point,...parts[i][0]]){
-   if(!point(p))continue;
+   if(!point(p)||!inPolygon(p,parts[i]))continue;
    const match=atPoint(p,boundaries);if(!match)continue;
    const d=(p[0]-center[0])**2+(p[1]-center[1])**2;
    if(d<dist||(d===dist&&match.code<best?.code)){best=match;dist=d;}
@@ -140,7 +140,7 @@ export function buildIndependentPowerLgaRanking(result,boundaries,{checkedAt=Dat
 export function createIndependentPowerLgaStore({load=loadPowerOutages,loadBoundaries=loadQldLgaBoundaries,now=()=>Date.now()}={}){
  let snapshot=null,message="Checking location-based LGA counts…",pending=null,boundaryPromise=null,boundaryAt=0,attemptAt=-Infinity,generation=0,latest=0;
  function read(){
-  if(!snapshot||now()-Date.parse(snapshot.snapshotUtc)>MAX_AGE)return {snapshot:null,message:snapshot?"LGA data expired":message};
+  if(!snapshot||now()-Date.parse(snapshot.snapshotUtc)>MAX_AGE||Date.parse(snapshot.snapshotUtc)>now()+120000)return {snapshot:null,message:snapshot?"LGA data expired":message};
   return {snapshot,message};
  }
  function boundaries(){
