@@ -255,6 +255,7 @@ function renderRoadRows(phase){
  });
  note.textContent="";
  root.replaceChildren(...rows);
+ if(!rows.length)return;
  const gap=parseFloat(getComputedStyle(root).rowGap)||0;
  const heights=rows.map(r=>r.getBoundingClientRect().height);
  const needed=heights.reduce((sum,h)=>sum+h,0)+Math.max(0,rows.length-1)*gap;

@@ -39,8 +39,8 @@ const assert=require("node:assert/strict"),{createServer}=require("node:http"),{
   await page.waitForFunction(count=>document.getElementById("roadTotal").textContent===String(count),activeRoadCount);
   const roadLayout=()=>page.evaluate(()=>{
    const p=document.getElementById("transportRoadPage"),b=p.getBoundingClientRect(),root=document.getElementById("roadRows");
-   const rows=[...root.children],clip=e=>{const r=e.getBoundingClientRect();return r.top<b.top-1||r.bottom>b.bottom+1||r.left<b.left-1||r.right>b.right+1;};
-   return {total:document.getElementById("roadTotal").textContent,labels:rows.map(r=>r.querySelector("span")?.textContent),clipped:rows.filter(clip).map(r=>r.textContent),overflow:p.scrollHeight-p.clientHeight,pager:document.getElementById("roadPageNote")?.textContent??"",bounds:{width:b.width,height:b.height}};
+   const rows=[...root.children],list=root.getBoundingClientRect(),clip=e=>{const r=e.getBoundingClientRect();return r.top<b.top-1||r.bottom>b.bottom+1||r.left<b.left-1||r.right>b.right+1||r.top<list.top-1||r.bottom>list.bottom+1||r.left<list.left-1||r.right>list.right+1;};
+   return {total:document.getElementById("roadTotal").textContent,labels:rows.map(r=>r.querySelector("span")?.textContent),clipped:rows.filter(clip).map(r=>r.textContent),overflow:Math.max(p.scrollHeight-p.clientHeight,root.scrollHeight-root.clientHeight),pager:document.getElementById("roadPageNote")?.textContent??"",bounds:{width:b.width,height:b.height}};
   });
   const originalRoad=await roadLayout();
   console.log("Road baseline / fit",JSON.stringify(originalRoad));
