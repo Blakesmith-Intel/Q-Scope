@@ -15,6 +15,8 @@ export function qrQueries(now){
   OrderByClauses:[{Field:"qrt_Status",Direction:"Asc"}],RowLimit:1000}
  ];
 }
+// The existing Worker compatibility date predates fetch_redirect_error.
+// Manual redirect handling is supported; non-2xx responses fail closed below.
 // Bounded diagnostics expose only stages, HTTP status and known failure
 // classes. No credential, provider response body or internal stack is returned.
 class TransportSourceError extends Error{
@@ -26,7 +28,7 @@ function transportFailure(error,stage){
 }
 async function payload(fetchImpl,url,options={},stage="provider"){
  let r;
- try{r=await fetchImpl(url,{...options,signal:AbortSignal.timeout(15000),headers:{Accept:"application/json",...options.headers},redirect:"error"});}
+ try{r=await fetchImpl(url,{...options,signal:AbortSignal.timeout(15000),headers:{Accept:"application/json",...options.headers},redirect:"manual"});}
  catch(error){throw new TransportSourceError(stage,["TimeoutError","AbortError"].includes(error?.name)?"timeout":"request-failed");}
  if(!r.ok)throw new TransportSourceError(stage,"http-error",r.status);
  try{return await r.json();}catch{throw new TransportSourceError(stage,"invalid-json");}
@@ -39,7 +41,7 @@ export async function retrieveRail(fetchImpl=fetch,now=Date.now()){
  // Bound concurrent requests, and never treat a failed detail lookup as an all-clear.
  for(let i=0;i<candidates.length;i+=4)await Promise.all(candidates.slice(i,i+4).map(async p=>{
   try{const url=qrNoticeUrl(p.FileRef);if(!url)return;
-   const r=await fetchImpl(url,{signal:AbortSignal.timeout(15000),redirect:"error",headers:{Accept:"text/html"}});
+   const r=await fetchImpl(url,{signal:AbortSignal.timeout(15000),redirect:"manual",headers:{Accept:"text/html"}});
    if(!r.ok)throw Error("QR detail "+r.status);
    details.set(p.FileRef,qrDetailBody(await r.text()));
   }catch{}
