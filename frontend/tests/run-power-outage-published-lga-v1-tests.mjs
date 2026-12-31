@@ -140,8 +140,8 @@ for(const key of ["ergon","energex"])Object.assign(listZero.provider_council_cou
 assert.equal(summariseTopPowerLgas({snapshot:validatePublishedProviderLgaList(listZero,{nowMs:now})}).rows.length,0);
 console.log("PASS wallboard provider list only: one manifest request, no geometry dependency, partial and stale handling");
 
-// Wallboard fallback consumes only the published mirror's complete-polygon
-// containment metadata. Its ranking never changes a map/report allocation.
+// Wallboard fallback prefers complete polygon containment, then the mirror's
+// published primary council; map/report allocations remain unchanged.
 import {validateWallboardProviderLgaRanking,fetchWallboardProviderLgaRanking} from "../src/context-layers/power-outage-published-lga-v1.js";
 import {powerLgaDisplay} from "../src/qscope-wallboard-model-v1.js";
 const mapUrl={
@@ -161,8 +161,8 @@ const current=(provider,events)=>({status:"ok",basis:"map",source_url:mapUrl[pro
 const exEvents=[
  mapEvent("energex","a",5854,["Moreton Bay City"]),
  mapEvent("energex","b",2394,["Gold Coast City"]),
- mapEvent("energex","c",167,["Gympie Regional","Sunshine Coast Regional"]),
- mapEvent("energex","d",203,["Gympie Regional","Noosa Shire"])
+ mapEvent("energex","c",167,["Gympie Regional","Sunshine Coast Regional"],{lga_name:"Gympie Regional",lga_code:"3620"}),
+ mapEvent("energex","d",203,["Gympie Regional","Noosa Shire"],{lga_name:"Gympie Regional",lga_code:"3620"})
 ];
 const egEvents=[mapEvent("ergon","x",16,["Townsville City"])];
 const fallbackManifest=structuredClone(manifest);
@@ -174,12 +174,15 @@ const fallbackRanking=validateWallboardProviderLgaRanking(fallbackManifest,fallb
 assert.equal(fallbackRanking.verifiedProviders.has("Energex"),false,"Geographic data is not provider-published");
 assert.equal(fallbackRanking.verifiedProviders.has("Ergon"),true,"Official lists take priority");
 assert.equal(fallbackRanking.byLga.has("TOWNSVILLE"),false,"No geographic double counting");
-assert.equal(fallbackRanking.byLga.has("GYMPIE"),false,"Never guess cross-boundary customer split");
+assert.equal(fallbackRanking.byLga.get("GYMPIE").customers,370,"Both cross-boundary totals are assigned once to published primary LGA");
+assert.equal(fallbackRanking.byLga.has("NOOSA"),false,"Do not duplicate across another affected council");
+assert.equal(fallbackRanking.byLga.has("SUNSHINECOAST"),false,"Do not duplicate across another affected council");
+assert.equal([...fallbackRanking.byLga.values()].reduce((sum,row)=>sum+row.customers,0),fallbackManifest.provider_current_status.Energex.total_customers+16);
 assert.equal(fallbackRanking.byLga.has("NOTTHECONTAINMENTCOUNCIL"),false,"Ignore centroid/primary LGA");
-assert.equal(fallbackRanking.unallocated,370);
-assert.equal(fallbackRanking.rankingComplete,false);
-assert.deepEqual(summariseTopPowerLgas({snapshot:fallbackRanking}).rows.map(x=>x.count),[5854,2394,10,6]);
-assert.match(powerLgaDisplay(summariseTopPowerLgas({snapshot:fallbackRanking})).source,/Location-based LGA counts · 370 unallocated/);
+assert.equal(fallbackRanking.unallocated,0);
+assert.equal(fallbackRanking.rankingComplete,true);
+assert.deepEqual(summariseTopPowerLgas({snapshot:fallbackRanking}).rows.map(x=>x.count),[5854,2394,370,10,6]);
+assert.match(powerLgaDisplay(summariseTopPowerLgas({snapshot:fallbackRanking})).source,/^Location-based LGA counts$/);
 for(const alter of [
  g=>g.features.pop(), // missing Ergon: complete official Ergon list remains usable regardless
  g=>g.features.splice(0,1),
@@ -200,7 +203,35 @@ for(const alter of [
 const pointGeo=structuredClone(fallbackGeo);pointGeo.features[0].geometry={type:"Point",coordinates:[150,-25]};
 const pointResult=validateWallboardProviderLgaRanking(fallbackManifest,pointGeo,{nowMs:now});
 assert.equal(pointResult.byLga.has("MORETONBAY"),false);
-assert.equal(pointResult.unallocated,6224);
+assert.equal(pointResult.unallocated,5854);
+const primaryPoint=structuredClone(pointGeo);
+Object.assign(primaryPoint.features[0].properties,{lga_name:"Moreton Bay City",lga_code:"4760",lga_spatial:null});
+assert.equal(validateWallboardProviderLgaRanking(fallbackManifest,primaryPoint,{nowMs:now}).byLga.get("MORETONBAY").customers,5854);
+for(const extra of [
+ {lga_name:"Brisbane City"}, // inconsistent with published intersecting councils
+ {lga_name:"Unmatched"},
+ {lga_code:null},
+ {lga_assignment_source:"provider"},
+ {lga_spatial:{method:"unknown",lgas:["Gympie Regional"]}}
+]){
+ const invalid=structuredClone(fallbackGeo);
+ Object.assign(invalid.features[2].properties,extra);
+ const result=validateWallboardProviderLgaRanking(fallbackManifest,invalid,{nowMs:now});
+ assert.equal(result.byLga.get("GYMPIE").customers,203);
+ assert.equal(result.unallocated,167);
+ assert.equal(result.rankingComplete,false);
+ assert.match(powerLgaDisplay(summariseTopPowerLgas({snapshot:result})).source,/Location-based LGA counts · 167 unallocated/);
+}
+// An expired provider edition may still have a fresh map event. Only
+// corroborated primary-council identity survives; stale provider splits do not.
+const stalePrimary=structuredClone(fallbackGeo);
+Object.assign(stalePrimary.features[2].properties,{lga_assignment_source:"provider_cache",lga_allocations:[
+ {lga_name:"Gympie Regional",affected_customers:100},{lga_name:"Sunshine Coast Regional",affected_customers:67}
+]});
+const stalePrimaryResult=validateWallboardProviderLgaRanking(fallbackManifest,stalePrimary,{nowMs:now});
+assert.equal(stalePrimaryResult.byLga.get("GYMPIE").customers,370);
+assert.equal(stalePrimaryResult.byLga.has("SUNSHINECOAST"),false);
+assert.equal(stalePrimaryResult.verifiedProviders.has("Energex"),false);
 const mixedManifest=structuredClone(matchedManifest);
 mixedManifest.outage_type_filter="unplanned_only";
 const mixedGeo=structuredClone(matchedGeo);
@@ -216,6 +247,14 @@ assert.equal(mixed.byLga.get("BURKE").customers,6);
 assert.equal(mixed.byLga.get("BRISBANE").customers,33);
 assert.equal(mixed.rankingComplete,true);
 assert.equal(mixed.unallocated,0);
+const mixedCross=structuredClone(mixedGeo);
+Object.assign(mixedCross.features.at(-1).properties,{lga_name:"Cairns Regional",lga_code:"3200",lga_spatial:{method:"polygon_intersection",lgas:["Cairns Regional","Douglas Shire"]}});
+const mixedCrossRanking=validateWallboardProviderLgaRanking(mixedManifest,mixedCross,{nowMs:now});
+assert.equal(mixedCrossRanking.byLga.get("CAIRNS").customers,65);
+assert.equal(mixedCrossRanking.byLga.has("DOUGLAS"),false);
+assert.equal(mixedCrossRanking.byLga.get("CARPENTARIA").customers,10);
+assert.equal(mixedCrossRanking.byLga.get("BURKE").customers,6);
+assert.equal(mixedCrossRanking.rankingComplete,true);
 const badPartial=structuredClone(mixedManifest);
 badPartial.council_allocation_status.Ergon.unmatched_current_event_ids=["WRONG"];
 const partialOnly=validateWallboardProviderLgaRanking(badPartial,mixedGeo,{nowMs:now});
@@ -251,4 +290,4 @@ assert.equal(wbCalls.length,1,"Recovered official list returns to the lightweigh
 assert.equal(recovered.geographic,false);
 assert.equal(recovered.byLga.get("BRISBANE").customers,33);
 assert.equal(recovered.byLga.has("MORETONBAY"),false);
-console.log("PASS approved wallboard mirror fallback: exact single-LGA polygons only; official priority; partial reconciliation; corrupt, stale, duplicate, unknown and cross-boundary events excluded; recovery and expiry.");
+console.log("PASS approved wallboard mirror fallback: official priority; containment then primary LGA; cross-boundary event counted once; partial reconciliation; stale, corrupt, duplicate, unknown and inconsistent location data excluded; recovery and expiry.");

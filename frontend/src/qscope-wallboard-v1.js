@@ -1,8 +1,8 @@
 import {TRANSPORT_REFRESH_MS,TRANSPORT_COLOURS,createTransportStore,transportFace,transportSummary,transportEmptyMessage} from "./context-layers/qscope-transport-model-v1.js?v=20261231-nil-status-v1-source-health-v1";
 import {projectLdmgActivation} from "./context-layers/qscope-ldmg-identity-v1.js?v=20261228-verified-identity-v1";
 import {loadPowerOutages,DEFAULT_POWER_OUTAGE_REFRESH_MS} from "./context-layers/power-outages-v1.js";
-import {wallboardPublishedProviderLga} from "./context-layers/power-outage-published-lga-v1.js?v=20270101-wallboard-single-lga-v1";
-import {summariseTopPowerLgas} from "./context-layers/power-outage-lga-ranking-v1.js?v=20270101-wallboard-single-lga-v1";
+import {wallboardPublishedProviderLga} from "./context-layers/power-outage-published-lga-v1.js?v=20270101-wallboard-single-lga-v1-primary-lga-v1";
+import {summariseTopPowerLgas} from "./context-layers/power-outage-lga-ranking-v1.js?v=20270101-wallboard-single-lga-v1-primary-lga-v1";
 import {loadFloodRoadClosures} from "./context-layers/flood-road-closures-v1.js";
 import {ROAD_OWNERSHIP_SCHEMA} from "./context-layers/road-ownership-report-v1.js";
 import {createRiverGaugeLayer} from "./context-layers/river-gauge-wallboard-v1.js?v=20261120-history-v4";
@@ -232,7 +232,7 @@ function renderPowerLgas(state){
 function clearPower(){set("powerTotal","—");set("powerEvents","");bars("powerRows",[]);}
 task("power",DEFAULT_POWER_OUTAGE_REFRESH_MS,["powerStatus"],async()=>{
  // Start both independent reads on the existing schedule. Neither depends on
- // the other's success. The wallboard may use mirror containment metadata,
+ // the other's success. The wallboard may use the mirror's location allocations,
  // not a Q-SCOPE map or spatial join.
  const lgaUpdate=wallboardPublishedProviderLga.refresh().then(renderPowerLgas,()=>renderPowerLgas(null));
  try{
