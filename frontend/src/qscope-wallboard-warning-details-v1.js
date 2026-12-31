@@ -5,6 +5,52 @@ const clean=v=>String(v??"").replace(/\s+/g," ").trim();
 const unique=xs=>[...new Map(xs.map(clean).filter(Boolean).reverse().map(v=>[v.toLowerCase(),v])).values()].reverse();
 const date=v=>Number.isFinite(Date.parse(v))?v:null;
 const sourceUrl=code=>"https://www.bom.gov.au/warning/"+(/IDQ2103[35]/.test(code)?"severe-thunderstorm-warning":"severe-weather-warning")+"/"+code;
+// Dashboard-only approved hazard vocabulary. Match the official title and
+// phenomena summary, never the narrative, impacts, polygon phenomena or cells.
+const weatherTitleHazards=[
+ [/\bheavy(?:\s*,\s*(?:locally\s+)?intense|\s+(?:to|and)\s+(?:locally\s+)?intense)?\s+rainfall\b/i,"Heavy rainfall"],
+ [/\bintense rainfall\b/i,"Intense rainfall"],
+ [/\bdamaging(?:\s+(?:to|and)\s+(?:very\s+)?destructive)?\s+winds?\b/i,"Damaging winds"],
+ [/\blarge(?:\s+(?:and|to)\s+giant)?\s+hail(?:stones?)?\b/i,"Large hailstones"],
+ [/\bgiant\s+hail(?:stones?)?\b/i,"Giant hail"],
+ [/\bflash flooding\b/i,"Flash flooding"],
+ [/\btornado(?:es)?\b/i,"Tornadoes"]
+];
+export function weatherHazardsFromHeader(header){
+ const title=clean(header);
+ return weatherTitleHazards.filter(([term])=>term.test(title)).map(([,label])=>label);
+}
+const liveWeatherProduct=(p,now)=>["active","geometry-unavailable"].includes(p?.status)&&(!p.expiresUtc||Date.parse(p.expiresUtc)>now);
+function matchedWeatherHeader(code,p){
+ const h=p?.warningHeader;
+ const edition=Date.parse(p?.bulletinIssuedUtc??p?.issuedUtc);
+ return h&&typeof h.title==="string"&&h.title.trim()&&typeof h.phenomenaSummary==="string"&&
+  p.warningHeaderSource==="https://www.bom.gov.au/fwo/"+code+".xml"&&Number.isFinite(edition)&&Date.parse(p.warningHeaderIssuedUtc)===edition?h:null;
+}
+function headerHazards(code,p,now){
+ if(!liveWeatherProduct(p,now))return [];
+ const h=matchedWeatherHeader(code,p);
+ // The CAP headline normally names geographic areas, not the public
+ // phenomena header. Missing same-edition XML means hazards unverified.
+ return h?weatherHazardsFromHeader(h.title+" "+h.phenomenaSummary):[];
+}
+export function verifiedSoftWeatherWarning(code,p,{now=Date.now()}={}){
+ if(!["IDQ21033","IDQ21035"].includes(code)||!liveWeatherProduct(p,now)||
+    !Number.isFinite(Date.parse(p.bulletinIssuedUtc??p.issuedUtc))||
+    !Number.isFinite(Date.parse(p.expiresUtc))||headerHazards(code,p,now).length)return false;
+ const h=matchedWeatherHeader(code,p);
+ // Any explicit phenomena summary means this is not a soft cancellation,
+ // including hazards not approved for the Q-SCOPE display.
+ if(h?clean(h.phenomenaSummary):weatherHazardsFromHeader(p.headline).length)return false;
+ const first=clean(h?.firstForecast||p.description);
+ return /^severe thunderstorms in the warning area have temporarily eased\b/i.test(first);
+}
+export function wallboardWeatherProduct(code,p,{now=Date.now()}={}){
+ if(verifiedFinalWeatherWarning(code,p))return {status:"cancelled"};
+ if(["active","geometry-unavailable","listed-active"].includes(p?.status)&&p.expiresUtc&&Date.parse(p.expiresUtc)<=now)return {status:"unavailable"};
+ if(verifiedSoftWeatherWarning(code,p,{now}))return {status:"suspended"};
+ return p;
+}
 export function wallboardWarningDetails(code,p,verifiedPolygons,{now=Date.now()}={}){
  const available=p?.status==="active"||p?.status==="geometry-unavailable";
  const live=available&&(!p.expiresUtc||Date.parse(p.expiresUtc)>now);
@@ -15,9 +61,7 @@ export function wallboardWarningDetails(code,p,verifiedPolygons,{now=Date.now()}
   headline:clean(p.headline),description:clean(p.description),instruction:clean(p.instruction),
   area:clean(p.areaDescription),issued:date(p.bulletinIssuedUtc??p.issuedUtc),expires:date(p.expiresUtc)
  }:null;
- const hazards=unique([...(live?p.hazardAssessment?.hazards??[]:[]),...(live?p.hazardAssessment?.highEnd??[]:[]),
-  ...w.flatMap(x=>[...(x.hazardAssessment?.hazards??[]),...(x.hazardAssessment?.highEnd??[]),...(x.hazardAssessment?.hazards?.length?[]:String(x.phenomena??"").split(","))])]);
- const highEnd=unique([...(live?p.hazardAssessment?.highEnd??[]:[]),...w.flatMap(x=>x.hazardAssessment?.highEnd??[])]);
+ const hazards=headerHazards(code,p,now);
  const lg=unique(mappedLdmgNames(w.filter(x=>x.ldmgStatus==="verified").flatMap(x=>x.ldmgs??[]))).sort();
  const dd=unique(w.filter(x=>x.ddmgStatus==="verified").flatMap(x=>x.ddmgs??[])).sort();
  const areaPartial=w.some(x=>x.ldmgStatus!=="verified"||x.ddmgStatus!=="verified");
@@ -27,7 +71,7 @@ export function wallboardWarningDetails(code,p,verifiedPolygons,{now=Date.now()}
  const quantified=candidates.filter(x=>/\d+\s*(?:mm|km\/h|kilometres per hour|centimetres|cm)\b/i.test(x));
  const locations=candidates.filter(x=>/\blocations? (?:which |that )?may be affected\b/i.test(x));
  const keyLines=unique([...quantified,...locations,...candidates]).slice(0,7);
- return {headline:bulletin?.headline||"",hazards,highEnd,bulletin,keyLines,lg,dd,areaPartial,
+ return {headline:bulletin?.headline||"",hazards,bulletin,keyLines,lg,dd,areaPartial,
   polygonCount:w.length,geometryUpdatePending:!!p.geometryUpdatePending,
   issued:bulletin?.issued??(live?date(p.issuedUtc):null),expires:bulletin?.expires??(live?date(p.expiresUtc):null),
   url:sourceUrl(code)};
@@ -58,13 +102,11 @@ const group=(label,names,status)=>({label,names:unique(names??[]),status});
 export function verifiedFinalWeatherWarning(code,p){
  return !!p&&p.nextIssueFinal===true&&p.nextIssueSource==="https://www.bom.gov.au/fwo/"+code+".xml"&&Number.isFinite(Date.parse(p.bulletinIssuedUtc))&&Date.parse(p.nextIssueIssuedUtc)===Date.parse(p.bulletinIssuedUtc)&&/^no further (?:severe (?:weather|thunderstorm) )?warnings? will be issued\b/i.test(clean(p.nextIssue));
 }
-export function staticWeatherWarning(code,name,p,polygons,{now=Date.now(),dangerous=0}={}){
+export function staticWeatherWarning(code,name,p,polygons,{now=Date.now()}={}){
  const d=wallboardWarningDetails(code,p,polygons,{now});
- const hazard=compactHazards([...d.highEnd,...d.hazards,...hazardsFromWording(d.bulletin?.description)]);
- if(dangerous)hazard.unshift(dangerous+" very dangerous storm cell"+(dangerous===1?"":"s"));
  const verifiedField=key=>{const valid=polygons.filter(x=>x[key]==="verified").length;return valid&&valid===polygons.length&&!d.geometryUpdatePending?"verified":valid?"partial":"unavailable";};
  const matchedSchedule=p.nextIssueSource==="https://www.bom.gov.au/fwo/"+code+".xml"&&d.issued&&Date.parse(p.nextIssueIssuedUtc)===Date.parse(d.issued);
- return {id:code,header:d.headline||name+(p.status==="listed-active"?" · bulletin unverified":""),url:d.url,issued:d.issued,next:compactNextIssue(matchedSchedule?p.nextIssue:null),hazards:hazard,
+ return {id:code,header:d.headline||name+(p.status==="listed-active"?" · bulletin unverified":""),url:d.url,issued:d.issued,next:compactNextIssue(matchedSchedule?p.nextIssue:null),hazards:d.hazards,
   groups:[group("DDMG",d.dd,verifiedField("ddmgStatus")),group("LDMG",d.lg,verifiedField("ldmgStatus"))]};
 }
 const isNilZone=value=>/^(?:none|nil|no (?:current )?(?:warning|watch)(?: areas?| zones?)?)\.?$/i.test(clean(value));

@@ -95,6 +95,35 @@ try{
  await check(129);assert.equal(floodRequests,3);
  await page.clock.runFor(15000);await check(130);
  await page.locator("#cycloneRows").getByText("Synthetic cyclone warning").waitFor({timeout:10000});
+ // Header-only hazards and the temporary-easing exclusion operate on the
+ // same live product deck/count/slots, and a newer issue reopens that slot.
+ const weatherHeader=(code,summary,firstForecast,edition)=>({warningHeader:{title:"Severe Thunderstorm Warning",phenomenaSummary:summary,firstForecast},warningHeaderSource:"https://www.bom.gov.au/fwo/"+code+".xml",warningHeaderIssuedUtc:edition,bulletinIssuedUtc:edition,issuedUtc:edition});
+ const activeIssue="2026-12-28T05:32:00Z",temporarilyEased="Severe thunderstorms in the warning area have temporarily eased. However redevelopment is possible.";
+ Object.assign(products,{
+  IDQ21033:{...products.IDQ21033,...weatherHeader("IDQ21033","for HEAVY RAINFALL and DAMAGING WINDS","Heavy rainfall may lead to flash flooding.",activeIssue),description:"Heavy rainfall may lead to flash flooding and giant hail."},
+  IDQ21035:{...products.IDQ21035,...weatherHeader("IDQ21035","",temporarilyEased,activeIssue),description:temporarilyEased},
+  IDQ21037:{status:"no-active"},IDQ21038:{status:"no-active"}
+ });
+ await page.clock.fastForward(5*60000);
+ const softSlot=page.locator('#warningProductSlots [data-code="IDQ21035"]');
+ await page.waitForFunction(()=>document.querySelector('#warningProductSlots [data-code="IDQ21035"]').title.includes("Temporarily eased"),{},{timeout:15000});
+ assert.equal(await softSlot.getAttribute("data-status"),"clear");
+ assert.equal(await page.locator("#thunderCount").textContent(),"1");
+ assert.equal(await page.locator("#weatherCount").textContent(),"0");
+ assert.equal(await page.locator("#warningRows .static-warning-hazards").textContent(),"Heavy rainfall · Damaging winds");
+ for(let i=0;i<3;i++){
+  await page.clock.runFor(15000);
+  assert.equal(await page.locator('#warningProductSlots [aria-current=true]').getAttribute("data-code"),"IDQ21033");
+ }
+ const reissue="2026-12-28T05:38:00Z";
+ products.IDQ21035={...products.IDQ21035,...weatherHeader("IDQ21035","for GIANT HAIL","Severe thunderstorms have redeveloped.",reissue),description:"Severe thunderstorms have redeveloped."};
+ await page.clock.fastForward(5*60000);
+ await page.waitForFunction(()=>document.getElementById("thunderCount").textContent==="2",{},{timeout:15000});
+ assert.equal(await softSlot.getAttribute("data-status"),"active");
+ if(await page.locator('#warningProductSlots [aria-current=true]').getAttribute("data-code")!=="IDQ21035")await page.clock.runFor(15000);
+ assert.equal(await page.locator('#warningProductSlots [aria-current=true]').getAttribute("data-code"),"IDQ21035");
+ assert.equal(await page.locator("#warningRows .static-warning-hazards").textContent(),"Giant hail");
+ console.log("PASS header-only hazard display, omitted soft cancellation and automatic return on active reissue");
  assert.deepEqual(errors,[]);
  await page.close();
 }finally{await browser.close();await new Promise(r=>server.close(r));}

@@ -19,7 +19,7 @@ import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-opera
 import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261230-rare-rainfall-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
-import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,verifiedFinalWeatherWarning,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1";
+import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1";
 import {sharedFloodStore} from "./context-layers/qscope-flood-current-v1.js?v=20261205-flood-v3";
 import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-live-index-v1";
 import {crossfadeWallboard,cancelWallboardFade} from "./qscope-wallboard-motion-v1.js?v=20261230-static-power-total-v1";
@@ -460,28 +460,27 @@ task("flood",DEFAULT_RIVER_GAUGE_REFRESH_MS,["floodStatus"],async()=>{
 
 const codes=[["IDQ21033","Regional thunderstorms"],["IDQ21035","Detailed SEQ thunderstorms"],["IDQ21037","Severe weather 1"],["IDQ21038","Severe weather 2"]];
 const active=p=>["active","geometry-unavailable","listed-active"].includes(p?.status);
-const clear=p=>["no-active","cancelled"].includes(p?.status);
+const clear=p=>["no-active","cancelled","suspended"].includes(p?.status);
 let warnings=[],cells=[],products={},warningAt=0,fullDue=0,recoveryPolls=0,temporaryFailures=0,editionKey="",editionAt=0,warningRenderKey="",warningFetchFailed=false;
 function clearWarnings(){warningFetchFailed=true;renderWarnings();}
 function renderWarnings(){
- const at=now(),current=Object.fromEntries(Object.entries(products).map(([k,p])=>[k,verifiedFinalWeatherWarning(k,p)?{status:"cancelled"}:active(p)&&p.expiresUtc&&Date.parse(p.expiresUtc)<=at?{status:"unavailable"}:p]));
+ const at=now(),current=Object.fromEntries(Object.entries(products).map(([k,p])=>[k,wallboardWeatherProduct(k,p,{now:at})]));
  const count=range=>{const p=range.map(([k])=>current[k]);const n=p.filter(active).length;return !warningFetchFailed&&p.every(x=>active(x)||clear(x))?String(n):n?n+"+":"—";};
  set("thunderCount",count(codes.slice(0,2)));set("weatherCount",count(codes.slice(2)));
  $("thunderCount").parentElement.dataset.active=String(codes.slice(0,2).some(([k])=>active(current[k])));
  $("weatherCount").parentElement.dataset.active=String(codes.slice(2).some(([k])=>active(current[k])));
- for(const slot of $("warningProductSlots").children){const p=current[slot.dataset.code];slot.dataset.status=active(p)?"active":clear(p)&&!warningFetchFailed?"clear":"unverified";slot.title=slot.dataset.code+" · "+(active(p)?"Active warning":clear(p)&&!warningFetchFailed?"No current warning":"Status unverified");}
+ for(const slot of $("warningProductSlots").children){const p=current[slot.dataset.code];slot.dataset.status=active(p)?"active":clear(p)&&!warningFetchFailed?"clear":"unverified";slot.title=slot.dataset.code+" · "+(active(p)?"Active warning":clear(p)&&!warningFetchFailed?(p.status==="suspended"?"Temporarily eased (BoM)":"No current warning"):"Status unverified");}
  const list=[];
  for(const [k,name] of codes){
   const p=current[k];if(!active(p))continue;
   const w=warnings.filter(x=>x.productCode===k&&isVerifiedActiveBomWarning(x,at));
-  const dangerous=k==="IDQ21035"?cells.filter(x=>x.veryDangerous===true&&Date.parse(x.expiresUtc)>at).length:0;
-  list.push(staticWeatherWarning(k,name,p,w,{now:at,dangerous}));
+  list.push(staticWeatherWarning(k,name,p,w,{now:at}));
  }
  const allClear=!warningFetchFailed&&codes.every(([k])=>clear(current[k]));
  const renderKey=JSON.stringify([list,allClear,warningFetchFailed]);
  if(renderKey!==warningRenderKey){cancelWallboardFade($("warnings"));warningRenderKey=renderKey;warningDeck.set(list,allClear?"No current severe weather or thunderstorm warnings":"Warning status unverified · awaiting official verification");}
  const complete=codes.every(([k])=>clear(current[k])||(current[k]?.status==="active"&&!current[k]?.geometryUpdatePending&&warnings.some(w=>w.productCode===k&&isVerifiedActiveBomWarning(w,at))));
- health("warningStatus",warningFetchFailed?"error":complete?"ok":"warning",warningFetchFailed?"Latest check failed · retained unexpired warnings":allClear?"BoM confirmed no current products":complete?"BoM bulletin & verified warning areas":"BoM warning / area coverage incomplete",warningAt);
+ health("warningStatus",warningFetchFailed?"error":complete?"ok":"warning",warningFetchFailed?"Latest check failed · retained unexpired warnings":allClear?(Object.values(current).some(p=>p?.status==="suspended")?"BoM confirmed no active warnings · temporarily eased products omitted":"BoM confirmed no current products"):complete?"BoM bulletin & verified warning areas":"BoM warning / area coverage incomplete",warningAt);
 }
 async function fullWarnings({force=false}={}){
  try{

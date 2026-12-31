@@ -11,6 +11,9 @@ export const FTP_WARNING_CODES=Object.freeze([
 ]);
 export const OFFICIAL_BOM_FWO_URL="https://www.bom.gov.au/fwo/";
 const MAX_CAP_BYTES=240000;
+// Original warning XML includes full geometry; the 31 Dec detailed issue was
+// 329248 bytes. Keep a separate bounded allowance for these existing reads.
+const MAX_WARNING_XML_BYTES=2000000;
 const DECODER=new TextDecoder();
 const CACHE_ORIGIN="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
 
@@ -81,20 +84,39 @@ export async function fetchOriginalBoMFtpWarning(code,{
 // The original operational XML explicitly publishes the NEXT ISSUE wording.
 // CAP expiry is a separate validity field and is never used as a substitute.
 // Match exact official source identity and issue edition before joining text.
-export function verifyOriginalWarningNextIssue(code,xml,issuedUtc){
- if(!FTP_WARNING_CODES.includes(code)||typeof xml!=="string"||xml.length>MAX_CAP_BYTES||/<!DOCTYPE|<!ENTITY/i.test(xml)||!/<product\b/i.test(xml))return null;
+function originalWarningEdition(code,xml,issuedUtc){
+ if(!FTP_WARNING_CODES.includes(code)||typeof xml!=="string"||xml.length>MAX_WARNING_XML_BYTES||/<!DOCTYPE|<!ENTITY/i.test(xml)||!/<product\b/i.test(xml))return null;
  const one=(input,tag)=>{const matches=[...input.matchAll(new RegExp("<"+tag+"(?:\\s[^>]*)?>([\\s\\S]*?)<\\/"+tag+">","g"))];return matches.length===1?matches[0][1].trim():null;};
  const amoc=one(xml,"amoc"),info=one(xml,"warning-info");
  if(!amoc||!info||one(amoc,"identifier")!==code||one(amoc,"status")!=="O"||!/^Australian Government Bureau of Meteorology$/.test(one(amoc,"sender")??"")||!Number.isFinite(Date.parse(issuedUtc))||Date.parse(one(amoc,"issue-time-utc"))!==Date.parse(issuedUtc))return null;
- const rows=[...info.matchAll(/<text\b[^>]*\btype=["']warning_next_issue["'][^>]*>([\s\S]*?)<\/text>/gi)];
+ return {info,phase:one(amoc,"phase")};
+}
+const warningXmlText=raw=>String(raw??"").replace(/<[^>]*>/g," ").replace(/&(?:amp|nbsp);/g," ").replace(/\s+/g," ").trim();
+const warningTextRows=(input,type)=>[...input.matchAll(/<text\b[^>]*\btype=["']([^"']+)["'][^>]*>([\s\S]*?)<\/text>/gi)].filter(m=>m[1]===type).map(m=>warningXmlText(m[2]));
+export function verifyOriginalWarningNextIssue(code,xml,issuedUtc){
+ const edition=originalWarningEdition(code,xml,issuedUtc);
+ if(!edition)return null;
+ const rows=warningTextRows(edition.info,"warning_next_issue");
  if(rows.length!==1)return null;
- const value=rows[0][1].replace(/<[^>]*>/g," ").replace(/&(?:amp|nbsp);/g," ").replace(/\s+/g," ").trim();
- return value&&value.length<=350?{text:value,final:one(amoc,"phase")==="CAN"&&/^no further (?:severe (?:weather|thunderstorm) )?warnings? will be issued\b/i.test(value)}:null;
+ const value=rows[0];
+ return value&&value.length<=350?{text:value,final:edition.phase==="CAN"&&/^no further (?:severe (?:weather|thunderstorm) )?warnings? will be issued\b/i.test(value)}:null;
+}
+// The public warning's title and phenomena SUMMARY are separate from the
+// CAP headline (normally a geographic title) and from the forecast body.
+export function verifyOriginalWarningHeader(code,xml,issuedUtc){
+ const edition=originalWarningEdition(code,xml,issuedUtc);
+ if(!edition)return null;
+ const titles=warningTextRows(edition.info,"warning_title"),summaries=warningTextRows(edition.info,"warning_phenomena_summary");
+ if(titles.length!==1||!/^severe (?:thunderstorm|weather) warning\b/i.test(titles[0])||titles[0].length>350||summaries.length>1||(summaries[0]?.length??0)>500)return null;
+ // Only the first original forecast text (never a cross-warning referral
+ // or instruction) may support an explicitly suspended warning.
+ const forecast=warningTextRows(xml,"forecast")[0]??"";
+ return {title:titles[0],phenomenaSummary:summaries[0]??"",firstForecast:forecast.slice(0,500)};
 }
 export async function fetchOriginalWarningNextIssue(code,{fetchImpl=fetch,force=false}={}){
  if(!FTP_WARNING_CODES.includes(code))throw Error("Unknown next-issue product");
  const res=await fetchImpl(OFFICIAL_BOM_FWO_URL+code+".xml",{headers:{Accept:"application/xml,text/xml"},signal:AbortSignal.timeout(6500),redirect:"manual",cf:{cacheEverything:!force,cacheTtl:force?0:75}});
- if(!res.ok||res.redirected||Number(res.headers.get("content-length")||0)>MAX_CAP_BYTES)throw Error("Original BoM warning XML unavailable");
- const xml=await res.text();if(xml.length>MAX_CAP_BYTES)throw Error("Original BoM warning XML oversized");
+ if(!res.ok||res.redirected||Number(res.headers.get("content-length")||0)>MAX_WARNING_XML_BYTES)throw Error("Original BoM warning XML unavailable");
+ const xml=await res.text();if(xml.length>MAX_WARNING_XML_BYTES)throw Error("Original BoM warning XML oversized");
  return xml;
 }
