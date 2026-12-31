@@ -67,14 +67,21 @@ try{
   console.log("Synced presentation phase",phase,result);
  };
  await check(0);
+ const clockwiseArmGroup=page.locator('#hazardIcon > g[transform="translate(48 0) scale(-1 1)"]');
+ assert.equal(await clockwiseArmGroup.locator('path').count(),2,"southern hemisphere spiral arms are mirrored without changing the eye");
+ assert.equal(await page.locator('#hazardIcon > circle').count(),1);
  await page.clock.runFor(14000);await check(0);
  await page.clock.runFor(2000);await check(1);
+ assert.equal(await clockwiseArmGroup.count(),0,"flood icon must not inherit the cyclone reflection");
+
  await page.locator("#floodWarningRows").getByText("Synthetic Herbert River").waitFor({timeout:10000});
  assert.equal(await page.locator('#floodWarningRows [data-severity="Minor"]').getByText("Synthetic Herbert River").count(),1);
  assert.equal(await page.locator('#floodWarningRows [data-severity="Current bulletin"]').count(),0);
 
  assert.equal(await page.locator("#floodWarningRows a").count(),1,"LGA allocations must not multiply warning");
- for(let phase=2;phase<=5;phase++){await page.clock.runFor(15000);await check(phase);}
+ for(let phase=2;phase<=5;phase++){await page.clock.runFor(15000);await check(phase);
+  assert.equal(await clockwiseArmGroup.count(),phase%2?0:1,"each hazard must restore its own icon on rotation");
+ }
  assert.equal(floodRequests,1,"All page rotations are presentation-only");assert.equal(liveFloodRequests,1,"Live flood check does not poll on rotations");
  // A verified clear cyclone still has its own face on the very same clock.
  cycloneClear=true;
