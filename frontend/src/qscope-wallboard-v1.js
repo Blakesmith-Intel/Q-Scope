@@ -24,6 +24,7 @@ import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPa
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1-destructive-winds-v1";
 import {sharedFloodStore} from "./context-layers/qscope-flood-current-v1.js?v=20261205-flood-v3";
 import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-live-index-v1-first-parse-v2-qld-only-exact-counts";
+import {OUTLOOK_PAGE,OUTLOOK_REFRESH_MS,OUTLOOK_RETRY_MS,BOM_OUTLOOK_COLOURS,validOutlookSnapshot,dailyOutlookPairs,outlookValue,outlookDatePair,outlookPresentation} from "./qscope-cyclone-outlook-v1.js?v=20270101-daily-pair-v1";
 import {crossfadeWallboard,cancelWallboardFade} from "./qscope-wallboard-motion-v1.js?v=20270101-contained-fade-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
@@ -35,7 +36,7 @@ const set=(id,value)=>{$(id).textContent=value;};
 const rotationClock=createWallboardRotationClock();
 const fadePanel=(panel,targets,swap)=>crossfadeWallboard($(panel),targets,swap);
 const fadeBody=(panel,swap)=>fadePanel(panel,()=>[$(panel).querySelector(".body")],swap);
-let hazardPagePhase=0,floodWarningModel=wallboardFloodWarnings(null),shownHazard="cyclone";
+let hazardPagePhase=0,floodWarningModel=wallboardFloodWarnings(null),shownHazard="cyclone",cycloneMode="warning",shownCycloneMode="warning";
 const warningDeck=createStaticWarningDeck($("warningRows"),$("warningPager"),{singleProduct:true,rotationPhase:rotationClock.phase,onTransition:fn=>fadeBody("warnings",fn),onPage:code=>{
  for(const slot of $("warningProductSlots").children){slot.dataset.current=String(slot.dataset.code===code);if(slot.dataset.code===code)slot.setAttribute("aria-current","true");else slot.removeAttribute("aria-current");}
 }});
@@ -65,13 +66,15 @@ function health(id,kind,message,at=0){
 function presentHazards(phase,{animate=false}={}){
  const selection=hazardRotation(phase);
  hazardPagePhase=selection.pagePhase;
- const face=selection.face,changed=face!==shownHazard,deck=face==="cyclone"?cycloneDeck:floodWarningDeck;
+ const face=selection.face,changed=face!==shownHazard||(face==="cyclone"&&shownCycloneMode!==cycloneMode),deck=face==="cyclone"?cycloneDeck:floodWarningDeck;
  const swap=()=>{
   if(changed){
-   shownHazard=face;
-   for(const id of ["cycloneRows","cyclonePager","cycloneStatus"])$(id).hidden=face!=="cyclone";
+   shownHazard=face;shownCycloneMode=cycloneMode;
+   for(const id of ["cycloneRows","cyclonePager"])$(id).hidden=face!=="cyclone"||cycloneMode==="outlook";
+   for(const id of ["cycloneOutlookRows","cycloneOutlookPager"])$(id).hidden=face!=="cyclone"||cycloneMode!=="outlook";
+   $("cycloneStatus").hidden=face!=="cyclone";
    for(const id of ["floodWarningRows","floodWarningPager","floodWarningStatus"])$(id).hidden=face!=="flood";
-   set("hazardHeading",face==="cyclone"?"Cyclone summary":"Flood warnings");
+   set("hazardHeading",face==="cyclone"?cycloneMode==="outlook"?"Tropical cyclone outlook":"Cyclone summary":"Flood warnings");
    $("hazardIcon").innerHTML=face==="cyclone"?cycloneIcon:floodWarningIcon;
    $("cyclones").dataset.face=face;
   }
@@ -80,7 +83,8 @@ function presentHazards(phase,{animate=false}={}){
   if(contextChanged){note.textContent=message;note.hidden=!message;}
   const footer=$(face==="cyclone"?"cycloneStatus":"floodWarningStatus");
   $("cyclones").dataset.stale=footer.dataset.stale??"false";
-  if(changed||contextChanged)deck.reflow();else deck.tick({animate});
+  if(face==="cyclone"&&cycloneMode==="outlook")showOutlookPage(hazardPagePhase);
+  else if(changed||contextChanged)deck.reflow();else deck.tick({animate});
  };
  if(changed&&animate)fadePanel("cyclones",()=>[$("hazardHeadingContent"),$("hazardBody")],swap);
  else{if(changed)cancelWallboardFade($("cyclones"));swap();}
@@ -607,6 +611,49 @@ task("warnings",WARNING_EDITION_POLL_MS,["warningStatus"],async()=>{
 // forecast. Warning-index metadata is useful only as a fallback; it must not
 // discard valid product data or control the dedicated refresh schedule.
 let cycloneCheckedAt=0,cycloneState=null,cycloneData=null,cycloneFetchFailed=false,cycloneRenderKey="";
+// Outlook is independently cached, but is never allowed to displace an
+// active, retained or unverified Queensland advice. No polling on rotation.
+let outlookSnapshot=null,outlookFailed=false,outlookEligible=false,outlookRenderKey="";
+const outlookCacheKey="qscope-bom-cyclone-outlook-v1";
+try{const saved=JSON.parse(localStorage.getItem(outlookCacheKey)||"null");if(validOutlookSnapshot(saved,now(),{retained:true})){outlookSnapshot=saved;outlookFailed=true;}}catch{}
+function showOutlookPage(phase){
+ const root=$("cycloneOutlookRows"),cards=[...root.querySelectorAll(".outlook-system")];
+ if(!cards.length)return;
+ // Fit full labelled probability rows; on short walls show one system per
+ // cyclone appearance, using the same shared hazard rotation clock.
+ const capacity=window.innerWidth>=1280&&window.innerHeight<820?1:2;
+ const pages=Math.ceil(cards.length/capacity),page=phase%pages;
+ for(let i=0;i<cards.length;i++)cards[i].hidden=Math.floor(i/capacity)!==page;
+ const pager=$("cycloneOutlookPager");pager.dataset.visible=String(pages>1);pager.textContent=pages>1?"Systems "+(page*capacity+1)+"–"+Math.min((page+1)*capacity,cards.length)+" / "+cards.length:"";
+}
+function renderOutlook(model){
+ const key=JSON.stringify([model.delayed,model.systems?.map(s=>[s.id,s.issueUtc,s.steps,s.headline]),model.systems?.map(s=>dailyOutlookPairs(s.steps,now()).map(p=>p.expired))]);
+ if(key===outlookRenderKey)return;
+ outlookRenderKey=key;
+ const root=$("cycloneOutlookRows"),label=el("div","FORMATION / INTENSITY · NOT A WARNING","outlook-disclaimer");
+ const methodology=el("div","Higher of two BoM half-day forecasts · AEST","outlook-method");
+ const link=el("a","Official BoM outlook","outlook-source");link.href=OUTLOOK_PAGE;link.target="_blank";link.rel="noopener noreferrer";methodology.append(link);
+ const cards=(model.systems??[]).map(s=>{
+  const article=el("article",null,"outlook-system"),head=el("div",null,"outlook-system-head");
+  head.append(el("strong",s.name),el("small","Issued "+stamp(Date.parse(s.issueUtc))));
+  const headline=el("div",s.headline,"outlook-headline"),grid=el("div",null,"outlook-grid");
+  for(const p of dailyOutlookPairs(s.steps,now())){
+   const column=el("div",null,"outlook-day"),date=el("span",outlookDatePair(p.from,p.to),"outlook-date");
+   const b=el("b",p.expired?"—":outlookValue(p)+(p.partial&&p.value!=null?"*":""),"outlook-probability");
+   const tone=BOM_OUTLOOK_COLOURS[p.rating];
+   if(tone&&!p.expired){b.style.backgroundColor=tone.background;b.style.color=tone.foreground;}
+   b.dataset.rating=p.expired?"Expired":p.rating;
+   column.title=p.original.map(v=>stamp(Date.parse(v.time))+" · "+v.rating+" · "+outlookValue(v)).join(" / ")+(p.partial?" · incomplete pair":"");
+   b.setAttribute("aria-label",date.textContent+" · "+(p.expired?"Expired":p.rating+" "+outlookValue(p))+(p.partial?" · incomplete pair":""));
+   column.append(date,b);grid.append(column);
+  }
+  article.append(head,headline,grid);
+  if(s.steps.some(v=>v.value==null))article.append(el("small","* One half-day unavailable · shown value only","outlook-method"));
+  return article;
+ });
+ root.replaceChildren(label,methodology,...cards);
+ showOutlookPage(hazardPagePhase);
+}
 function renderCyclones(){
  const at=now(),systems=cycloneSystemRows(cycloneData,{nowMs:at}).filter(x=>x.advice);
  const cards=systems.map(staticCycloneWarning).filter(Boolean);
@@ -628,7 +675,18 @@ function renderCyclones(){
  const key=JSON.stringify([cards,indexCards,clear,cycloneFetchFailed]);
  if(key!==cycloneRenderKey){if(shownHazard==="cyclone")cancelWallboardFade($("cyclones"));cycloneRenderKey=key;cycloneDeck.set([...cards,...indexCards],clear?"No current cyclone warnings":"Cyclone warning status unverified · awaiting official advice");}
  const partial=cycloneFetchFailed||!cycloneData||cycloneData.adviceStatus!=="active"&&cycloneData.adviceStatus!=="no-active-products"||indexCards.length>0||cards.some(c=>c.groups.some(g=>g.status!=="verified"));
- health("cycloneStatus",clear?"ok":partial?"warning":"ok",clear?"BoM confirmed no current cyclone warnings":cycloneFetchFailed?"Latest advice check incomplete · retained current advice":cards.length?partial?"BoM advice · area coverage incomplete":"BoM current cyclone advice":"Cyclone advice not verified",cycloneCheckedAt);
+ if(clear&&!outlookEligible)outlookTask.next=now();
+ if(!clear)outlookTask.next=Infinity;
+ outlookEligible=clear;
+ const model=outlookPresentation({clear,hasAdvice:cards.length+indexCards.length>0,snapshot:outlookSnapshot,failed:outlookFailed,now:at});
+ cycloneMode=model.mode==="outlook"?"outlook":"warning";
+ if(cycloneMode==="outlook"){
+  renderOutlook(model);
+  health("cycloneStatus",model.delayed?"warning":"ok",model.delayed?"BoM last verified outlook · update delayed":"BoM outlook · no current Queensland advice",Date.parse(outlookSnapshot.checkedUtc));
+ }else{
+  const suffix=model.mode==="clear"?" · no Queensland-relevant outlook systems":clear?" · outlook unavailable":"";
+  health("cycloneStatus",clear?(model.mode==="clear"?"ok":"warning"):partial?"warning":"ok",clear?"BoM confirmed no current cyclone warnings"+suffix:cycloneFetchFailed?"Latest advice check incomplete · retained current advice":cards.length?partial?"BoM advice · area coverage incomplete":"BoM current cyclone advice":"Cyclone advice not verified",cycloneCheckedAt);
+ }
  presentHazards(rotationClock.phase());
 }
 function updateCycloneWarnings(value){
@@ -652,6 +710,17 @@ task("cyclone",5*60000,["cycloneStatus"],async(t)=>{
  if(failed)t.next=now()+60000;
  renderCyclones();
 },()=>{cycloneFetchFailed=true;const t=tasks.find(x=>x.name==="cyclone");if(t)t.next=now()+60000;renderCyclones();});
+const outlookTask=task("cyclone-outlook",OUTLOOK_REFRESH_MS,[],async(t)=>{
+ if(!outlookEligible){t.next=Infinity;return;}
+ try{
+  const incoming=await json(relay+"/bom-cyclone-outlook",18000);
+  if(!validOutlookSnapshot(incoming,now())||outlookSnapshot&&Date.parse(incoming.createdUtc)<Date.parse(outlookSnapshot.createdUtc))throw Error("BoM outlook unverified");
+  outlookSnapshot=incoming;outlookFailed=false;
+  try{localStorage.setItem(outlookCacheKey,JSON.stringify(incoming));}catch{}
+ }catch{outlookFailed=true;t.next=now()+OUTLOOK_RETRY_MS;}
+ renderCyclones();
+},()=>{outlookFailed=true;renderCyclones();});
+outlookTask.next=Infinity;
 // This is the same checked snapshot and lifecycle used by the map and
 // consolidated report. It is not the independent river-gauge observation feed.
 let floodWarningKey="",liveFloodIndex=null;
