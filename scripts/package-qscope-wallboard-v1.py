@@ -22,7 +22,7 @@ assert activation.count('id="ddmgActivations"')==1 and activation.count('id="ldm
 assert activation.count('</section>')==2 and activation.rstrip().endswith('<section class="panel"')
 assert html.count('id="warningProductSlots"')==1
 assert html.count('class="aep-plot"')==2
-for ident in ("powerProviderPage","powerLgaPage","powerPager","powerLgaEmpty","windBomPage","windAimsPage","windPager","aimsStatus","rainBomPage","rainAimsPage","rainTopPage","rainTopRows","rainTopStatus","aimsRainStatus","hazardHeading","hazardBody","cycloneOutlookRows","cycloneOutlookPager","floodWarningRows","floodWarningPager","floodWarningStatus"):
+for ident in ("powerProviderPage","powerLgaPage","powerPager","powerLgaEmpty","windBomPage","windAimsPage","windPager","aimsStatus","rainBomPage","rainAimsPage","rainTopPage","rainTopRows","rainTopStatus","floodSummaryPage","floodTopPage","floodTopRows","aimsRainStatus","hazardHeading","hazardBody","cycloneOutlookRows","cycloneOutlookPager","floodWarningRows","floodWarningPager","floodWarningStatus"):
     assert html.count('id="'+ident+'"')==1
 assert 'aepDropClip' in html and 'australian-states' in html
 for ident in ("aepPie","aepLegend","aepTotal","aepHourPie","aepHourLegend","aepHourTotal","aepHourPeak","aepHourCoverage","aepDayPeak","aepDayCoverage"):
