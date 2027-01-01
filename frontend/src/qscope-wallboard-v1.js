@@ -630,8 +630,8 @@ function renderOutlook(model){
  const key=JSON.stringify([model.delayed,model.systems?.map(s=>[s.id,s.issueUtc,s.steps,s.headline]),model.systems?.map(s=>dailyOutlookPairs(s.steps,now()).map(p=>p.expired))]);
  if(key===outlookRenderKey)return;
  outlookRenderKey=key;
- const root=$("cycloneOutlookRows"),label=el("div","FORMATION / INTENSITY · NOT A WARNING","outlook-disclaimer");
- const methodology=el("div","Higher of two BoM half-day forecasts · AEST","outlook-method");
+ const root=$("cycloneOutlookRows"),label=el("div","CYCLONE INTENSITY CHANCE · NOT QLD IMPACT RISK","outlook-disclaimer");
+ const methodology=el("div","Outlook, not a warning · 2 half-day maximum · AEST","outlook-method");
  const link=el("a","Official BoM outlook","outlook-source");link.href=OUTLOOK_PAGE;link.target="_blank";link.rel="noopener noreferrer";methodology.append(link);
  const cards=(model.systems??[]).map(s=>{
   const article=el("article",null,"outlook-system"),head=el("div",null,"outlook-system-head");
