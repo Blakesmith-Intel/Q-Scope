@@ -48,6 +48,7 @@ export function summariseRoads(features,ownership){
  return {total:classified.state.length,unverified:classified.unverified.length,
   local:classified.local.length,rows:groups.map(g=>({name:g.name,count:g.items.length}))};
 }
+const WALLBOARD_GAUGE_RANK_LIMIT=5;
 export function summariseFloods(source,alerts,catalogue,now=Date.now()){
  const counts={},active=new Map(unique(alerts??[],x=>String(x?.id??"")).map(x=>[String(x.id),x]));
  const byId=new Map(unique(source??[],x=>String(x?.id??"")).map(x=>[String(x.id),x]));
@@ -103,13 +104,13 @@ export function summariseFloods(source,alerts,catalogue,now=Date.now()){
   descending(a.exceedance,b.exceedance)||
   (a.severity==="rapid-rise"?descending(a.rate,b.rate):0)||
   a.name.localeCompare(b.name,"en-AU")||a.id.localeCompare(b.id));
- return {rows:bands(FLOOD_BANDS,counts),total:sum(Object.values(counts)),notable,staleSignals,crossings,rapid,top:ranked.slice(0,10)};
+ return {rows:bands(FLOOD_BANDS,counts),total:sum(Object.values(counts)),notable,staleSignals,crossings,rapid,top:ranked.slice(0,WALLBOARD_GAUGE_RANK_LIMIT)};
 }
 export function summariseRain(data,grid,now=Date.now()){
  return summariseRareRainfall(data,grid,now);
 }
 // Independent measurements ranked together, never added or extrapolated.
-export function combinedRainfallTopTen(bom,aims,registry,now=Date.now()){
+export function combinedRainfallTopFive(bom,aims,registry,now=Date.now()){
  const period="since9am",ready=validSESRegionRegistry(registry);
  const raw=dedupeSignificantRainfall(validatedRainfallPayload(bom)?.observations?.[period]??[],period,{minimumMm:0});
  const fresh=raw.filter(r=>qualifiesRainfallSnapshot(r,period,now,90*60000,{minimumMm:0}));
@@ -126,7 +127,7 @@ export function combinedRainfallTopTen(bom,aims,registry,now=Date.now()){
  }
  const aimsRows=[...aimsById.values()];
  const rows=[...bomRows,...aimsRows].filter(r=>r.mm>0&&typeof r.name==="string"&&r.name.trim())
-  .sort((a,b)=>b.mm-a.mm||a.name.localeCompare(b.name,"en-AU")||a.id.localeCompare(b.id)).slice(0,10);
+  .sort((a,b)=>b.mm-a.mm||a.name.localeCompare(b.name,"en-AU")||a.id.localeCompare(b.id)).slice(0,WALLBOARD_GAUGE_RANK_LIMIT);
  const bomStatus=!ready?"registry":!bom||!bomRows.length?"unavailable":(bom.failed?.length||scope.unverified||raw.length!==fresh.length)?"partial":"current";
  const aimsStatus=!aimsRows.length?"unavailable":aimsRows.length<AIMS_QLD_IDS.length?"partial":"current";
  return {rows,bomCount:bomRows.length,aimsCount:aimsRows.length,aimsTotal:AIMS_QLD_IDS.length,bomStatus,aimsStatus};
@@ -171,4 +172,3 @@ export function wallboardFloodHealth(status={},coverage={},summary={}){
   return {kind:"ok",message:"Monitoring active · additional station checks underway"};
  return {kind:"ok",message:"Monitoring active"};
 }
-

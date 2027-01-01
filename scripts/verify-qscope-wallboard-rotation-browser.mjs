@@ -116,8 +116,8 @@ try{
   console.log("Synced presentation phase",phase,result);
  };
  await check(0);
- await page.waitForFunction(()=>document.querySelectorAll("#floodTopRows li").length===10);
- assert.deepEqual(await page.locator("#floodTopRows li .flood-top-name").allTextContents(),Array.from({length:10},(_,i)=>"River gauge "+String(i).padStart(2,"0")));
+ await page.waitForFunction(()=>document.querySelectorAll("#floodTopRows li").length===5);
+ assert.deepEqual(await page.locator("#floodTopRows li .flood-top-name").allTextContents(),Array.from({length:5},(_,i)=>"River gauge "+String(i).padStart(2,"0")));
  assert.deepEqual((await page.locator("#floodTopRows li .flood-top-height").allTextContents()).slice(0,3),["12.00 m","11.90 m","11.80 m"]);
  assert.deepEqual((await page.locator("#floodTopRows li .flood-top-tendency").allTextContents()).slice(0,3),["↑","↓","—"]);
  assert.equal(await page.locator("#floodTopRows li .flood-top-catchment").first().textContent(),"Test catchment 0");
@@ -145,8 +145,8 @@ try{
  for(let phase=2;phase<=5;phase++){await page.clock.runFor(15000);await check(phase);
   assert.equal(await clockwiseArmGroup.count(),phase%2?0:1,"each hazard must restore its own icon on rotation");
   if(phase===2){
-   await page.waitForFunction(()=>document.querySelectorAll("#rainTopRows li").length===10);
-   assert.deepEqual(await page.locator("#rainTopRows li .rain-top-amount").allTextContents(),["205.0 mm","200.0 mm","195.0 mm","190.0 mm","180.0 mm","170.0 mm","160.0 mm","150.0 mm","140.0 mm","130.0 mm"]);
+   await page.waitForFunction(()=>document.querySelectorAll("#rainTopRows li").length===5);
+   assert.deepEqual(await page.locator("#rainTopRows li .rain-top-amount").allTextContents(),["205.0 mm","200.0 mm","195.0 mm","190.0 mm","180.0 mm"]);
    assert.deepEqual((await page.locator("#rainTopRows li .rain-top-source").allTextContents()).slice(0,4),["Marine","Land/coastal","Marine","Land/coastal"]);
    assert.deepEqual((await page.locator("#rainTopRows li .rain-top-source").evaluateAll(xs=>xs.map(x=>x.title))).slice(0,4),["AIMS","BoM","AIMS","BoM"]);
    assert.equal(await page.locator("#rainTopRows").getByText("NSW excluded").count(),0);

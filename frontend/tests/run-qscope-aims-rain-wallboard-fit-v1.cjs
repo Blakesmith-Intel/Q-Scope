@@ -13,7 +13,7 @@ const {chromium}=require("playwright"),fs=require("fs"),assert=require("assert/s
    set("aimsRainHourPeak","106.8 mm");set("aimsRainHourStation","Bramble Cay · 16:50 AEST");
    metrics("aimsRainRows",[["Since 9 am / hourly coverage","11/11 · 11/11"]]);
    const names=["Mossman South Treatment Plant Overflow Station","Agincourt Reef Number 3","Cannonvale Alert","Bramble Cay","South Johnstone Experimental Station","Cleveland Bay","Proserpine River at Peter Faust Dam","Hardy Reef","Tully River at Euramo","Lizard Island"];
-   document.getElementById("rainTopRows").innerHTML=names.map((name,i)=>'<li><span class="rain-top-name">'+name+'</span><span class="rain-top-source">'+(i%2?"Marine":"Land/coastal")+'</span><b class="rain-top-amount">'+(386-i*19.5).toFixed(1)+' mm</b></li>').join("");
+   document.getElementById("rainTopRows").innerHTML=names.slice(0,5).map((name,i)=>'<li><span class="rain-top-name">'+name+'</span><span class="rain-top-source">'+(i%2?"Marine":"Land/coastal")+'</span><b class="rain-top-amount">'+(386-i*19.5).toFixed(1)+' mm</b></li>').join("");
    document.getElementById("rainTopEmpty").hidden=true;
    for(const id of ["rainStatus","aimsRainStatus","rainTopStatus"])document.getElementById(id).innerHTML='<span class="health">AIMS station tables · source accumulations · checked 28 Dec, 16:53 AEST</span><span class="countdown"><small>Next refresh</small><b>04:55</b></span>';
   });
@@ -25,9 +25,10 @@ const {chromium}=require("playwright"),fs=require("fs"),assert=require("assert/s
      const panel=document.querySelector("#rain .body"),visible=document.querySelector("#rain .rain-page:not([hidden])"),b=panel.getBoundingClientRect();
      const clipped=[...visible.querySelectorAll(".hero,.hero>*,.metrics>div,.metrics>div>*,.rain-top-heading,.rain-top-rows,.rain-top-rows li,.rain-top-rows li>*")].filter(e=>{const r=e.getBoundingClientRect();return r.top<b.top-1||r.bottom>b.bottom+1||r.left<b.left-1||r.right>b.right+1||(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).textOverflow!=="ellipsis")}).map(e=>e.textContent);
      const overlap=[...visible.querySelectorAll(".rain-top-rows li")].map(e=>{const r=e.getBoundingClientRect();return [...e.children].some(c=>{const a=c.getBoundingClientRect();return a.top<r.top-1||a.bottom>r.bottom+1||a.left<r.left-1||a.right>r.right+1})});
-     return {clipped,overlap,scroll:panel.scrollHeight,height:panel.clientHeight,visible:visible.id};
+     const row=visible.querySelector(".rain-top-rows li"),name=row?.querySelector(".rain-top-name"),reading=row?.querySelector(".rain-top-amount");
+     return {clipped,overlap,scroll:panel.scrollHeight,height:panel.clientHeight,visible:visible.id,heading:visible.querySelector(".rain-top-heading")?.textContent,nameFont:name?parseFloat(getComputedStyle(name).fontSize):0,readingFont:reading?parseFloat(getComputedStyle(reading).fontSize):0,nameUsesFullWidth:name?name.getBoundingClientRect().width>=row.getBoundingClientRect().width*.85:false};
     },idx);
-    console.log(w,h,idx,result);assert.deepEqual(result.clipped,[]);assert(!result.overlap.some(Boolean));if(idx===2)assert.equal(result.overlap.length,10);
+    console.log(w,h,idx,result);assert.deepEqual(result.clipped,[]);assert(!result.overlap.some(Boolean));if(idx===2){assert.equal(result.overlap.length,5);assert.match(result.heading,/^Top 5 · Since 9 am/);assert(result.nameUsesFullWidth);assert(result.readingFont>result.nameFont);if(w>=1920&&h>=1080)assert(result.nameFont>=18,"Wall-sized gauge names must be larger than the old 10-row design");}
     assert(result.scroll<=result.height+1);
    }
   }

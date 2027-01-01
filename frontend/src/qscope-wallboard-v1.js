@@ -18,7 +18,7 @@ import {AIMS_REFRESH_MS,fetchAimsMarine,summariseAims} from "./context-layers/qs
 import {AIMS_RAIN_REFRESH_MS,fetchAimsRainfall,summariseAimsRain} from "./context-layers/qscope-aims-rainfall-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
 import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1-ldmg-identity-v1";
-import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,combinedRainfallTopTen,aepPeakCatchment,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20270101-current-flood-signals-aep-catchment-v1-combined-rain-top10-v1-flood-top10-v1";
+import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,combinedRainfallTopFive,aepPeakCatchment,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20270101-current-flood-signals-aep-catchment-v1-combined-rain-top10-v1-flood-top10-v1-top5-readability-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1-destructive-winds-v1";
@@ -386,7 +386,7 @@ function showRainPage(phase){
 }
 function renderCombinedRain(){
  const at=now();rainTopDay=rainfallReportingStart(at);
- const m=combinedRainfallTopTen(rainData,aimsRainData,rainRegionRegistry,at);
+ const m=combinedRainfallTopFive(rainData,aimsRainData,rainRegionRegistry,at);
  $("rainTopRows").replaceChildren(...m.rows.map(r=>{
   const li=el("li"),name=el("span",r.name,"rain-top-name"),source=el("span",r.source==="BoM"?"Land/coastal":"Marine","rain-top-source"),amount=el("b",r.mm.toFixed(1)+" mm","rain-top-amount");
   li.dataset.band=r.mm>=100?"heavy":r.mm>=50?"notable":"normal";

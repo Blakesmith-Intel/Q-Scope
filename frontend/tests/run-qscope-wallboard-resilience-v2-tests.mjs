@@ -226,11 +226,13 @@ const floodFixture=[
  station("bom:029075","Missing tendency",4.1,"minor",{basin:""}),
 ];
 const rankedFlood=summariseFloods(floodFixture,[...floodFixture.slice(4,7),floodFixture[1]],null,now);
-assert.deepEqual(rankedFlood.top.map(r=>r.name),["Greater exceedance","High gauge datum","Moderate higher reading","Minor","Missing tendency","Crossing","Fast rise","Slower rise"]);
+assert.deepEqual(rankedFlood.top.map(r=>r.name),["Greater exceedance","High gauge datum","Moderate higher reading","Minor","Missing tendency"]);
+assert.deepEqual(summariseFloods(floodFixture.slice(4,7),floodFixture.slice(4,7),null,now).top.map(r=>r.name),["Crossing","Fast rise","Slower rise"]);
+assert(rankedFlood.notable>rankedFlood.top.length,"The summary still counts all qualifying current gauges");
 assert.equal(rankedFlood.top[0].height,6);assert.equal(rankedFlood.top[0].exceedance,2);
 assert.equal(rankedFlood.top[0].catchment,"Test River");assert.equal(rankedFlood.top[4].catchment,"Catchment unavailable");
 assert.deepEqual(rankedFlood.top.slice(0,4).map(r=>r.tendency),["rising","unknown","falling","steady"]);
 const extras=Array.from({length:15},(_,i)=>station("awrc:fixture-"+i,"Extra "+i,2,"minor"));
-assert.equal(summariseFloods([...floodFixture,...extras],floodFixture.slice(4,7),null,now).top.length,10);
+assert.equal(summariseFloods([...floodFixture,...extras],floodFixture.slice(4,7),null,now).top.length,5);
 assert.equal(summariseFloods(floodFixture,floodFixture.slice(4,7),null,now+24*3600000).top.length,0);
-console.log("PASS flood top ten: severity before local threshold exceedance, catchment/tendency, dedupe, cross-border exclusion, verified current signals and cap");
+console.log("PASS flood top five: severity before local threshold exceedance, catchment/tendency, dedupe, cross-border exclusion, verified current signals and cap");
