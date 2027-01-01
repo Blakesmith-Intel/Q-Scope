@@ -73,7 +73,7 @@ export function initialiseOperationalBomWindObservations({
   const destructive=qualifying.filter(x=>windStationSeverity(x)==="destructive").length;
   const damaging=qualifying.filter(x=>windStationSeverity(x)==="damaging").length;
   const gale=qualifying.filter(x=>windStationSeverity(x)==="gale").length;
-  say((checkedAt?"BoM observed winds · ":"No verified observations · ")+
+  say((checkedAt?"Land & coastal wind (BoM) · ":"No verified observations · ")+
    qualifying.length+" qualifying observed winds / daily peaks"+
    " · BoM product updates every 10 min"+
    (destructive?" · "+destructive+" destructive":"")+
@@ -118,14 +118,14 @@ export function initialiseOperationalBomWindObservations({
    "Official BoM IDQ60920 · checked "+asTime(new Date(checkedAt).toISOString())+
    " · highest gust today (since midnight AEST)":
    "No verified BoM observations loaded";
-  reportSummary.textContent=entries.length+" BoM wind stations · "+
+  reportSummary.textContent=entries.length+" land & coastal stations · "+
    entries.filter(s=>s.todayMaximumGustKmh!==null).length+
    " with a published highest gust today · "+qualifying.length+
    " qualifying map markers";
   const section=document.createElement("section");
   section.className="rainfall-report-group";
   const heading=document.createElement("h3");
-  heading.textContent="BoM highest wind gust today · since midnight AEST";
+  heading.textContent="Land & coastal highest wind gust today · since midnight AEST";
   section.append(heading);
   const list=document.createElement("ul");
   for(const station of entries){
@@ -165,7 +165,7 @@ export function initialiseOperationalBomWindObservations({
   if(!source.show&&!dialog?.open&&!force)return stations;
   if(loading)return loading;
   loading=(async()=>{
-   say("Checking official BoM Queensland station wind…");
+   say("Checking land & coastal wind (BoM)…");
    const response=await fetchImpl(WIND_OBSERVATION_RELAY,
     {mode:"cors",cache:"no-store",signal:AbortSignal.timeout(24000)});
    if(!response.ok)throw Error("BoM wind relay HTTP "+response.status);
@@ -178,7 +178,7 @@ export function initialiseOperationalBomWindObservations({
   })();
   try{return await loading;}catch(error){
    if(now()-checkedAt>WIND_OBS_VALID_AGE_MS){stations=[];render();}
-   say("BoM wind observations unavailable · "+String(error?.message??error).slice(0,100)+
+   say("Land & coastal wind unavailable · BoM · "+String(error?.message??error).slice(0,100)+
     " · No all-clear implied");
    if(reportStatus&&dialog?.open)reportStatus.textContent=status?.textContent??"Unavailable";
    throw error;
@@ -214,7 +214,7 @@ export function initialiseOperationalBomWindObservations({
  }
  checkbox?.addEventListener("change",()=>{
   source.show=checkbox.checked;
-  if(source.show)void refresh().catch(()=>{});else{info&&(info.hidden=true);say("BoM wind observations off");}
+  if(source.show)void refresh().catch(()=>{});else{info&&(info.hidden=true);say("Land & coastal wind off · BoM");}
   viewer.scene.requestRender?.();
  });
  $("refreshBomWindObservations")?.addEventListener("click",()=>refresh(true).catch(()=>{}));
@@ -228,7 +228,7 @@ export function initialiseOperationalBomWindObservations({
  timer=setInterval(()=>{if(!document.hidden&&(source.show||dialog?.open))
   void refresh().catch(()=>{});},refreshMs);
  window.addEventListener("pagehide",()=>{clearInterval(timer);},{once:true});
- say("Off by default · official BoM station winds · 10-minute updates");
+ say("Off by default · land & coastal wind · BoM · 10-minute updates");
  return {dataSource:source,refresh,stop(){clearInterval(timer);},
   get observations(){return stations.slice();},get qualifying(){return qualifying.slice();}};
 }
