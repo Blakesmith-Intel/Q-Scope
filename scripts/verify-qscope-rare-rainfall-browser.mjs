@@ -31,10 +31,19 @@ const obs=(id,period,mm,other={})=>({id:String(id),name:'Fixture '+id,period,mm,
 const periodRows=(period,d)=>[...RARE_ODDS.map((o,i)=>obs(10001+i,period,node.depthsMmByMinutes[String(d)][o])),
  obs(10006,period,100,{latitude:-21.9875,longitude:155.9875}),obs(10007,period,0)];
 const rainfall={format:'StormTrackerSignificantRainfallV1',checkedAt:at,observations:{since9am:periodRows('since9am',comparison),lastHour:periodRows('lastHour',60),last24Hours:[]},failed:[]};
+const ses=JSON.parse(await readFile(root+'/data/qld-rainfall-ses-regions-v1.json','utf8'));
+const basins=JSON.parse(await readFile(root+'/data/qld-rainfall-basins-v1.json','utf8'));
+for(const r of rainfall.observations.lastHour){
+ if(r.id!=='10004')ses.stations[r.id]={latitude:r.latitude,longitude:r.longitude,region:'Brisbane Region',assignment:r.id==='10002'?'nearest':'within',state:r.id==='10002'?'NSW':'QLD',crossBorder:r.id==='10002',distanceKm:10};
+ basins.stations[r.id]={latitude:r.latitude,longitude:r.longitude,basin:'Fixture basin '+r.id};
+}
+const peak=rainfall.observations.lastHour.slice().sort((a,b)=>b.mm-a.mm||a.id.localeCompare(b.id))[0];
 const requests=[];
 async function route(page){
  await page.route('**/*',r=>{
   const url=r.request().url();
+  if(url.startsWith(origin+'/data/qld-rainfall-ses-regions-v1.json'))return r.fulfill({json:ses});
+  if(url.startsWith(origin+'/data/qld-rainfall-basins-v1.json'))return r.fulfill({json:basins});
   if(url.startsWith(origin+'/'))return r.continue();
   requests.push(url);
   if(url.includes('/qld-significant-rainfall'))return r.fulfill({json:rainfall,headers:{'Access-Control-Allow-Origin':'*'}});
@@ -48,6 +57,7 @@ try{
  const page=await browser.newPage({viewport:{width:1920,height:1080}});await route(page);
  await page.goto(origin+'/dashboard.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.querySelector('#aepHourTotal')?.textContent==='5 verified Rare · 1 unrated');
+ await page.waitForFunction(expected=>document.querySelector('#aepHourCoverage')?.textContent===expected,'Fixture basin '+peak.id+' catchment');
  assert.equal(await page.locator('#aepHourLegend>div').count(),5);
  assert.deepEqual(await page.locator('#aepHourLegend>div>span').allTextContents(),['1 in 100','1 in 200','1 in 500','1 in 1,000','1 in 2,000']);
  assert.deepEqual(await page.locator('#aepHourLegend>div>b').allTextContents(),Array(5).fill('1 (20%)'));
@@ -98,6 +108,7 @@ try{
  }
  const download=map.waitForEvent('download');await map.locator('#exportSignificantRainfallReport').click();const file=await download;
  const exported=await readFile(await file.path(),'utf8');assert.match(exported,/Official BoM Rare depth table/);assert.match(exported,/1 h published row/);
+ assert.match(exported,/Fixture 10005/);assert.doesNotMatch(exported,/Fixture 10002|Fixture 10004/);
  assert(!requests.some(x=>x.includes('/qld-ifd-point')||x.includes('/ifd.json')));
  await map.evaluate(()=>window.rareFixture.layer.stop());
  await map.close();console.log('PASS packaged Chromium Rare pies, five-category fit, real map popup/markers, report/export, no IFD requests');

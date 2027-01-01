@@ -6,12 +6,13 @@ import {stationFloodLevels,observedFloodClass} from "./context-layers/river-floo
 import {parseQueenslandObservationTime,FLOOD_SIGNAL_MAX_AGE_MS} from "./context-layers/river-flood-signals-v1.js";
 import {publishedCrossingForFeature} from "./context-layers/river-crossing-state-v1.js";
 import {summariseRareRainfall,RARE_CHART_BANDS} from './context-layers/rainfall-rare-consumers-v1.js';
+import {catchmentForStation} from './context-layers/rainfall-catchment-v1.js';
 import {windStationSeverity,WIND_OBS_VALID_AGE_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
 
 export const FLOOD_BANDS=[
- ["below","Below minor","#517687"],["rapid-rise","Rapid rise / elevated","#1269e8"],
+ ["rapid-rise","Rapid rise / elevated","#1269e8"],
  ["minor","Minor","#2db76f"],["moderate","Moderate","#ffd43b"],["major","Major","#e53935"],
- ["crossing","Crossing reached","#f5a21b"],["unknown","Unclassified","#8292a2"],["stale","Stale / unverified","#42515e"]
+ ["crossing","Crossing reached","#f5a21b"]
 ];
 export const AEP_BANDS=RARE_CHART_BANDS.filter(x=>!['below','unknown'].includes(x.key));
 const sum=(values)=>values.reduce((a,b)=>a+b,0);
@@ -71,10 +72,18 @@ export function summariseFloods(source,alerts,catalogue,now=Date.now()){
   }
   counts[key]=(counts[key]??0)+1;
  }
+ // Pie denominator and legend include ONLY actionable current signals.
+ // Keep the full diagnostics independently; removing display bands does
+ // not alter monitoring, map markers, history or classification.
  return {rows:bands(FLOOD_BANDS,counts),total:sum(Object.values(counts)),notable,staleSignals,crossings,rapid};
 }
 export function summariseRain(data,grid,now=Date.now()){
  return summariseRareRainfall(data,grid,now);
+}
+export function aepPeakCatchment(model,registry){
+ if(!model?.peak)return "No current observations";
+ const basin=catchmentForStation(model.peak,registry);
+ return basin?basin+" catchment":"Catchment unavailable";
 }
 export function summariseWind(rows,now=Date.now()){
  const day=ms=>new Date(ms+10*3600000).toISOString().slice(0,10);
@@ -99,7 +108,7 @@ export function wallboardFloodHealth(status={},coverage={},summary={}){
  if(status.kind==="error")return {kind:"error",message:"Latest BoM check failed · retained observations may be stale"};
  if(status.partial)return {kind:"warning",message:"Partial data coverage · BoM height feed"};
  const stale=Math.max(Number(status.staleOfficial)||0,Number(summary.staleSignals)||0);
- if(stale)return {kind:"warning",message:stale+" flood signal"+(stale===1?"":"s")+" with stale observations"};
+ if(stale)return {kind:"warning",message:"Stale observations excluded from current signals"};
  const meta=status.metadataCoverage;
  if(status.metadataFallback&&meta&&Number.isFinite(meta.total)&&Number.isFinite(meta.matched)&&meta.matched<meta.total)
   return {kind:"warning",message:"Partial data coverage · station locations "+meta.matched+"/"+meta.total};

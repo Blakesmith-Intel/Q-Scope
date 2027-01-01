@@ -4,8 +4,8 @@ import {RARE_ODDS,RARE_BANDS,verifiedRareCell} from '../_site/src/context-layers
 import {classifyRareRainfall} from '../_site/src/context-layers/rainfall-rare-table-v1.js';
 import {prepareRareRainfallPeriod,rareMapRows,buildRareRainfallReport} from '../_site/src/context-layers/rainfall-rare-consumers-v1.js';
 import {rainfallMarkerSvg} from '../_site/src/context-layers/significant-rainfall-rare-operational-v1.js';
-import {summariseRain} from '../_site/src/qscope-wallboard-model-v1.js';
-import {rainfallRareReportExportHtml} from '../_site/src/context-layers/rainfall-rare-report-export-v1.js';
+import {summariseRain,aepPeakCatchment} from '../_site/src/qscope-wallboard-model-v1.js';
+import {rainfallRareReportExportHtml,queenslandRainfallExportGroups} from '../_site/src/context-layers/rainfall-rare-report-export-v1.js';
 const src=fs.readFileSync('_site/src/live3d-operational-v9.js','utf8'),html=fs.readFileSync('_site/live3d-operational-v9.html','utf8');
 assert.match(src,/significant-rainfall-rare-operational-v1\.js\?v=20261230-rare-v1/);
 assert.doesNotMatch(src,/from\s+"\.\/context-layers\/significant-rainfall-operational-v1\.js/);
@@ -29,7 +29,15 @@ for(const odds of RARE_ODDS){
 }
 assert.equal(rareMapRows(model).length,model.eligible.length);
 assert.equal(buildRareRainfallReport(model,'aep').total,dashboard.rareCount);
-assert.match(rainfallRareReportExportHtml(buildRareRainfallReport(model,'aep').groups,'aep'),/Official BoM Rare depth table/);
+const ses=JSON.parse(fs.readFileSync('_site/data/qld-rainfall-ses-regions-v1.json','utf8'));
+const basin=JSON.parse(fs.readFileSync('_site/data/qld-rainfall-basins-v1.json','utf8'));
+const fixtures=Object.fromEntries(hour.map(r=>[r.id,{latitude:r.latitude,longitude:r.longitude,region:'Brisbane Region',state:'QLD',assignment:'within',crossBorder:false}]));
+assert.match(rainfallRareReportExportHtml(buildRareRainfallReport(model,'aep').groups,'aep',{...ses,stations:{...ses.stations,...fixtures}}),/Official BoM Rare depth table/);
+const actual=Object.entries(ses.stations).filter(([id,s])=>['QLD','NSW','SA'].includes(s.state??'QLD')).map(([id,s])=>({id,latitude:s.latitude,longitude:s.longitude,state:s.state??'QLD'}));
+const scope=queenslandRainfallExportGroups([{title:'All verified stations',rows:actual}],ses);
+assert(scope.included>2300);assert(scope.interstate>=125);assert.equal(scope.unverified,0);assert(scope.groups[0].rows.every(r=>r.state==='QLD'));
+const cannonvale=basin.stations['533167'];
+assert.equal(aepPeakCatchment({peak:{...cannonvale,id:'533167'}},basin),'Proserpine catchment');
 const miss=classifyRareRainfall({...base,mm:999,latitude:-21.9875,longitude:155.9875,grid});
 assert.equal(miss.classification,'unrated');
 console.log('PASS actual packaged Rare catalogue, five benchmark colours and grades, map marker/report/export and wallboard parity',grid.coverage);
