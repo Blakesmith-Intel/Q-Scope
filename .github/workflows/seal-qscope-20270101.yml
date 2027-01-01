@@ -1,0 +1,86 @@
+name: Seal Q-SCOPE 1 January 2027 accepted baseline
+on:
+  workflow_run:
+    workflows: ["Deploy StormTracker — V10.2.45 verified radar production and historical QA"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: qscope-20270101-seal
+  cancel-in-progress: false
+jobs:
+  seal:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - name: Verify accepted source, documented closure, live deployment and immutable recovery refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          runtime=809aa6caedd9ec66124e278252cab7b61666ae98
+          documented=3749c4b267b44bfc0d66adf3b770c8f2cecd49b7
+          relay=29bd62188a8f6c9d4bda0288ef2cb6a073f37202
+          prior=718e4c9f67a9ed5d33438c6440f9e22bd2ba615f
+          tag=qscope-2027-01-01
+          branch=restore/qscope-2027-01-01
+          closure="$(git rev-parse HEAD)"
+          test "$(git ls-remote origin 'refs/tags/qscope-2026-12-30^{}' | cut -f1)" = "$prior"
+          test "$(git ls-remote origin refs/heads/restore/qscope-2026-12-30 | cut -f1)" = "$prior"
+          existing="$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" "refs/heads/$branch")"
+          if [ -n "$existing" ]; then
+            sealed="$(awk -v ref="refs/tags/$tag^{}" '$2==ref{print $1}' <<< "$existing")"
+            test -n "$sealed"
+            test "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$sealed"
+            echo "Existing immutable seal verified; no references changed."
+            exit 0
+          fi
+          test "$(git log -1 --format=%s)" = "Seal Q-SCOPE 1 January 2027 operational baseline"
+          test "$(git rev-parse HEAD^)" = "$documented"
+          git merge-base --is-ancestor "$runtime" "$closure"
+          git diff --name-only "$runtime" "$closure" | while IFS= read -r path; do
+            case "$path" in README.md|docs/*|.github/workflows/seal-qscope-20270101.yml) ;;
+              *) echo "Unexpected runtime change: $path"; exit 1;; esac
+          done
+          git diff --quiet "$relay" "$closure" -- relay .github/workflows/deploy-relay.yml frontend/src/context-layers/qscope-transport-model-v1.js frontend/src/context-layers/qscope-transport-reference-v1.js frontend/src/qscope-sdcc-activation-v1.js frontend/src/qscope-cyclone-outlook-v1.js frontend/src/context-layers/qscope-bom-wind-observation-model-v1.js frontend/src/context-layers/significant-rainfall-source-v1.js frontend/src/context-layers/bom-warning-cap-source-v1.js frontend/src/context-layers/river-flood-stages-2026-full-v1.js frontend/src/context-layers/river-height-bulletin-v1.js
+          for doc in CURRENT_ACCEPTED_BASELINE.md BASELINE_RESTORE.md DEVELOPMENT_HANDOVER_CURRENT.md OPERATOR_GUIDE_CURRENT.md OPERATOR_QUICK_REFERENCE_CURRENT.md Q_SCOPE_FAQ_TROUBLESHOOTING.md RELEASE_NOTES_QSCOPE_20270101.md ACTIVE_WISHLIST.md; do
+            test -s "docs/$doc"
+            grep -q '1 January 2027' "docs/$doc"
+          done
+          for pdf in QScope_Operator_Guide.pdf QScope_Developer_Handover.pdf QScope_FAQ_Troubleshooting.pdf Q_SCOPE_OPERATOR_QUICK_REFERENCE.pdf; do
+            test "$(head -c 5 "docs/$pdf")" = "%PDF-"
+          done
+          for pair in "53098889243:$runtime" "53100625368:$documented" "53095804575:$relay" "53100544113:1cfdf32d0b89c7d6f239ac743cfa636092187074" "53100544159:1cfdf32d0b89c7d6f239ac743cfa636092187074"; do
+            id="${pair%%:*}"
+            sha="${pair#*:}"
+            run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")"
+            test "$(jq -r .conclusion <<< "$run")" = success
+            test "$(jq -r .head_sha <<< "$run")" = "$sha"
+          done
+          id="$(gh run list --workflow pages.yml --commit "$closure" --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          test -n "$id"
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")"
+          test "$(jq -r .conclusion <<< "$run")" = success
+          test "$(jq -r .head_sha <<< "$run")" = "$closure"
+          # These exact assets are copied to the packaged production root.
+          for path in dashboard.html src/qscope-wallboard-v1.js src/qscope-wallboard-v1.css src/qscope-wallboard-model-v1.js src/qscope-wallboard-warning-details-v1.js src/qscope-wallboard-flood-warning-v1.js src/qscope-wallboard-motion-v1.js src/qscope-cyclone-outlook-v1.js src/context-layers/qscope-transport-model-v1.js src/context-layers/qscope-transport-reference-v1.js src/context-layers/rainfall-rare-report-export-v1.js src/context-layers/rainfall-rare-consumers-v1.js; do
+            curl -fsSL --retry 3 --max-time 25 "https://blakesmith-intel.github.io/Q-Scope/$path?seal=$closure" -o /tmp/qscope-seal-file
+            git show "$runtime:frontend/$path" | cmp - /tmp/qscope-seal-file
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" "$closure" -m "Q-SCOPE 1 January 2027 operator-accepted operational seal; runtime $runtime; relay $relay; Pages run $id; immutable December recovery point retained; live data publication and audits continue."
+          # Atomic creation of both refs, each lease requires its remote ref to be absent.
+          git push --atomic --force-with-lease="refs/heads/$branch:" --force-with-lease="refs/tags/$tag:" origin "$closure:refs/heads/$branch" "refs/tags/$tag:refs/tags/$tag"
+          test "$(git ls-remote origin "refs/tags/$tag^{}" | cut -f1)" = "$closure"
+          test "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$closure"
+          echo "SEALED $tag and $branch at $closure; runtime $runtime; relay $relay"
