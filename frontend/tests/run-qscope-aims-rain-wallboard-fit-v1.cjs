@@ -28,7 +28,7 @@ const {chromium}=require("playwright"),fs=require("fs"),assert=require("assert/s
      const row=visible.querySelector(".rain-top-rows li"),name=row?.querySelector(".rain-top-name"),reading=row?.querySelector(".rain-top-amount");
      return {clipped,overlap,scroll:panel.scrollHeight,height:panel.clientHeight,visible:visible.id,heading:visible.querySelector(".rain-top-heading")?.textContent,nameFont:name?parseFloat(getComputedStyle(name).fontSize):0,readingFont:reading?parseFloat(getComputedStyle(reading).fontSize):0,nameUsesFullWidth:name?name.getBoundingClientRect().width>=row.getBoundingClientRect().width*.85:false};
     },idx);
-    console.log(w,h,idx,result);assert.deepEqual(result.clipped,[]);assert(!result.overlap.some(Boolean));if(idx===2){assert.equal(result.overlap.length,5);assert.match(result.heading,/^Top 5 · Since 9 am/);assert(result.nameUsesFullWidth);assert(result.readingFont>result.nameFont);if(w>=1920&&h>=1080)assert(result.nameFont>=18,"Wall-sized gauge names must be larger than the old 10-row design");}
+    console.log(w,h,idx,result);assert.deepEqual(result.clipped,[]);assert(!result.overlap.some(Boolean));if(idx===2){assert.equal(result.overlap.length,5);assert.match(result.heading,/^Top 5 · Since 9 am/);assert(result.nameUsesFullWidth);assert(result.readingFont>result.nameFont);if(w>=1920&&h>=1080)assert(result.nameFont>=18,"Wall-sized gauge names must remain legible");if(w===1920&&h===1080){assert(result.nameFont<=20,"1080p gauge names must leave breathing room");assert(result.readingFont<=23,"1080p readings must not crowd the row");}}
     assert(result.scroll<=result.height+1);
    }
   }

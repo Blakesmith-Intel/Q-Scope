@@ -306,15 +306,15 @@
 #roadUnverified{flex:none;font-size:.72em;line-height:1.12}
 
 /* Five-row combined ranking in the existing 15-second rotation. A full-width
-   station line avoids sacrificing name space to the larger reading. */
-#rainTopPage .rain-top-heading{font-size:1em;line-height:1.12;margin:0;text-align:center;font-weight:750;color:#d4f4f6;flex:none}
+   station line and restrained reading size preserve a clear visual hierarchy. */
+#rainTopPage .rain-top-heading{font-size:1em;line-height:1.15;margin:0;text-align:center;font-weight:650;color:#d4f4f6;flex:none}
 #rainTopPage .rain-top-rows{list-style:none;margin:0;padding:0;display:grid;gap:3px;align-content:stretch;grid-auto-rows:minmax(0,1fr);flex:1;min-height:0;min-width:0}
 #rainTopPage .rain-top-rows:empty{display:none}
-#rainTopPage .rain-top-rows li{min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) max-content;grid-template-areas:"station station" "source amount";grid-template-rows:auto auto;align-content:center;align-items:center;column-gap:.4em;row-gap:0;padding:.06em .35em;border-radius:5px;background:#123544;font-size:clamp(12px,3.3vw,20px);line-height:1.05}
+#rainTopPage .rain-top-rows li{min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) max-content;grid-template-areas:"station station" "source amount";grid-template-rows:auto auto;align-content:center;align-items:center;column-gap:.4em;row-gap:.09em;padding:.1em .45em;border-radius:5px;background:#123544;font-size:clamp(12px,3.3vw,20px);line-height:1.1}
 #rainTopPage .rain-top-rows li:nth-child(even){background:#102d3a}
-#rainTopPage .rain-top-name{grid-area:station;font-weight:700;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-#rainTopPage .rain-top-source{grid-area:source;color:#c5e1e7;font-size:.82em;font-weight:650;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-#rainTopPage .rain-top-amount{grid-area:amount;font-size:1.18em;font-weight:800;white-space:nowrap;text-align:right}
+#rainTopPage .rain-top-name{grid-area:station;font-weight:650;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#rainTopPage .rain-top-source{grid-area:source;color:#c5e1e7;font-size:.78em;font-weight:550;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#rainTopPage .rain-top-amount{grid-area:amount;font-size:1.12em;font-weight:750;white-space:nowrap;text-align:right}
 #rainTopPage li[data-band="heavy"] .rain-top-amount{color:#ff9292}
 #rainTopPage li[data-band="notable"] .rain-top-amount{color:#ffd17b}
 #rainTopPage #rainTopEmpty{text-align:center;margin:auto 0}
@@ -342,10 +342,10 @@
    semantics; name takes the full first line, catchment and reading the second. */
 #floods .flood-page{display:flex;flex-direction:column;gap:.35em;flex:1;min-height:0;min-width:0}
 #floods .flood-page[hidden]{display:none}
-#floodTopPage .flood-top-heading{font-size:1em;line-height:1.12;margin:0;text-align:center;font-weight:750;color:#d4f4f6;flex:none}
+#floodTopPage .flood-top-heading{font-size:1em;line-height:1.15;margin:0;text-align:center;font-weight:650;color:#d4f4f6;flex:none}
 #floodTopPage .flood-top-rows{list-style:none;margin:0;padding:0;display:grid;gap:3px;align-content:stretch;grid-auto-rows:minmax(0,1fr);flex:1;min-height:0;min-width:0}
 #floodTopPage .flood-top-rows:empty{display:none}
-#floodTopPage li{display:grid;grid-template-columns:minmax(0,1fr) max-content 1.17em;grid-template-areas:"name name name" "catchment height tendency";grid-template-rows:auto auto;align-content:center;align-items:center;column-gap:.36em;row-gap:0;min-width:0;min-height:0;padding:.06em .35em;border-left:3px solid var(--stage);border-radius:5px;background:#123544;font-size:clamp(12px,3.3vw,20px);line-height:1.05}
+#floodTopPage li{display:grid;grid-template-columns:minmax(0,1fr) max-content 1.17em;grid-template-areas:"name name name" "catchment height tendency";grid-template-rows:auto auto;align-content:center;align-items:center;column-gap:.36em;row-gap:.09em;min-width:0;min-height:0;padding:.1em .45em;border-left:3px solid var(--stage);border-radius:5px;background:#123544;font-size:clamp(12px,3.3vw,20px);line-height:1.1}
 #floodTopPage li:nth-child(even){background:#102d3a}
 #floodTopPage li[data-severity="major"]{--stage:#ff7878}
 #floodTopPage li[data-severity="moderate"]{--stage:#ffd43b}
@@ -353,10 +353,10 @@
 #floodTopPage li[data-severity="crossing"]{--stage:#f5a21b}
 #floodTopPage li[data-severity="rapid-rise"]{--stage:#79b5ff}
 #floodTopPage .flood-top-name,#floodTopPage .flood-top-catchment{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-#floodTopPage .flood-top-name{grid-area:name;font-weight:700}
-#floodTopPage .flood-top-catchment{grid-area:catchment;color:#c5e1e7;font-size:.82em;font-weight:550}
-#floodTopPage .flood-top-height{grid-area:height;color:var(--stage);font-size:1.18em;font-weight:800;white-space:nowrap;text-align:right}
-#floodTopPage .flood-top-tendency{grid-area:tendency;text-align:center;font-size:1.18em;line-height:1}
+#floodTopPage .flood-top-name{grid-area:name;font-weight:650}
+#floodTopPage .flood-top-catchment{grid-area:catchment;color:#c5e1e7;font-size:.78em;font-weight:550}
+#floodTopPage .flood-top-height{grid-area:height;color:var(--stage);font-size:1.12em;font-weight:750;white-space:nowrap;text-align:right}
+#floodTopPage .flood-top-tendency{grid-area:tendency;text-align:center;font-size:1.12em;line-height:1}
 #floodTopEmpty{text-align:center;margin:auto 0}
 
 /* On a fixed 16:9 wall, use the ranking list's actual remaining width AND
@@ -364,12 +364,12 @@
    A long name may ellipsise but never pushes another row or reading out. */
 @media(min-width:1280px) and (min-height:620px){
  #floods .body{container-type:size;container-name:flood-body}
- #floodTopPage .flood-top-heading,#rainTopPage .rain-top-heading{font-size:clamp(10px,min(5.2cqh,5.0cqw),30px)}
+ #floodTopPage .flood-top-heading,#rainTopPage .rain-top-heading{font-size:clamp(10px,min(4.65cqh,4.5cqw),26px)}
  #floodTopPage .flood-top-rows,#rainTopPage .rain-top-rows{container-type:size;gap:clamp(1px,.8cqh,5px)}
- #floodTopPage li,#rainTopPage .rain-top-rows li{font-size:clamp(8px,min(7.65cqh,7.2cqw),44px)}
+ #floodTopPage li,#rainTopPage .rain-top-rows li{font-size:clamp(8px,min(6.65cqh,6.2cqw),38px)}
 }
 /* On a narrow/mobile board the natural panel can grow. Keep the same two-line
-   hierarchy and larger readings without depending on a fixed-height parent. */
+   hierarchy and readable readings without depending on a fixed-height parent. */
 @media(max-width:1279px),(max-height:619px){
  #floodTopPage .flood-top-rows,#rainTopPage .rain-top-rows{grid-auto-rows:minmax(min-content,1fr)}
  #floodTopPage li,#rainTopPage .rain-top-rows li{padding:.15em .35em}
