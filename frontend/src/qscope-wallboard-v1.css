@@ -378,3 +378,24 @@
  #floodTopPage li{padding:.08em .22em}
  #floodTopPage .flood-top-name,#floodTopPage .flood-top-catchment{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 }
+/* Bound every row even for unusually long source names; give both labels
+   their own full-width line when the wall body has enough vertical space. */
+#floodTopPage .flood-top-name,#floodTopPage .flood-top-catchment{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#floodTopPage .flood-top-rows{grid-auto-rows:minmax(0,1fr)}
+@container flood-body (min-height:260px){
+ #floodTopPage li{
+  grid-template-columns:minmax(0,1fr) max-content 1em;
+  grid-template-areas:"name height tendency" "catchment height tendency";
+  grid-template-rows:minmax(0,1fr) minmax(0,1fr);
+  column-gap:.4em;row-gap:0;
+  font-size:clamp(10px,min(.86em,3.5cqh),20px);
+  padding:.08em .3em;
+ }
+ #floodTopPage .flood-top-name{grid-area:name;align-self:end}
+ #floodTopPage .flood-top-catchment{grid-area:catchment;align-self:start}
+ #floodTopPage .flood-top-height{grid-area:height}
+ #floodTopPage .flood-top-tendency{grid-area:tendency}
+}
+@container flood-body (max-height:259px){
+ #floodTopPage li{font-size:clamp(8px,min(.86em,5.8cqh),16px);padding:.06em .22em}
+}
