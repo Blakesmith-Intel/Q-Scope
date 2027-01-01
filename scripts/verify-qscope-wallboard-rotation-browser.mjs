@@ -29,6 +29,10 @@ try{
  rawRegistry.stations[border.id]={latitude:border.latitude,longitude:border.longitude,region:"South Eastern Region",assignment:"nearest",state:"NSW",crossBorder:true,distanceKm:1};
  const rainPayload={format:"StormTrackerSignificantRainfallV1",observations:{since9am:[...fixtures,border],lastHour:[],last24Hours:[]},failed:[]};
  let bomRankRequests=0,aimsRankRequests=0;
+ let windFixture={gust:65,mean:65,at:rainAt},windChecks=0,aimsChecks=0;
+ const bomWindFixture=()=>windFixture?[{wmo:"94576",name:"Test BoM station",current:true,observedUtc:windFixture.at,todayMaximumGustUtc:windFixture.at,todayMaximumGustKmh:windFixture.gust,gustKmh:windFixture.gust,sustainedKmh:windFixture.mean,windAveragingMinutes:10}]:[];
+ const aimsFixture=()=>[1,3].map((id,i)=>({site_id:id,site_name:"Test AIMS "+id,latitude:-18,longitude:147,status:{online:!!windFixture},series:windFixture?{WindSpeedAverage:{uomSymbol:"km/h",series_name:"Wind Speed (Scalar avg 10 min)",status:{online:true},data:{date:windFixture.at,qc:i===0?windFixture.mean:63,flag:"Good"}}}:{}}));
+
  const issued="2026-12-28T04:00:00Z",expiry="2026-12-29T04:00:00Z";
  const floodArea={product:"IDQ20705",aac:"QLD_FW001",description:"Synthetic Herbert River",severity:"Minor",kind:"warning",scope:"issued-area-applicability",issued,expiry,retained:false};
  const forecastSites=["Kalbar","Harrisville","Amberley"].map((name,i)=>({...floodArea,aac:"QLD_RS0"+i,description:"Synthetic Herbert River at "+name,scope:"forecast-site",type:"river-site",phase:"UPD"}));
@@ -42,6 +46,9 @@ try{
   if(url.startsWith(origin+"/data/qld-rainfall-ses-regions-v1.json"))return route.fulfill({json:rawRegistry});
   if(url.startsWith(origin+"/"))return route.continue();
   const headers={"Access-Control-Allow-Origin":"*"};
+  if(url.includes('/qld-wind-observations')){windChecks++;return route.fulfill({json:{format:"QScopeBoMWindObservationsV1",observations:bomWindFixture()},headers});}
+  if(url.includes('api.aims.gov.au/weather/latestreadings')){aimsChecks++;return route.fulfill({json:aimsFixture(),headers});}
+
   if(url.includes("/qld-significant-rainfall")){bomRankRequests++;return route.fulfill({json:rainPayload,headers});}
   if(url.includes("api.aims.gov.au/weather/station/")){
    aimsRankRequests++;const id=Number(url.split("/").at(-1));
@@ -94,6 +101,14 @@ try{
   console.log("Synced presentation phase",phase,result);
  };
  await check(0);
+ const reading=async(id,text,colour)=>{await page.locator('#'+id).filter({hasText:text}).waitFor({state:"attached",timeout:15000});assert.equal(await page.locator('#'+id).textContent(),text);assert.equal(await page.locator('#'+id).evaluate(e=>e.style.color),colour);};
+ const countColour=async(id,label,count,colour)=>{const row=page.locator('#'+id+' > div').filter({has:page.getByText(label,{exact:true})});assert.equal(await row.locator('b').textContent(),count); assert.equal(await row.locator('b').evaluate(e=>e.style.color),colour);};
+ const yellow="rgb(255, 224, 120)",orange="rgb(255, 171, 89)",red="rgb(255, 119, 127)";
+ await reading('windPeak','65 km/h','');await reading('aimsWindPeak','65 km/h',yellow);
+ await countColour('windRows','Sustained gale','1',yellow);await countColour('windRows','Damaging','0','');await countColour('windRows','Destructive','0','');
+ await countColour('aimsWindRows','Destructive mean','0','');await countColour('aimsWindRows','Sustained gale','2',yellow);
+ assert.equal(windChecks,1);assert.equal(aimsChecks,1);
+
  const clockwiseArmGroup=page.locator('#hazardIcon > g[transform="translate(48 0) scale(-1 1)"]');
  assert.equal(await clockwiseArmGroup.locator('path').count(),2,"southern hemisphere spiral arms are mirrored without changing the eye");
  assert.equal(await page.locator('#hazardIcon > circle').count(),1);
@@ -134,10 +149,12 @@ try{
  await page.locator("#floodWarningRows").getByText("Synthetic Herbert River").waitFor({timeout:10000});
  assert.equal(floodRequests,1);
  // When both sources confirm clear, each still has an independent nil message.
- floodClear=true;awaitedFloodCheck="2026-12-28T05:16:00Z";
+ floodClear=true;awaitedFloodCheck="2026-12-28T05:16:00Z";windFixture={gust:90,mean:88,at:awaitedFloodCheck};
  await page.clock.fastForward(10*60000);
  await page.locator("#floodWarningRows").getByText("No current Queensland flood warnings or watches",{exact:true}).waitFor({timeout:15000});
  await check(67);
+ await reading('windPeak','90 km/h',orange);await reading('aimsWindPeak','88 km/h',yellow);
+ await countColour('windRows','Damaging','1',orange);await countColour('windRows','Sustained gale','0','');await countColour('windRows','Destructive','0','');
  assert.equal(floodRequests,2);
  await page.clock.runFor(15000);await check(68);
  await page.locator("#cycloneRows").getByText("No current cyclone warnings",{exact:true}).waitFor({timeout:10000});
@@ -145,10 +162,13 @@ try{
  await page.locator("#floodWarningRows").getByText("No current Queensland flood warnings or watches",{exact:true}).waitFor({timeout:10000});
  assert.equal(floodRequests,2);
  // A partial empty flood response must never masquerade as a verified nil.
- floodPartial=true;cycloneClear=false;awaitedFloodCheck="2026-12-28T05:31:00Z";
+ floodPartial=true;cycloneClear=false;awaitedFloodCheck="2026-12-28T05:31:00Z";windFixture={gust:125,mean:89,at:awaitedFloodCheck};
  await page.clock.fastForward(15*60000);
  await page.locator("#floodWarningRows").getByText("Awaiting current BoM flood update",{exact:true}).waitFor({timeout:15000});
  await check(129);assert.equal(floodRequests,3);
+ await reading('windPeak','125 km/h',red);await reading('aimsWindPeak','89 km/h',red);
+ await countColour('windRows','Destructive','1',red);await countColour('windRows','Damaging','0','');
+ await countColour('aimsWindRows','Destructive mean','1',red);await countColour('aimsWindRows','Sustained gale','1',yellow);
  await page.clock.runFor(15000);await check(130);
  await page.locator("#cycloneRows").getByText("Synthetic cyclone warning").waitFor({timeout:10000});
  // Header-only hazards and the temporary-easing exclusion operate on the
@@ -205,6 +225,11 @@ try{
  await page.locator("#cycloneRows").getByText("Synthetic cyclone warning").waitFor({timeout:15000});
  assert.equal(await page.locator("#cycloneOutlookRows").isVisible(),false);
  console.log("PASS seven daily half-day maxima, exact BoM colours, shared clock and active advice precedence");
+ // A subsequent healthy empty/no-current wind result cannot retain the previous red number.
+ windFixture=null;await page.clock.fastForward(10*60000);
+ await reading('windPeak','—','');await reading('aimsWindPeak','—','');
+ await countColour('aimsWindRows','Destructive mean','—','');await countColour('aimsWindRows','Sustained gale','—','');
+ console.log('PASS BoM gust and AIMS mean severity colours, neutral zero/unavailable values, independent refresh and rotation');
  assert.deepEqual(errors,[]);
  await page.close();
 }finally{await browser.close();await new Promise(r=>server.close(r));}
