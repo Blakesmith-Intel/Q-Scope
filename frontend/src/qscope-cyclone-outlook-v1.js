@@ -3,6 +3,8 @@
 // original consecutive 12-hour steps in pairs.
 export const OUTLOOK_SOURCE="https://api.bom.gov.au/apikey/v1/mapping/geojson/tropical_cyclone";
 export const OUTLOOK_PAGE="https://www.bom.gov.au/weather-and-climate/specialised-forecasts-and-observations/tropical-cyclone#days-ahead";
+export const OUTLOOK_MIRROR="https://raw.githubusercontent.com/Blakesmith-Intel/Q-Scope/cyclone-outlook-data-v1/outlook-current.json";
+export const OUTLOOK_RELAY="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/bom-cyclone-outlook";
 export const OUTLOOK_SCHEMA="QScopeBoMCycloneOutlookV1";
 export const OUTLOOK_REFRESH_MS=30*60000;
 export const OUTLOOK_RETRY_MS=5*60000;
@@ -152,4 +154,24 @@ export function outlookPresentation({clear,hasAdvice,snapshot,failed,now=Date.no
  if(!snapshot.systems.length)return {mode:delayed?"unavailable":"clear"};
  if(!snapshot.systems.some(s=>s.steps.some(v=>v.value!=null&&Date.parse(v.time)>=now)))return {mode:"unavailable"};
  return {mode:"outlook",delayed,systems:snapshot.systems};
+}
+
+// The scheduled independent collector publishes only strictly validated
+// official BoM data. Use its fresh source clock first; the existing Worker
+// is the independent on-demand fallback, never a new forecasting source.
+export async function fetchVerifiedOutlook(fetcher=fetch,previous=null,now=Date.now()){
+ let retained=validOutlookSnapshot(previous,now,{retained:true})?previous:null;
+ for(const [url,transport] of [[OUTLOOK_MIRROR,"collector"],[OUTLOOK_RELAY,"relay"]]){
+  try{
+   const r=await fetcher(url,{cache:"no-store",signal:AbortSignal.timeout(transport==="collector"?8000:18000)});
+   if(!r.ok)throw Error("Outlook unavailable");
+   const x=await r.json();
+   if(!validOutlookSnapshot(x,now,{retained:true}))throw Error("Unverified outlook");
+   const newer=!retained||Date.parse(x.createdUtc)>Date.parse(retained.createdUtc)||Date.parse(x.createdUtc)===Date.parse(retained.createdUtc)&&Date.parse(x.checkedUtc)>=Date.parse(retained.checkedUtc);
+   if(!newer)continue;
+   if(validOutlookSnapshot(x,now)&&now-Date.parse(x.checkedUtc)<=2*OUTLOOK_REFRESH_MS)return {snapshot:x,transport,delayed:false};
+   retained=x;
+  }catch{}
+ }
+ return {snapshot:retained,transport:null,delayed:true};
 }
