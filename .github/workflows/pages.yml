@@ -640,6 +640,8 @@ jobs:
                grep -Fq 'Next refresh' <<< "$board_js" &&
                grep -Fq 'formatCountdown(t.next,at)' <<< "$board_js" &&
                grep -Fq '.countdown' <<< "$board_css" &&
+               grep -Fq 'id="cycloneOutlookRows"' <<< "$board_html" &&
+               grep -Fq 'dailyOutlookPairs' <<< "$board_js" &&
                grep -Fq 'id="rainTopPage"' <<< "$board_html" &&
                grep -Fq 'id="rainTopRows"' <<< "$board_html" &&
                grep -Fq 'id="rainTopStatus"' <<< "$board_html" &&

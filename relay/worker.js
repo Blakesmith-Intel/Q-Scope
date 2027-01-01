@@ -1683,6 +1683,10 @@ async function dispatchRelayRequest(request,env,ctx){
     if (incoming.pathname === "/road-ownership-report") {
       return relayRoadOwnershipReports(request,origin,corsHeaders,errorResponse);
     }
+    if (incoming.pathname === "/bom-cyclone-outlook") {
+      const {relayCycloneOutlook}=await import("./qscope-cyclone-outlook-v1.js");
+      return relayCycloneOutlook(request,origin,corsHeaders);
+    }
     if (incoming.pathname === "/bom-cyclone-products") {
       const cyclone=await import("./qscope-cyclone-advice-v1.js");
       return cyclone.relayCycloneAdvice(request,origin,corsHeaders);
