@@ -38,7 +38,7 @@ s=span(s,'import {classifyRainfallAep,','import {catchmentForStation,','''import
 import {prepareRareRainfallPeriod,buildRareRainfallReport,rareMapRows,rareMapDisplay,rareMapPriority,rareRainfallDetail,rareDurationLabel} from "./rainfall-rare-consumers-v1.js";
 import {rareRainfallDisplay} from "./rainfall-rare-table-v1.js";
 ''')
-s=span(s,'import {rainfallReportExportHtml}', 'export const SIGNIFICANT_RAINFALL_RELAY','''import {rainfallRareReportExportHtml} from "./rainfall-rare-report-export-v1.js";
+s=span(s,'import {rainfallReportExportHtml}', 'export const SIGNIFICANT_RAINFALL_RELAY','''import {rainfallRareReportExportHtml,queenslandRainfallExportGroups} from "./rainfall-rare-report-export-v1.js?v=20270101-qld-export-v1";
 ''')
 s=span(s,'export function rainfallRarityDisplay(aep){','// Shrink ONLY the droplet','''export function rainfallRarityDisplay(grade){return rareRainfallDisplay(grade);}
 export function significantRainfallDisplay(record){return rareMapDisplay(record);}
@@ -48,7 +48,22 @@ s=once(s,"const fontSize=rarity.short.length>9?9:10;","""const short=record.rare
  const textColor=[200,500].includes(record.rare?.odds)?"#17242d":"#fff";""")
 s=once(s,"'font-family=\"Arial,sans-serif\" font-weight=\"700\" font-size=\"'+fontSize+'\">'+\n rarity.short", "'font-family=\"Arial,sans-serif\" font-weight=\"700\" font-size=\"'+fontSize+'\">'+\n short")
 s=once(s,"'<text x=\"60\" y=\"26\" text-anchor=\"middle\" fill=\"#fff\" '+","'<text x=\"60\" y=\"26\" text-anchor=\"middle\" fill=\"'+textColor+'\" '+")
-s=once(s,"rainfallReportExportHtml(reportExportGroups)","rainfallRareReportExportHtml(reportExportGroups,reportMode)")
+s=once(s,"rainfallReportExportHtml(reportExportGroups)","rainfallRareReportExportHtml(reportExportGroups,reportMode,sesRegionRegistry)")
+# On-screen regional views intentionally retain cross-border gauges.
+# The export alone requires verified Queensland jurisdiction, regardless
+# of grouping mode, and is disabled until at least one row passes.
+s=once(s,'  if(reportExportButton)reportExportButton.disabled=reportExportGroups.length===0;',
+       '''  const exportScope=queenslandRainfallExportGroups(reportExportGroups,sesRegionRegistry);
+  if(reportExportButton){
+   reportExportButton.disabled=!exportScope.included;
+   reportExportButton.title="Queensland-only HTML: "+exportScope.included+" eligible; "+exportScope.interstate+" interstate and "+exportScope.unverified+" location-unverified excluded.";
+  }''')
+s=once(s,'if(crossBorderListed)reportSummary.textContent+=" · "+crossBorderListed+\n   " cross-border gauge"+(crossBorderListed===1?"":"s");',
+       '''if(crossBorderListed)reportSummary.textContent+=" · "+crossBorderListed+
+    " cross-border gauge"+(crossBorderListed===1?"":"s");
+  if(exportScope.interstate||exportScope.unverified)reportSummary.textContent+=" · QLD HTML export: "+
+    exportScope.included+" eligible"+(exportScope.interstate?" · "+exportScope.interstate+" interstate excluded":"")+
+    (exportScope.unverified?" · "+exportScope.unverified+" location-unverified excluded":"");''')
 s=span(s," let ifdGrid="," let basinRegistry=",""" const rareCatalogue=createRareCatalogue({fetchImpl,now});
  let periodModel=null;
 """)
@@ -118,6 +133,7 @@ runtime.write_text(s,encoding="utf-8")
 
 h=page.read_text(encoding="utf-8")
 h=once(h,"AEP Notable+ report","Rare AEP report")
+h=once(h,">Export current view</button>",">Export Queensland HTML</button>")
 h=once(h,"Show 50+ mm observed rainfall and its local rarity explained","Show BoM rain gauges at 50+ mm or meeting a verified Rare benchmark")
 h=once(h,'<span><b class="significant-red">●</b> 100+ mm</span></div>','<span><b class="significant-red">●</b> 100+ mm</span><span><b style="color:#65b6de">●</b> Under 50 mm · Rare benchmark met</span></div>')
 h=span(h,'        <div class="rainfall-rarity-key"','        \n      </details>\n      <!-- SIG_RAIN_ROW_END -->','''        <div class="rainfall-rarity-key" aria-label="BoM Rare design rainfall benchmark">
@@ -133,11 +149,11 @@ h=span(h,'        <div class="rainfall-rarity-key"','        \n      </details>\
         </div>
 ''')
 h=once(h,"AEP describes local rainfall rarity, not flood severity.","Rare AEP describes the highest BoM design-depth benchmark met at the stated comparison duration, not flood severity. No calculated or neighbouring reference is used.")
-h=once(h,"src/live3d-operational-v9.js?v=","src/live3d-operational-v9.js?v=20261230-rare-v1-")
+h=once(h,"src/live3d-operational-v9.js?v=","src/live3d-operational-v9.js?v=20261230-rare-v1-qld-export-20270101-v1-")
 page.write_text(h,encoding="utf-8")
-engine.write_text(once(engine.read_text(),"significant-rainfall-operational-v1.js?v=","significant-rainfall-rare-operational-v1.js?v=20261230-rare-v1-"))
-index.write_text(once(index.read_text(),"live3d-operational-v9.html?v=","live3d-operational-v9.html?v=20261230-rare-v1-"))
+engine.write_text(once(engine.read_text(),"significant-rainfall-operational-v1.js?v=","significant-rainfall-rare-operational-v1.js?v=20261230-rare-v1-qld-export-20270101-v1-"))
+index.write_text(once(index.read_text(),"live3d-operational-v9.html?v=","live3d-operational-v9.html?v=20261230-rare-v1-qld-export-20270101-v1-"))
 with (root/"BUILD.txt").open("a",encoding="utf-8") as f:
-    f.write("Q-SCOPE BOM RARE DESIGN DEPTH MIGRATION: map/popups/regional report/export and two wallboard pies share exact-cell Rare grades; no conventional IFD runtime lookup or interpolation.\n")
+    f.write("Q-SCOPE BOM RARE DESIGN DEPTH MIGRATION: map/popups/regional report/export and two wallboard pies share exact-cell Rare grades; no conventional IFD runtime lookup or interpolation; HTML export verified Queensland only.\n")
 subprocess.run(["node","--check",str(runtime)],check=True)
 print("Q_SCOPE_RARE_OPERATIONAL_OVERLAY_OK")

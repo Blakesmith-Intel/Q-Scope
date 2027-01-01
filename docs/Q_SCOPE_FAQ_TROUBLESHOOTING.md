@@ -119,3 +119,9 @@ Capture the following before contacting the Q-SCOPE maintainer through your norm
 
 ### Why does the transport tile alternate, or show a service as unverified?
 The existing road closure tile alternates with regional rail cancellations and MSQ warnings/port closures every 15 seconds. Multiple records page on successive visits; the map List buttons show all items, including those awaiting location verification. Only confirmed no-alternative incident-related rail cancellations and MSQ formal warning levels or explicit port closures qualify. Rail and maritime are retrieved centrally every ten minutes, with independent fallback. A fresh complete empty result displays “No current cancellations” or “No current warnings”; a failed check or data older than 20 minutes is unverified, not zero. Aviation is excluded pending approval.
+
+### Why are some rainfall gauges absent from the HTML export?
+
+Both rainfall HTML reports are Queensland-only. The verified station ID and coordinates must match the state-jurisdiction register. Interstate and location-unverified stations remain available to monitor but are omitted from exported operational reports. The report displays exclusion counts. The Rare dashboard reports the verified catchment of the highest rainfall gauge for each period; unavailable catchments are not guessed.
+
+The flood gauge dashboard omits below-minor, unverified and stale stations from the chart. Source health is shown separately; this does not change map or gauge monitoring.

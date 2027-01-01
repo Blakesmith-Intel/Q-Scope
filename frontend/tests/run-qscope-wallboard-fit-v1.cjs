@@ -20,7 +20,7 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/s
   document.getElementById('powerLgaEmpty').hidden=true;
   bars('powerLgaRows',['Northern Peninsula Area Regional','Torres Strait Island Regional','Wujal Wujal Aboriginal Shire','Cherbourg Aboriginal Shire','Central Highlands Regional']);
   set('aepDayPeak','136.0 mm · Wallaman Escarpment');set('aepHourPeak','100.8 mm · Mossman Treatment Plant');
-  set('aepDayCoverage','1,823 wet · 1,234 below benchmark');set('aepHourCoverage','1,229 wet · 1,234 below benchmark');
+  set('aepDayCoverage','Condamine–Balonne catchment');set('aepHourCoverage','South Johnstone catchment');
   set('aepTotal','999 verified Rare · 999 unrated');set('aepHourTotal','0 verified Rare · 999 unrated');
   const labels=['1 in 100','1 in 200','1 in 500','1 in 1,000','1 in 2,000'];
   for(const id of ['aepLegend','aepHourLegend'])document.getElementById(id).innerHTML=labels.map((label,i)=>'<div><i style="background:#ac76b3"></i><span>'+label+'</span><b>'+(i===0?'1,234 (100%)':'0 (0%)')+'</b></div>').join('');

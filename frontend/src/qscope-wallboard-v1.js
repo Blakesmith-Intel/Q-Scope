@@ -8,6 +8,7 @@ import {ROAD_OWNERSHIP_SCHEMA} from "./context-layers/road-ownership-report-v1.j
 import {createRiverGaugeLayer} from "./context-layers/river-gauge-wallboard-v1.js?v=20261120-history-v4";
 import {DEFAULT_RIVER_GAUGE_REFRESH_MS} from "./context-layers/river-gauges-v1.js";
 import {createRareCatalogue,unverifiedApprovedRareLocations} from "./context-layers/rainfall-rare-catalogue-v1.js";
+import {RAINFALL_BASIN_REGISTRY_URL} from "./context-layers/rainfall-catchment-v1.js";
 import {rainfallReportingStart,validatedRainfallPayload} from "./context-layers/significant-rainfall-source-v1.js?v=20261126-rollover-v1";
 import {SIGNIFICANT_RAINFALL_RELAY,SIGNIFICANT_RAINFALL_REFRESH_MS} from "./context-layers/significant-rainfall-operational-v1.js";
 import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observations-operational-v1.js";
@@ -16,7 +17,7 @@ import {AIMS_REFRESH_MS,fetchAimsMarine,summariseAims} from "./context-layers/qs
 import {AIMS_RAIN_REFRESH_MS,fetchAimsRainfall,summariseAimsRain} from "./context-layers/qscope-aims-rainfall-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
 import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1-ldmg-identity-v1";
-import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20261230-rare-rainfall-v1-single-lga-20270101-v1";
+import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,aepPeakCatchment,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20270101-current-flood-signals-aep-catchment-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1-destructive-winds-v1";
@@ -377,6 +378,25 @@ task("aims-rain",AIMS_RAIN_REFRESH_MS,["aimsRainStatus"],async()=>{
 
 const rareCatalogue=createRareCatalogue({now});
 let rainData=null,rainAt=0,rainRenderedDay=null;
+let rainBasinRegistry=null,rainBasinLoading=null;
+function loadRainBasins(){
+ if(rainBasinRegistry||rainBasinLoading)return;
+ // Existing same-origin, pinned static BoM station register. No upstream
+ // requests or extra polling interval; never delay measured rainfall data.
+ rainBasinLoading=(async()=>{
+  try{
+   const r=await fetch(RAINFALL_BASIN_REGISTRY_URL,{cache:"force-cache",signal:AbortSignal.timeout(15000)});
+   if(!r.ok)throw Error("Static basin registry unavailable");
+   const registry=await r.json();
+   if(registry?.schema!=="StormTrackerBoMQldRainfallBasinsV1"||
+      registry.source!=="https://www.bom.gov.au/qld/flood/networks/section1.shtml"||
+      !registry.stations||Object.keys(registry.stations).length<500)throw Error("Unverified basin registry");
+   rainBasinRegistry=registry;
+   if(rainData)renderRain();
+  }catch{/* Catchment remains unavailable; try again on the normal rainfall cycle. */}
+  finally{rainBasinLoading=null;}
+ })();
+}
 function clearRain(){set("rainPeak","—");set("rainStation","");metrics("rainRows",[]);pie("aepPie","aepLegend",[]);set("aepTotal","Awaiting since-9-am data");set("aepDayPeak","—");set("aepDayCoverage","No current since-9-am data verified");pie("aepHourPie","aepHourLegend",[]);set("aepHourTotal","Hourly rainfall data unavailable");set("aepHourCoverage","No current hourly data verified");set("aepHourPeak","—");}
 function rarePie(id,legendId,model){
  // Only verified Rare benchmarks enter these pies; show unverified and
@@ -397,12 +417,12 @@ function renderRain(){
  metrics("rainRows",[["Gauges reporting",fmt(s.total)],["50+ mm gauges",fmt(s.notable)],["100+ mm gauges",fmt(s.heavy)],["Highest 24h to 9 am",s.peak24?s.peak24.mm.toFixed(1)+" mm":"—"]]);
  rarePie("aepPie","aepLegend",s);
  set("aepDayPeak",s.peak?s.peak.mm.toFixed(1)+" mm · "+s.peak.name:"—");
- set("aepDayCoverage",s.total?fmt(s.wet)+" wet · "+fmt(s.belowCount)+" below benchmark":"No current since-9-am observations");
+ set("aepDayCoverage",aepPeakCatchment(s,rainBasinRegistry));
  set("aepTotal",rareCallout(s));
  rarePie("aepHourPie","aepHourLegend",s.hourly);
  const h=s.hourly;
  set("aepHourPeak",h.peak?h.peak.mm.toFixed(1)+" mm · "+h.peak.name:"—");
- set("aepHourCoverage",h.total?fmt(h.wet)+" wet · "+fmt(h.belowCount)+" below benchmark":"No current hourly observations");
+ set("aepHourCoverage",aepPeakCatchment(h,rainBasinRegistry));
  set("aepHourTotal",rareCallout(h));
  const partial=s.failed||s.stale||!s.total;
  health("rainStatus",partial?"warning":"ok",partial?"Partial coverage / stale values excluded":"BoM network · includes border gauges",rainAt);
@@ -415,6 +435,7 @@ function renderRain(){
    referenceGaps.length?referenceGaps.length+" reference cells unverified":missingRare?"Some wet gauges unrated":""].filter(Boolean).join(" · "),rainAt);
 }
 task("rain",SIGNIFICANT_RAINFALL_REFRESH_MS,["rainStatus","aepStatus"],async()=>{
+ loadRainBasins();
  const [data]=await Promise.all([json(SIGNIFICANT_RAINFALL_RELAY),rareCatalogue.refresh()]);
  if(data?.format!=="StormTrackerSignificantRainfallV1"||!["since9am","last24Hours","lastHour"].every(k=>Array.isArray(data.observations?.[k])))throw Error("Invalid rainfall source");
  rainData=validatedRainfallPayload(data,rainData);rainAt=now();renderRain();
@@ -468,7 +489,8 @@ function renderFlood(){
  if(!floodLayer?.lastLoadedAt)return;
  const s=summariseFloods(floodLayer.sourceFeatures,floodLayer.features,catalogue);
  pie("floodPie","floodLegend",s.rows);
- set("floodTotal",fmt(s.notable)+" current flood signals · "+fmt(s.crossings)+" crossings reached"+(s.staleSignals?" · "+fmt(s.staleSignals)+" stale signals":""));
+ if(!s.notable)$("floodPie").setAttribute("aria-label","No current verified flood signals");
+ set("floodTotal",fmt(s.notable)+" current flood signals · "+fmt(s.crossings)+" crossings reached");
  const cov=floodLayer.crossingCoverage;
  const state=wallboardFloodHealth(floodStatus??{},cov??{},s);
  health("floodStatus",state.kind,state.message,floodLayer.lastLoadedAt);
