@@ -19,11 +19,20 @@ export const windSeverity=(gust,sustained)=>{
  return "below";
 };
 export const windDisplay=Object.freeze({
- destructive:{label:"Destructive wind",colour:"#c93b42",priority:4},
- damaging:{label:"Damaging gust",colour:"#e9aa34",priority:3},
- gale:{label:"Sustained gale-force wind",colour:"#367bbb",priority:2},
+ destructive:{label:"Destructive wind",colour:"#ff777f",priority:4},
+ damaging:{label:"Damaging gust",colour:"#ffab59",priority:3},
+ gale:{label:"Sustained gale-force wind",colour:"#ffe078",priority:2},
  below:{label:"Below damaging threshold",colour:"#667d87",priority:1}
 });
+// Presentation only: never classify a gust as a sustained mean (or vice versa).
+export function windReadingColour(value,basis){
+ if(numeric(value)===null||!(basis==="gust"||basis==="mean"))return "";
+ const severity=basis==="gust"?windSeverity(value,null):windSeverity(null,value);
+ return severity==="below"?"":windDisplay[severity].colour;
+}
+export function windCountColour(severity,count){
+ return Number.isFinite(count)&&count>0&&["gale","damaging","destructive"].includes(severity)?windDisplay[severity].colour:"";
+}
 export function windStationSeverity(record){
  const instant=windSeverity(record?.gustKmh,
    record?.windAveragingMinutes===10?record.sustainedKmh:null);
