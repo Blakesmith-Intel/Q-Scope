@@ -1,6 +1,6 @@
 # Q-SCOPE — current operator guide
 
-**Edition: 1 January 2027 AEST.** Operational sustainment; includes the operator-directed refinements since the 30 December 2026 seal. [Baseline and evidence](CURRENT_ACCEPTED_BASELINE.md) · [Restore instructions](BASELINE_RESTORE.md) · [Printable quick reference](Q_SCOPE_OPERATOR_QUICK_REFERENCE.pdf) · [FAQ and troubleshooting](QScope_FAQ_Troubleshooting.pdf).
+**Edition: 1 January 2027 AEST.** Operational sustainment; the operator authorised the 1 January 2027 reseal after the refinements since 30 December 2026. See the current baseline and restore record. [Baseline and evidence](CURRENT_ACCEPTED_BASELINE.md) · [Restore instructions](BASELINE_RESTORE.md) · [Printable quick reference](Q_SCOPE_OPERATOR_QUICK_REFERENCE.pdf) · [FAQ and troubleshooting](QScope_FAQ_Troubleshooting.pdf).
 
 **Platform:** Q-SCOPE — *Queensland Situational Awareness*. The public application is at `https://blakesmith-intel.github.io/Q-Scope/`. Q-SCOPE is an independent situational-awareness viewer, **not** an official Queensland Government, BoM or emergency-service warning authority.
 
