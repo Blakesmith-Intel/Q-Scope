@@ -1,4 +1,4 @@
-name: Publish verified public BoM cyclone outlook redundancy
+name: Publish verified rendered BoM cyclone outlook
 on:
   push:
     branches: [main]
@@ -22,13 +22,17 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-24.04
-    timeout-minutes: 4
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Retrieve and validate the original official BoM outlook
+      - name: Install browser for the official public webpage
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Retrieve and validate the rendered official BoM outlook
         run: |
           node frontend/tests/run-qscope-cyclone-outlook-v1-tests.mjs
           node scripts/collect-qscope-cyclone-outlook-v1.mjs "$RUNNER_TEMP/outlook-current.json"
@@ -43,7 +47,10 @@ jobs:
           import fs from 'node:fs';
           const fresh=JSON.parse(fs.readFileSync(process.argv[2]));
           const prior=JSON.parse(fs.readFileSync('outlook-current.json'));
-          if(Date.parse(fresh.createdUtc)<Date.parse(prior.createdUtc)||Date.parse(fresh.createdUtc)===Date.parse(prior.createdUtc)&&Date.parse(fresh.checkedUtc)<Date.parse(prior.checkedUtc))throw Error('Refusing out-of-order BoM edition');
+          // Page metadata is minute precision; migrate the existing API snapshot
+          // only if its most recent system edition has not regressed.
+          const baseline=prior.sourceUrl===fresh.sourceUrl?Date.parse(prior.createdUtc):Math.max(...(prior.systems||[]).map(s=>Date.parse(s.issueUtc)));
+          if(Date.parse(fresh.createdUtc)<Math.floor(baseline/60000)*60000||Date.parse(fresh.checkedUtc)<Date.parse(prior.checkedUtc))throw Error('Refusing out-of-order BoM edition');
           NODE
           cp "$RUNNER_TEMP/outlook-current.json" outlook-current.json
           git add outlook-current.json
