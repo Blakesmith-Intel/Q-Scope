@@ -2,7 +2,7 @@
 // Never alters radar, Doppler, wind detection events or approved warning data.
 import {windStationSeverity,windStationBasis,windDisplay,gustKmh,
  WIND_OBS_REFRESH_MS,WIND_OBS_VALID_AGE_MS,WIND_OBS_SOURCE_URL}
- from "./qscope-bom-wind-observation-model-v1.js";
+ from "./qscope-bom-wind-observation-model-v1.js?v=20270101-wind-colours-v1";
 export const WIND_OBSERVATION_RELAY=
  "https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/qld-wind-observations";
 const $=id=>document.getElementById(id);
@@ -24,7 +24,7 @@ function markerSvg(record){
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="44" viewBox="0 0 100 44">'+
   '<rect x="2" y="3" width="96" height="37" rx="11" fill="#102430" stroke="'+band.colour+'" stroke-width="3"/>'+
   '<path d="M12 17h21q8 0 5-7-2-5-8-2 M12 23h29q12 0 7 9-4 7-11 1 M12 29h16" fill="none" stroke="'+band.colour+'" stroke-width="2.5" stroke-linecap="round"/>'+
-  '<text x="72" y="24" font-size="18" font-weight="700" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif">'+
+  '<text x="72" y="24" font-size="18" font-weight="700" text-anchor="middle" fill="'+band.colour+'" font-family="Arial,sans-serif">'+
   Math.round(val??0)+'</text>'+
   '<text x="71" y="35" font-size="9" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif">'+(sinceMidnight?"TODAY":mean?"10m mean":"km/hr")+'</text></svg>';
  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);

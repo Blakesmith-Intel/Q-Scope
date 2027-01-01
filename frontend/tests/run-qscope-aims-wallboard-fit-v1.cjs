@@ -6,11 +6,11 @@ const {chromium}=require("playwright"),fs=require("fs"),assert=require("assert/s
   const page=await browser.newPage();await page.setContent(html);
   await page.evaluate(()=>{
    const set=(id,text)=>document.getElementById(id).textContent=text;
-   const metrics=(id,rows)=>document.getElementById(id).innerHTML=rows.map(([a,b])=>"<div><span>"+a+"</span><b>"+b+"</b></div>").join("");
-   set("windPeak","129 km/h");set("windStation","Very Long Queensland Station Name · peak at 16:30 AEST");
-   metrics("windRows",[["Qualifying stations","100"],["Destructive","100"],["Damaging","100"],["Sustained gale","100"]]);
-   set("aimsWindPeak","103 km/h");set("aimsWindStation","Agincourt Reef Number 3 · 16:30 AEST");
-   metrics("aimsWindRows",[["Wind stations current","11/11"],["10-min gale / destructive mean","11"],["Lowest station air pressure","1008.0 hPa"]]);
+   const metrics=(id,rows)=>document.getElementById(id).innerHTML=rows.map(([a,b,colour])=>"<div><span>"+a+"</span><b style=\"color:"+(colour||"")+"\">"+b+"</b></div>").join("");
+   set("windPeak","129 km/h");document.getElementById("windPeak").style.color="#ff777f";set("windStation","Very Long Queensland Station Name · peak at 16:30 AEST");
+   metrics("windRows",[["Qualifying stations","100"],["Destructive","100","#ff777f"],["Damaging","100","#ffab59"],["Sustained gale","100","#ffe078"]]);
+   set("aimsWindPeak","103 km/h");document.getElementById("aimsWindPeak").style.color="#ff777f";set("aimsWindStation","Agincourt Reef Number 3 · 16:30 AEST");
+   metrics("aimsWindRows",[["Wind stations current","11/11"],["Destructive mean","6","#ff777f"],["Sustained gale","5","#ffe078"],["Lowest station air pressure","1008.0 hPa"]]);
    set("aimsPressureStation","Bramble Cay · 16:30 AEST");
    for(const id of ["windStatus","aimsStatus"])document.getElementById(id).innerHTML='<span class="health">AIMS research observations · 11/11 wind · 11/11 pressure · checked 28 Dec, 16:39 AEST</span><span class="countdown"><small>Next refresh</small><b>04:55</b></span>';
   });

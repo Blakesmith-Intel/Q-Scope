@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {
- WIND_OBS_REFRESH_MS,windSeverity,windStationSeverity,windStationBasis,windDisplay,gustKmh,parseUtc,
+ WIND_OBS_REFRESH_MS,windSeverity,windStationSeverity,windStationBasis,windDisplay,windReadingColour,windCountColour,gustKmh,parseUtc,
  parseQueenslandWindXml
 } from "../src/context-layers/qscope-bom-wind-observation-model-v1.js";
 import {officialWindStationUrl} from "../src/context-layers/qscope-bom-wind-observations-operational-v1.js";
@@ -60,6 +60,10 @@ assert.equal(rows[1].gustKmh,null);
 assert.equal(windStationSeverity(rows[1]),"below");
 assert.throws(()=>parseQueenslandWindXml("<random/>",{now:NOW}),/Unverified/);
 assert.equal(windDisplay.destructive.priority>windDisplay.damaging.priority,true);
+assert.deepEqual([windDisplay.gale.colour,windDisplay.damaging.colour,windDisplay.destructive.colour],["#ffe078","#ffab59","#ff777f"]);
+for(const [v,basis,colour] of [[65,"gust",""],[89.9,"gust",""],[90,"gust","#ffab59"],[124.9,"gust","#ffab59"],[125,"gust","#ff777f"],[62.99,"mean",""],[63,"mean","#ffe078"],[88.99,"mean","#ffe078"],[89,"mean","#ff777f"],[null,"gust",""],[null,"mean",""],[NaN,"gust",""],[90,"unknown",""]])assert.equal(windReadingColour(v,basis),colour,`${basis} ${v}`);
+for(const severity of ["gale","damaging","destructive"]){assert.equal(windCountColour(severity,0),"");assert.equal(windCountColour(severity,null),"");assert.equal(windCountColour(severity,2),windDisplay[severity].colour);}
+assert.equal(windCountColour("below",10),"");
 const html=readFileSync(fileURLToPath(new URL("../live3d-operational-v9.html",import.meta.url)),"utf8");
 for(const id of ["showBomWindObservations","refreshBomWindObservations",
  "openBomWindGustReport","bomWindObservationsStatus","bomWindGustReport",
@@ -80,6 +84,13 @@ assert.match(operatorFile,/BoM highest wind gust today/);
 assert.match(operatorFile,/asTime\(station\.todayMaximumGustUtc\)/);
 const wallboard=readFileSync(fileURLToPath(new URL("../src/qscope-wallboard-v1.js",import.meta.url)),"utf8");
 assert.match(wallboard,/time\(Date\.parse\(s\.peak\.todayMaximumGustUtc\)\)/);
+assert.match(wallboard,/setWindReading\("windPeak",s\.peak\?\.todayMaximumGustKmh\?\?null,"gust"\)/);
+assert.match(wallboard,/setWindReading\("aimsWindPeak",peak\?\.reading\.value\?\?null,"mean"\)/);
+assert.match(wallboard,/setWindReading\("windPeak",null,"gust"\)/);
+assert.match(wallboard,/windCountColour\("destructive",s\.counts\.destructive\)/);
+assert.match(wallboard,/windCountColour\("gale",s\.counts\.gale\)/);
+const windCss=readFileSync(fileURLToPath(new URL("../src/qscope-bom-wind-observations-v1.css",import.meta.url)),"utf8");
+for(const severity of ["gale","damaging","destructive"])assert(windCss.includes(`wind-key-${severity}{color:${windDisplay[severity].colour}}`),`Legend colour for ${severity}`);
 assert.match(operatorFile,/Measured at this station only/);
 assert.match(operatorFile,/refreshMs=WIND_OBS_REFRESH_MS/);
 assert.match(operatorFile,/stations\.slice\(\)/,"Report includes all source-published stations");

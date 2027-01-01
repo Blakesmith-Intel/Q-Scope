@@ -11,9 +11,9 @@
 .qscope-bom-wind-legend p{line-height:1.4;margin:6px 0}
 .qscope-bom-wind-key{display:flex;gap:7px;align-items:center;padding:4px 0}
 .qscope-bom-wind-key span{font-size:20px;font-weight:900;width:22px;text-align:center}
-.qscope-bom-wind-key .wind-key-damaging{color:#e9aa34}
-.qscope-bom-wind-key .wind-key-destructive{color:#c93b42}
-.qscope-bom-wind-key .wind-key-gale{color:#367bbb}
+.qscope-bom-wind-key .wind-key-damaging{color:#ffab59}
+.qscope-bom-wind-key .wind-key-destructive{color:#ff777f}
+.qscope-bom-wind-key .wind-key-gale{color:#ffe078}
 .qscope-bom-wind-report:not([open]){display:none!important}
 .qscope-bom-wind-report[open]{max-width:min(96vw,900px);max-height:86vh;
  overflow:auto}
