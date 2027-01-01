@@ -99,10 +99,11 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/s
   const outcome=await page.evaluate(()=>{
    const body=document.querySelector("#floods .body"),b=body.getBoundingClientRect(),rows=[...document.querySelectorAll("#floodTopRows li")];
    const clipped=rows.flatMap(r=>[r,...r.children]).filter(e=>{const r=e.getBoundingClientRect();return r.top<b.top-1||r.bottom>b.bottom+1||r.left<b.left-1||r.right>b.right+1||((e.matches("b")||e.matches("li"))&&e.scrollWidth>e.clientWidth+1)}).map(e=>e.textContent);
-   return {rows:rows.length,clipped,bodyHeight:body.clientHeight,scrollHeight:body.scrollHeight};
+   const overlaps=rows.flatMap(r=>[...r.children].filter(e=>{const a=e.getBoundingClientRect(),z=r.getBoundingClientRect();return a.top<z.top-1||a.bottom>z.bottom+1}).map(e=>e.textContent));
+   return {rows:rows.length,clipped,overlaps,bodyHeight:body.clientHeight,scrollHeight:body.scrollHeight};
   });
   console.log("Flood Top 10 fit",width,height,JSON.stringify(outcome));
-  assert.equal(outcome.rows,10);assert.deepEqual(outcome.clipped,[]);assert(outcome.scrollHeight<=outcome.bodyHeight+1);
+  assert.equal(outcome.rows,10);assert.deepEqual(outcome.clipped,[]);assert.deepEqual(outcome.overlaps,[]);assert(outcome.scrollHeight<=outcome.bodyHeight+1);
  }
  await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});
