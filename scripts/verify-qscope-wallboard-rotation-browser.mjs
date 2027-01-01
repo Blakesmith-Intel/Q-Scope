@@ -224,6 +224,9 @@ try{
  // Outlook only enters following verified nil advice, exactly seven cells.
  outlookAvailable=true;cycloneClear=true;
  await page.clock.fastForward(5*60000);
+ // The outlook task is scheduled only after the asynchronous advice reply
+ // confirms nil. Wait for that reply before advancing the paused clock.
+ await page.locator("#cycloneStatus").filter({hasText:"BoM confirmed no current cyclone warnings"}).waitFor({state:"attached",timeout:15000});
  await page.clock.runFor(2000);
  await page.waitForFunction(()=>document.querySelector("#cycloneOutlookRows .outlook-system"),{},{timeout:15000});
  if(!await page.locator("#cycloneOutlookRows").isVisible())await page.clock.runFor(15000);
