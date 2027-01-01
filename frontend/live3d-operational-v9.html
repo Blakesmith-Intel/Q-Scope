@@ -97,12 +97,12 @@
       <!-- Official station-observed wind; separate from passive radar wind alerts. -->
       <div class="layer-row qscope-bom-wind-row">
         <label><input id="showBomWindObservations" type="checkbox">
-          <span class="qscope-bom-wind-icon" aria-hidden="true">≋</span> BoM observed wind gusts
+          <span class="qscope-bom-wind-icon" aria-hidden="true">≋</span> Land &amp; coastal wind gusts
         </label>
-        <button id="refreshBomWindObservations" type="button" aria-label="Refresh BoM wind observations" title="Refresh official ground station observations">↻</button>
+        <button id="refreshBomWindObservations" type="button" aria-label="Refresh land and coastal wind observations" title="Refresh land and coastal stations (BoM)">↻</button>
       </div>
       <div class="significant-rainfall-report-actions qscope-bom-wind-report-actions">
-        <button id="openBomWindGustReport" type="button" aria-haspopup="dialog" aria-controls="bomWindGustReport">Wind gust observations report</button>
+        <button id="openBomWindGustReport" type="button" aria-haspopup="dialog" aria-controls="bomWindGustReport">Land &amp; coastal wind report</button>
       </div>
       <details class="qscope-bom-wind-legend"><summary>Wind gust severity · <b>90+</b> damaging · <b>125+</b> destructive</summary>
         <div class="qscope-bom-wind-key"><span class="wind-key-damaging">≋</span> 90–124 km/hr · Damaging gust</div>
@@ -111,19 +111,19 @@
         <div class="qscope-bom-wind-key"><span class="wind-key-destructive">≋</span> 89+ km/hr · Verified 10-minute destructive mean wind</div>
         <p>Official BoM station readings, not Doppler estimates or issued warnings. Highest gust today is the source-published maximum since midnight AEST. Current gust and mean wind are separate measurements.</p>
       </details>
-      <div id="bomWindObservationsStatus" class="note" role="status">Off by default · official BoM surface wind</div>
+      <div id="bomWindObservationsStatus" class="note" role="status">Off by default · BoM station wind observations</div>
       <div class="layer-row qscope-bom-wind-row">
-        <label><input id="showAimsMarineObservations" type="checkbox"> AIMS marine observations</label>
-        <button id="refreshAimsMarine" type="button" aria-label="Refresh AIMS marine observations">↻</button>
+        <label><input id="showAimsMarineObservations" type="checkbox"> Marine observations</label>
+        <button id="refreshAimsMarine" type="button" aria-label="Refresh marine observations">↻</button>
       </div>
       <div id="aimsMarineStatus" class="note" role="status">Off by default · AIMS reef and Torres Strait stations · 10-minute mean wind, pressure and temperature</div>
       <div class="layer-row qscope-bom-wind-row">
-        <label><input id="showAimsRainfall" type="checkbox"> AIMS rainfall</label>
-        <select id="aimsRainPeriod" aria-label="AIMS rainfall period"><option value="since9am">Since 9 am</option><option value="lastHour">Last hour</option></select>
+        <label><input id="showAimsRainfall" type="checkbox"> Marine rainfall</label>
+        <select id="aimsRainPeriod" aria-label="Marine rainfall period"><option value="since9am">Since 9 am</option><option value="lastHour">Last hour</option></select>
       </div>
-      <div class="qscope-aims-rain-report-actions"><button id="openAimsRainReport" type="button" aria-haspopup="dialog" aria-controls="aimsRainReport">AIMS rainfall observations report</button></div>
+      <div class="qscope-aims-rain-report-actions"><button id="openAimsRainReport" type="button" aria-haspopup="dialog" aria-controls="aimsRainReport">Marine rainfall report</button></div>
       <output id="aimsRainCountdown" class="qscope-source-clock" data-qscope-poll="aims-rain" role="timer" aria-live="off">Enable layer for updates</output>
-      <div id="aimsRainStatusMap" class="note" role="status">Off by default · AIMS station rainfall</div>
+      <div id="aimsRainStatusMap" class="note" role="status">Off by default · AIMS marine station rainfall</div>
       <div class="layer-row basemap-row"><label for="basemapSelect">Basemap</label><select id="basemapSelect" aria-label="Map basemap"><option value="street">Street</option><option value="qld-imagery">Satellite · DEA Regional + Local Detail</option></select></div>
       <div class="layer-row flood-road-row"><label><input id="showFloodRoadClosures" type="checkbox"> <img id="floodRoadClosureLegendIcon" class="flood-road-key" alt="" aria-hidden="true"> Unplanned road closures</label></div>
       <div class="layer-row power-outage-row"><label><input id="showPowerOutages" type="checkbox"> <span class="power-outage-key power-outage-key-unplanned" aria-hidden="true"></span> Unplanned power outages</label></div>
@@ -155,7 +155,7 @@
         <button id="refreshSignificantRainfallButton" type="button" title="Refresh significant rainfall observations" aria-label="Refresh rainfall">↻</button>
       </div>
       <div class="significant-rainfall-report-actions" role="group" aria-label="Rainfall reports">
-        <button id="openRainfallTotalsReport" type="button" aria-haspopup="dialog" aria-controls="significantRainfallReport">Rainfall totals report</button>
+        <button id="openRainfallTotalsReport" type="button" aria-haspopup="dialog" aria-controls="significantRainfallReport">Land &amp; coastal totals report</button>
         <button id="openRainfallAepReport" type="button" aria-haspopup="dialog" aria-controls="significantRainfallReport">AEP Notable+ report</button>
       </div>
       <details class="significant-rainfall-details"><summary>Rainfall colours and local rarity <span class="significant-orange">●</span> 50+ <span class="significant-red">●</span> 100+ mm</summary>
@@ -277,7 +277,7 @@
 
     <!-- OFFICIAL OBSERVED WIND CARD -->
     <section id="bomWindObservationInfo" class="map-info-card significant-rainfall-info" aria-live="polite" hidden>
-      <header><div><span class="map-info-kicker">BoM OBSERVED GROUND WIND</span>
+      <header><div><span class="map-info-kicker">LAND &amp; COASTAL WIND OBSERVATION</span>
         <strong id="bomWindObservationInfoTitle">Wind station</strong></div>
         <button id="closeBomWindObservationInfo" type="button" aria-label="Close wind details">×</button>
       </header>
@@ -286,8 +286,8 @@
     <dialog id="bomWindGustReport" class="significant-rainfall-report qscope-bom-wind-report"
       aria-labelledby="bomWindGustReportTitle" aria-describedby="bomWindGustReportStatus">
       <header class="rainfall-report-header"><div>
-        <span class="map-info-kicker">OFFICIAL BoM SURFACE WIND OBSERVATIONS</span>
-        <strong id="bomWindGustReportTitle">Wind gust observations — Queensland</strong>
+        <span class="map-info-kicker">OFFICIAL BoM STATION OBSERVATIONS</span>
+        <strong id="bomWindGustReportTitle">Land &amp; coastal wind gusts — Queensland</strong>
         <p>All BoM Queensland stations · highest gust today since midnight AEST</p>
       </div><button id="closeBomWindGustReport" type="button">Close</button></header>
       <div class="rainfall-report-toolbar">
@@ -299,17 +299,17 @@
       <p class="rainfall-report-footnote">BoM's published highest wind gust is measured since midnight AEST, not over the preceding 24 hours. This report reproduces available values for every station in the official Queensland observations product. Latest gust and mean wind are shown separately. Unavailable values are not estimated or treated as zero. Map marker colours are Q-Scope severity indications, not official BoM warnings.</p>
     </dialog>
     <section id="aimsMarineInfo" class="map-info-card significant-rainfall-info" aria-live="polite" hidden>
-      <header><div><span class="map-info-kicker">AIMS MARINE OBSERVATION</span><strong id="aimsMarineInfoTitle">Marine station</strong></div>
-        <button id="closeAimsMarineInfo" type="button" aria-label="Close AIMS station details">×</button></header>
+      <header><div><span class="map-info-kicker">MARINE OBSERVATION</span><strong id="aimsMarineInfoTitle">Marine station</strong></div>
+        <button id="closeAimsMarineInfo" type="button" aria-label="Close marine station details">×</button></header>
       <div id="aimsMarineInfoRows" class="metric"></div>
     </section>
     <section id="aimsRainInfo" class="map-info-card significant-rainfall-info" aria-live="polite" hidden>
-      <header><div><span class="map-info-kicker">AIMS RAINFALL OBSERVATION</span><strong id="aimsRainInfoTitle">AIMS rainfall station</strong></div>
-        <button id="closeAimsRainInfo" type="button" aria-label="Close AIMS rain details">×</button></header>
+      <header><div><span class="map-info-kicker">MARINE RAINFALL OBSERVATION</span><strong id="aimsRainInfoTitle">Marine rainfall station</strong></div>
+        <button id="closeAimsRainInfo" type="button" aria-label="Close marine rain details">×</button></header>
       <div id="aimsRainInfoRows" class="metric"></div>
     </section>
     <dialog id="aimsRainReport" class="significant-rainfall-report qscope-bom-wind-report" aria-labelledby="aimsRainReportTitle">
-      <header class="rainfall-report-header"><div><span class="map-info-kicker">AUSTRALIAN INSTITUTE OF MARINE SCIENCE</span><strong id="aimsRainReportTitle">AIMS rainfall observations</strong>
+      <header class="rainfall-report-header"><div><span class="map-info-kicker">AUSTRALIAN INSTITUTE OF MARINE SCIENCE</span><strong id="aimsRainReportTitle">Marine rainfall observations</strong>
       <p>Queensland and Torres Strait · since 9 am AEST and rolling last hour</p></div><button id="closeAimsRainReport" type="button">Close</button></header>
       <p id="aimsRainReportStatus" role="status">Awaiting station tables</p>
       <div style="overflow:auto"><table class="aims-rain-table"><thead><tr><th>Station / source</th><th>Since 9 am AEST</th><th>Last 60 min</th></tr></thead><tbody id="aimsRainReportRows"></tbody></table></div>
@@ -317,14 +317,14 @@
     </dialog>
     <!-- SIG_RAIN_CARD_START -->
     <section id="significantRainfallInfo" class="map-info-card significant-rainfall-info" aria-live="polite" hidden>
-      <header><div><span class="map-info-kicker">BoM RAINFALL OBSERVATION</span><strong id="significantRainfallInfoTitle">Rainfall station</strong></div>
+      <header><div><span class="map-info-kicker">LAND &amp; COASTAL RAINFALL OBSERVATION</span><strong id="significantRainfallInfoTitle">Land &amp; coastal rainfall station</strong></div>
       <button id="closeSignificantRainfallInfo" type="button" aria-label="Close rainfall details">×</button></header>
       <div id="significantRainfallInfoRows" class="metric"></div>
     </section>
     <dialog id="significantRainfallReport" class="significant-rainfall-report" aria-labelledby="significantRainfallReportTitle" aria-describedby="significantRainfallReportStatus">
       <header class="rainfall-report-header">
-        <div><span class="map-info-kicker">BoM OBSERVED STATION RAINFALL</span>
-          <strong id="significantRainfallReportTitle">Rainfall report</strong>
+        <div><span class="map-info-kicker">OFFICIAL BoM STATION RAINFALL</span>
+          <strong id="significantRainfallReportTitle">Land &amp; coastal rainfall report</strong>
           <p id="significantRainfallReportPeriod"></p>
         </div>
         <button type="button" id="closeSignificantRainfallReport" aria-label="Close rainfall report">Close</button>
