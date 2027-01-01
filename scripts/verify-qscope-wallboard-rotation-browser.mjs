@@ -19,6 +19,7 @@ const browser=await chromium.launch({headless:true});
 const codes=["IDQ21033","IDQ21035","IDQ21037","IDQ21038"];
 try{
  const page=await browser.newPage({viewport:{width:1363,height:768}});
+ let outlookAvailable=false,outlookRequests=0;
  let cycloneClear=false,floodClear=false,floodPartial=false,floodRequests=0,liveFloodRequests=0,awaitedFloodCheck=null;
  const rainAt="2026-12-28T05:00:00Z";
  const rawRegistry=JSON.parse(await readFile(root+"/data/qld-rainfall-ses-regions-v1.json","utf8"));
@@ -48,6 +49,13 @@ try{
    const mm=id===1?205:195;
    const readings=Array.from({length:7},(_,i)=>({date:new Date(Date.parse(rainAt)-(6-i)*600000).toISOString(),qc:mm-6+i,flag:"Good"}));
    return route.fulfill({json:{site_id:id,latitude:-18,longitude:147,status:{online:true},series:{RainAccumulation:{series_id:id===1?15037:9849,uomSymbol:"mm",series_name:"Rain accumulation",status:{online:true},data12Hours:readings}}},headers});
+  }
+  if(url.includes("/bom-cyclone-outlook")){
+   outlookRequests++;
+   if(!outlookAvailable)return route.fulfill({status:503,headers});
+   const timeRange=Array.from({length:14},(_,i)=>new Date(Date.parse("2026-12-28T12:00:00Z")+i*43200000).toISOString());
+   const vals=[1,5,15,25,30,40,45,40,30,15,15,15,25,55],issueUtc="2026-12-28T05:30:00Z";
+   return route.fulfill({json:{schema:"QScopeBoMCycloneOutlookV1",sourceUrl:"https://api.bom.gov.au/apikey/v1/mapping/geojson/tropical_cyclone",createdUtc:issueUtc,checkedUtc:"2026-12-28T05:40:00Z",timeRange,systems:[{id:"TEST",name:"Synthetic Tropical Low",headline:"Synthetic forecast system in the Coral Sea; remaining well off Queensland.",issueUtc,steps:timeRange.map((time,i)=>({time,value:vals[i],rating:vals[i]<5?"Very Low":vals[i]<=20?"Low":vals[i]<=50?"Moderate":"High"}))}]},headers});
   }
   if(url.includes("/bom-cyclone-products"))return route.fulfill({json:{schema:"stormtracker-internal-cyclone-source-v1",generatedUtc:awaitedFloodCheck??"2026-12-28T05:00:00Z",adviceComplete:true,adviceStatus:cycloneClear?"no-active-products":"active",advices:cycloneClear?[]:[advisory]},headers:{"Access-Control-Allow-Origin":"*"}});
   if(url.includes("/qscope-flood-warning-status")){
@@ -172,6 +180,27 @@ try{
  assert.equal(await page.locator('#warningProductSlots [aria-current=true]').getAttribute("data-code"),"IDQ21035");
  assert.equal(await page.locator("#warningRows .static-warning-hazards").textContent(),"Heavy rainfall · Destructive winds");
  console.log("PASS header-only hazard display, omitted soft cancellation and automatic return on active reissue");
+ // Outlook only enters following verified nil advice, exactly seven cells.
+ outlookAvailable=true;cycloneClear=true;
+ await page.clock.fastForward(5*60000);
+ await page.clock.runFor(2000);
+ await page.waitForFunction(()=>document.querySelector("#cycloneOutlookRows .outlook-system"),{},{timeout:15000});
+ if(!await page.locator("#cycloneOutlookRows").isVisible())await page.clock.runFor(15000);
+ await page.locator("#cycloneOutlookRows").waitFor({state:"visible",timeout:10000});
+ assert.deepEqual(await page.locator("#cycloneOutlookRows .outlook-probability").allTextContents(),["5%","25%","40%","45%","30%","15%","55%"]);
+ assert.equal(await page.locator("#cycloneOutlookRows .outlook-probability").last().evaluate(e=>getComputedStyle(e).backgroundColor),"rgb(227, 79, 51)");
+ assert.equal(await page.locator("#hazardHeading").textContent(),"Tropical cyclone outlook");
+ assert.equal(await page.locator("#cycloneRows").isVisible(),false);
+ const count=outlookRequests;
+ await page.clock.runFor(30000);
+ assert.equal(outlookRequests,count,"rotation must not fetch forecast");
+ // A new warning immediately restores the tested bulletin view.
+ cycloneClear=false;
+ await page.clock.fastForward(5*60000);
+ if(!await page.locator("#cycloneRows").isVisible())await page.clock.runFor(15000);
+ await page.locator("#cycloneRows").getByText("Synthetic cyclone warning").waitFor({timeout:15000});
+ assert.equal(await page.locator("#cycloneOutlookRows").isVisible(),false);
+ console.log("PASS seven daily half-day maxima, exact BoM colours, shared clock and active advice precedence");
  assert.deepEqual(errors,[]);
  await page.close();
 }finally{await browser.close();await new Promise(r=>server.close(r));}
