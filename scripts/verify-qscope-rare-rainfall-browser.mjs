@@ -12,6 +12,12 @@ import {rainfallWindowMinutes} from '../_site/src/context-layers/rainfall-ifd-ae
 const root=resolve('_site'),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'};
 const grid=JSON.parse(await readFile(root+'/data/rare-rainfall.json','utf8'));
 const html=await readFile(root+'/live3d-operational-v9.html','utf8');
+// The packaged map keeps plain source groups in every control/card and
+// agency provenance in reporting/link text, rather than renaming products.
+for(const label of ["Land &amp; coastal wind gusts","Marine observations</label>","Marine rainfall</label>","Land &amp; coastal · Significant rain</label>","LAND &amp; COASTAL WIND OBSERVATION","MARINE RAINFALL OBSERVATION","LAND &amp; COASTAL RAINFALL OBSERVATION","Land &amp; coastal totals report","Marine rainfall report"]){
+ assert(html.includes(label),"Packaged map missing observation label: "+label);
+}
+assert(html.includes("AUSTRALIAN INSTITUTE OF MARINE SCIENCE")&&html.includes("OFFICIAL BoM STATION OBSERVATIONS"));
 const fragment=(start,end)=>html.slice(html.indexOf(start),html.indexOf(end,html.indexOf(start))+end.length);
 const mapFixture='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/src/single-interface-v1.css"></head><body><div id="controls">'+fragment('<!-- SIG_RAIN_ROW_START -->','<!-- SIG_RAIN_ROW_END -->')+'</div>'+fragment('<section id="significantRainfallInfo"','</section>')+fragment('<dialog id="significantRainfallReport"','</dialog>')+'<div id="map"><canvas width="500" height="300"></canvas></div></body></html>';
 const server=createServer(async(req,res)=>{
@@ -100,6 +106,7 @@ try{
  assert.match(await map.locator('#significantRainfallInfoRows').innerText(),/1 h published row/);
  assert.equal(await map.getByText('Official BoM Rare depth table',{exact:true}).count(),1);
  await map.locator('#openRainfallAepReport').click();
+ assert.match(await map.locator('#significantRainfallReportTitle').textContent(),/Land & coastal Rare rainfall benchmark/);
  await map.waitForFunction(()=>document.querySelector('#significantRainfallReportSummary').textContent.includes('5 stations meeting'));
  assert.equal(await map.locator('#significantRainfallReportRows li').count(),5);
  for(const gap of unverifiedApprovedRareLocations(grid)){
@@ -107,7 +114,7 @@ try{
   assert.match(await map.locator('#significantRainfallReportStatus').textContent(),new RegExp(gap.name));
  }
  const download=map.waitForEvent('download');await map.locator('#exportSignificantRainfallReport').click();const file=await download;
- const exported=await readFile(await file.path(),'utf8');assert.match(exported,/Official BoM Rare depth table/);assert.match(exported,/1 h published row/);
+ const exported=await readFile(await file.path(),'utf8');assert.match(exported,/land &amp; coastal Rare rainfall benchmarks \(BoM\)/);assert.match(exported,/Official BoM Rare depth table/);assert.match(exported,/1 h published row/);
  assert.match(exported,/Fixture 10005/);assert.doesNotMatch(exported,/Fixture 10002|Fixture 10004/);
  assert(!requests.some(x=>x.includes('/qld-ifd-point')||x.includes('/ifd.json')));
  await map.evaluate(()=>window.rareFixture.layer.stop());
