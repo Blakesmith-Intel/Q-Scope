@@ -13,7 +13,7 @@ import {RAINFALL_BASIN_REGISTRY_URL} from "./context-layers/rainfall-catchment-v
 import {rainfallReportingStart,validatedRainfallPayload} from "./context-layers/significant-rainfall-source-v1.js?v=20261126-rollover-v1";
 import {SIGNIFICANT_RAINFALL_RELAY,SIGNIFICANT_RAINFALL_REFRESH_MS} from "./context-layers/significant-rainfall-operational-v1.js";
 import {WIND_OBSERVATION_RELAY} from "./context-layers/qscope-bom-wind-observations-operational-v1.js";
-import {WIND_OBS_REFRESH_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
+import {WIND_OBS_REFRESH_MS,windReadingColour,windCountColour} from "./context-layers/qscope-bom-wind-observation-model-v1.js?v=20270101-wind-colours-v1";
 import {AIMS_REFRESH_MS,fetchAimsMarine,summariseAims} from "./context-layers/qscope-aims-marine-observations-v1.js";
 import {AIMS_RAIN_REFRESH_MS,fetchAimsRainfall,summariseAimsRain} from "./context-layers/qscope-aims-rainfall-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
@@ -89,7 +89,7 @@ function presentHazards(phase,{animate=false}={}){
  if(changed&&animate)fadePanel("cyclones",()=>[$("hazardHeadingContent"),$("hazardBody")],swap);
  else{if(changed)cancelWallboardFade($("cyclones"));swap();}
 }
-function metrics(id,rows){$(id).replaceChildren(...rows.map(([k,v])=>{const d=el("div");d.append(el("span",k),el("b",v));return d;}));}
+function metrics(id,rows){$(id).replaceChildren(...rows.map(([k,v,colour])=>{const d=el("div"),value=el("b",v);if(colour)value.style.color=colour;d.append(el("span",k),value);return d;}));}
 function bars(id,rows){
  const max=Math.max(1,...rows.map(x=>x.count??0));
  $(id).replaceChildren(...rows.map(x=>{
@@ -494,12 +494,19 @@ function showWindPage(phase){
   if(page===1&&aimsData)renderAims();};
  if(first)swap();else fadeBody("winds",swap);
 }
+// The hero is coloured from the measurement displayed, not another reading
+// at that station. Reset to inherited foreground on nil/unavailable/low wind.
+function setWindReading(id,value,basis){
+ const x=$(id);x.textContent=value==null?"—":Math.round(value)+" km/h";
+ x.style.color=windReadingColour(value,basis);
+}
 function renderAims(){
  const s=summariseAims(aimsData??[],now()),peak=s.windPeak,low=s.pressureLow;
- set("aimsWindPeak",peak?Math.round(peak.reading.value)+" km/h":"—");
+ setWindReading("aimsWindPeak",peak?.reading.value??null,"mean");
  set("aimsWindStation",peak?peak.station.name+" · "+time(Date.parse(peak.reading.observedUtc)):"No current mean wind verified");
  metrics("aimsWindRows",[["Wind stations current",s.windCount+"/"+s.total],
-  ["10-min gale / destructive mean",s.windCount?fmt(s.counts.gale+s.counts.destructive):"—"],
+  ["Destructive mean",s.windCount?fmt(s.counts.destructive):"—",windCountColour("destructive",s.counts.destructive)],
+  ["Sustained gale",s.windCount?fmt(s.counts.gale):"—",windCountColour("gale",s.counts.gale)],
   ["Lowest station air pressure",low?low.reading.value.toFixed(1)+" hPa":"—"]]);
  set("aimsPressureStation",low?low.station.name+" · "+time(Date.parse(low.reading.observedUtc)):"No current pressure verified");
  const coverage=s.windCount+"/"+s.total+" wind · "+s.pressureCount+"/"+s.total+" pressure";
@@ -510,13 +517,13 @@ task("aims-marine",AIMS_REFRESH_MS,["aimsStatus"],async()=>{
  aimsData=await fetchAimsMarine();aimsAt=now();aimsFailed=false;renderAims();
 },()=>{aimsFailed=true;renderAims();});
 let windData=null,windAt=0;
-function clearWind(){set("windPeak","—");set("windStation","");metrics("windRows",[]);}
+function clearWind(){setWindReading("windPeak",null,"gust");set("windStation","");metrics("windRows",[]);}
 function renderWind(){
  if(!windData)return;const s=summariseWind(windData);
- set("windPeak",s.peak?Math.round(s.peak.todayMaximumGustKmh)+" km/h":"—");
+ setWindReading("windPeak",s.peak?.todayMaximumGustKmh??null,"gust");
  set("windStation",s.peak?s.peak.name+" · "+(s.peak.todayMaximumGustUtc&&Number.isFinite(Date.parse(s.peak.todayMaximumGustUtc))?
   "peak at "+time(Date.parse(s.peak.todayMaximumGustUtc)):"peak time unavailable"):"No verified peak reported");
- metrics("windRows",[["Qualifying stations",fmt(s.qualifying)],["Destructive",fmt(s.counts.destructive)],["Damaging",fmt(s.counts.damaging)],["Sustained gale",fmt(s.counts.gale)]]);
+ metrics("windRows",[["Qualifying stations",fmt(s.qualifying)],["Destructive",fmt(s.counts.destructive),windCountColour("destructive",s.counts.destructive)],["Damaging",fmt(s.counts.damaging),windCountColour("damaging",s.counts.damaging)],["Sustained gale",fmt(s.counts.gale),windCountColour("gale",s.counts.gale)]]);
  health("windStatus",s.total?"ok":"warning",s.total?fmt(s.total)+" current stations · measured values, not forecasts":"No current station measurements",windAt);
 }
 task("winds",WIND_OBS_REFRESH_MS,["windStatus"],async()=>{
