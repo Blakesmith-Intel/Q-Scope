@@ -21,7 +21,7 @@ import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardF
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1-destructive-winds-v1";
 import {sharedFloodStore} from "./context-layers/qscope-flood-current-v1.js?v=20261205-flood-v3";
-import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-live-index-v1-first-parse-v1-product-count-v1";
+import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-live-index-v1-first-parse-v2-qld-only-exact-counts";
 import {crossfadeWallboard,cancelWallboardFade} from "./qscope-wallboard-motion-v1.js?v=20270101-contained-fade-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
@@ -73,7 +73,7 @@ function presentHazards(phase,{animate=false}={}){
    $("hazardIcon").innerHTML=face==="cyclone"?cycloneIcon:floodWarningIcon;
    $("cyclones").dataset.face=face;
   }
-    const message=face==="flood"&&floodWarningModel.total?fmt(floodWarningModel.total)+(floodWarningModel.total===1?" warning / watch":" warnings / watches")+(floodWarningModel.partial?" · details pending":""):"";
+    const message=face==="flood"&&floodWarningModel.total?fmt(floodWarningModel.total)+(floodWarningModel.total===1?" warning / watch":" warnings / watches")+(floodWarningModel.partial?" · source check incomplete":""):"";
   const note=$("hazardContext"),contextChanged=note.textContent!==message||note.hidden!==!message;
   if(contextChanged){note.textContent=message;note.hidden=!message;}
   const footer=$(face==="cyclone"?"cycloneStatus":"floodWarningStatus");
@@ -606,9 +606,9 @@ function renderFloodWarnings(){
  const next=wallboardFloodWarnings(sharedFloodStore.read(),now(),liveFloodIndex),key=JSON.stringify(next);
  floodWarningModel=next;
  if(key!==floodWarningKey){floodWarningKey=key;if(shownHazard==="flood")cancelWallboardFade($("cyclones"));floodWarningDeck.set(next);}
- const message=next.source==="live-index"?(next.delayed?"BoM source check delayed · last issued data":next.partial?"BoM current listing · details pending":"BoM current Queensland warning summary"):
+ const message=next.source==="live-index"?(next.delayed?"BoM source check delayed · last issued data":next.partial?"BoM current listing · source check incomplete":"BoM current Queensland warning summary"):
   next.delayed?"BoM flood source check delayed · last issued data":next.partial?
-  (next.total?"BoM flood warnings · details pending":"Awaiting BoM source check"):
+  (next.total?"BoM flood warnings · source check incomplete":"Awaiting BoM source check"):
   "BoM flood warnings & watches";
  health("floodWarningStatus",!next.checkedAt?"error":next.partial?"warning":"ok",message,next.checkedAt);
  presentHazards(rotationClock.phase());

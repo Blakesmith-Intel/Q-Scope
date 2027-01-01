@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {parseCurrentQldBoMWarningsIndex,floodIndexListing} from "../../relay/bom-warning-qld-current-index-v1.js";
-import {wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex} from "../src/qscope-wallboard-flood-warning-v1.js";
+import {wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,createFloodWarningDeck} from "../src/qscope-wallboard-flood-warning-v1.js";
 const now=Date.parse("2026-12-29T12:50:00Z"),iso=n=>new Date(n).toISOString();
 const source="https://www.bom.gov.au/qld/warnings.shtml";
 const daintree='<li><a href="/qld/warnings/flood/daintree-river.shtml">Final Flood Warning for the Daintree and Mossman Rivers</a>,</li>';
@@ -27,7 +27,7 @@ result=wallboardFloodWarnings(snapshot,now,newIndex);assert.equal(result.state,"
 const generic='<li><a href="/qld/warnings/flood/daintree-river.shtml">Flood Warning for the Daintree and Mossman Rivers</a></li>';
 const major='<li><a href="/qld/warnings/flood/daintree-river.shtml">Major Flood Warning for the Daintree and Mossman Rivers</a></li>';
 let active=parseCurrentQldBoMWarningsIndex(page(generic+heat),{nowMs:now}).floodWarnings;
-result=wallboardFloodWarnings(snapshot,now,active);assert.equal(result.total,1);assert.equal(result.groups.at(-1).severity,"Current bulletin");assert(result.partial);
+result=wallboardFloodWarnings(snapshot,now,active);assert.equal(result.total,1);assert.equal(result.groups.length,5);assert.equal(result.groups.find(g=>g.severity==="General").entries.length,1);assert(!result.partial);
 active=parseCurrentQldBoMWarningsIndex(page(major+heat),{nowMs:now}).floodWarnings;
 result=wallboardFloodWarnings(snapshot,now,active);assert.equal(result.total,1);assert.equal(result.groups[0].entries[0].name,"Daintree and Mossman Rivers");assert(!result.partial);
 const fresh={...snapshot,checkedUtc:iso(now)};
@@ -53,7 +53,13 @@ for(const [title,category] of [
  ["Initial Generalised Flood Warning for Warrill Creek","General"],
  ["Initial Flood Watch for Warrill Creek","Watch"],
  ["Minor to Moderate Flood Warning for Warrill Creek","Moderate"],
- ["Updated Moderate to Major Flood Warning for Warrill Creek","Major"]
+ ["Updated Moderate to Major Flood Warning for Warrill Creek","Major"],
+ ["Initial Minor, Moderate, and Major Flood Warning for Warrill Creek","Major"],
+ ["Initial Minor to Moderate Flood Warning for Warrill Creek","Moderate"],
+ ["Initial Moderate and Major Flood Warning for Warrill Creek","Major"],
+ ["Initial General Flood Warning for Warrill Creek","General"],
+ ["Initial Flood Warning for Warrill Creek","General"],
+ ["Flood Warning for Warrill Creek","General"]
 ]){
  const live=listing(title);
  assert.equal(live.status,"verified");assert.equal(live.entries[0].category,category);
@@ -90,7 +96,7 @@ assert.equal(changed.groups.find(g=>g.severity==="Minor").entries.length,1);
 const finalMinor=listing("Final Minor Flood Warning for the Daintree and Mossman Rivers","/qld/warnings/flood/daintree-river.shtml");
 assert(validLiveFloodIndex(finalMinor,now));assert.equal(finalMinor.entries[0].phase,"final");
 assert.equal(wallboardFloodWarnings(fresh,now,finalMinor).state,"clear");
-assert.equal(listing("Flood Warning for Minor Creek").entries[0].category,null);
+assert.equal(listing("Flood Warning for Minor Creek").entries[0].category,"General");
 for(const title of ["Cancellation of the Flood Warning for Warrill Creek","Cancellation of Flood Warning for Warrill Creek","Flood Warning Cancellation for Warrill Creek","Final Generalised Flood Warning for Warrill Creek"]){
  const ended=listing(title);assert.equal(ended.status,"verified");assert.equal(ended.entries[0].phase,"final");assert(validLiveFloodIndex(ended,now));
 }
@@ -99,4 +105,64 @@ assert.equal(wallboardFloodWarnings(empty(),now,conflict).state,"active");
 const interstate={...snapshot,rows:{...snapshot.rows,"LGA 0":[{...area,product:"IDN36632"}]},products:{IDN36632:{edition:{kind:"warning",titles:["Major Flood Warning for the Daintree and Mossman Rivers"]},active:{x:area}}}};
 assert.equal(wallboardFloodWarnings(interstate,now,index).state,"active");
 assert.equal(wallboardFloodWarnings(empty(),now,{...index,checkedUtc:iso(now-3600000)}).state,"unverified");
+// Reproduce the operator's screenshot: generic initial Teviot warning,
+ // moderate Warrill Creek and an explicitly NSW-only Paroo warning.
+const link=(title,slug)=>'<li><a href="/qld/warnings/flood/'+slug+'.shtml">'+title+'</a></li>';
+const paroo=link("Minor Flood Warning for the Paroo River (NSW)","paroo");
+const teviot=link("Initial Flood Warning for the Teviot Brook","teviot");
+const moderate=link("Moderate Flood Warning for Warrill Creek","warrill");
+const screenshotIndex=floodIndexListing(moderate+teviot+paroo,iso(now));
+assert.equal(screenshotIndex.status,"verified");assert.equal(screenshotIndex.entries.length,2);
+const screenshot=wallboardFloodWarnings(empty(now),now,screenshotIndex);
+assert.equal(screenshot.total,2);assert.equal(screenshot.partial,false);
+assert.deepEqual(screenshot.groups.map(g=>[g.severity,g.entries.length]),[["Major",0],["Moderate",1],["Minor",0],["General",1],["Watch",0]]);
+assert.equal(screenshot.groups[3].entries[0].name,"Teviot Brook");
+assert.equal(screenshotIndex.entries.find(e=>e.catchment==="Teviot Brook").category,"General");
+assert(!JSON.stringify(screenshot).includes("Paroo"));
+// Prior deployed relay/browser cache can still contain an interstate row.
+// Explicit state filtering must operate independently in the browser.
+const nswRow={...screenshotIndex.entries[0],title:"Minor Flood Warning for the Paroo River (NSW)",catchment:"Paroo River (NSW)",category:"Minor",url:"https://www.bom.gov.au/qld/warnings/flood/paroo.shtml",retained:true};
+const oldIndex={...screenshotIndex,entries:[...screenshotIndex.entries,nswRow]};
+assert.equal(wallboardFloodWarnings(empty(now),now,oldIndex).total,2);
+assert.equal(reconcileLiveFloodIndex(oldIndex,screenshotIndex,now).entries.length,2);
+assert.equal(wallboardFloodWarnings(empty(now),now,{...oldIndex,entries:[nswRow]}).state,"clear");
+assert.equal(floodIndexListing(paroo,iso(now)).status,"verified");
+assert.equal(floodIndexListing(paroo,iso(now)).entries.length,0);
+for(const state of ["New South Wales","VIC","South Australia","NT","Western Australia","Tasmania","ACT"]){
+ const title="Initial Major Flood Warning for Example River ("+state+")";
+ assert.equal(floodIndexListing(link(title,"interstate"),iso(now)).entries.length,0);
+}
+for(const title of ["Initial Major Flood Warning for Border Rivers (QLD and NSW)","Minor Flood Warning for Paroo River (Queensland)","Initial Flood Watch for Queensland and New South Wales"]){
+ assert.equal(floodIndexListing(link(title,"border"),iso(now)).entries.length,1);
+}
+// Even a mapped/retained snapshot must not reintroduce an NSW-only title.
+const nswSnapshot=empty(now);
+const nswArea={...area,product:"IDN36632",description:"Paroo River (NSW)",severity:"Minor",scope:"issued-area-applicability"};
+nswSnapshot.rows["LGA 0"]=[nswArea];
+nswSnapshot.products.IDN36632={issued:issue,edition:{kind:"warning",titles:[nswRow.title]},active:{x:nswArea}};
+assert.equal(wallboardFloodWarnings(nswSnapshot,now,screenshotIndex).total,2);
+assert.equal(wallboardFloodWarnings(nswSnapshot,now).total,0);
+// A geographic row without the suffix still cannot override a bulletin
+// explicitly limited to another state.
+nswSnapshot.rows["LGA 0"]=[{...nswArea,description:"Paroo River"}];
+assert.equal(wallboardFloodWarnings(nswSnapshot,now).total,0);
+assert.equal(wallboardFloodWarnings(nswSnapshot,now,screenshotIndex).total,2);
+const codeOnly=empty(now);
+codeOnly.products.IDQ20809={issued:issue,edition:{kind:"warning",titles:[nswRow.title]},active:{x:{...nswArea,product:"IDQ20809",description:"Paroo River",phase:"UPD",type:"river-basin"}}};
+assert.equal(wallboardFloodWarnings(codeOnly,now).total,0);
+// Exact current generic title stays General even if forecast sites in a
+// matching geographic edition carry classified levels.
+const freshGeneric={...fresh,products:{IDQ20705:{...fresh.products.IDQ20705,edition:{kind:"warning",titles:["Initial Flood Warning for the Daintree and Mossman Rivers"]}}}};
+const latestGeneric=listing("Initial Flood Warning for the Daintree and Mossman Rivers","/qld/warnings/flood/daintree-river.shtml");
+assert.equal(wallboardFloodWarnings(freshGeneric,now,latestGeneric).groups[3].entries.length,1);
+// Exercise actual deck output (layout-independent) without Chromium.
+const makeNode=tag=>({tag,dataset:{},children:[],append(...c){this.children.push(...c)},replaceChildren(...c){this.children=c}});
+const root=makeNode("div"),pager=makeNode("div");
+const deck=createFloodWarningDeck(root,pager,{documentRef:{createElement:makeNode}});
+for(const partial of [false,true]){
+ deck.set({...screenshot,partial});
+ const nums=root.children.map(n=>n.children[0].children[1].textContent);
+ assert.deepEqual(nums,["0","1","0","1","0"]);
+ assert.equal(root.children[0].children[1].textContent,partial?"No confirmed listings":"Nil reported");
+}
 console.log("PASS: actual final-listing forms, trusted current index, stale snapshot quiet state, explicit cancellation, no missing-product clear, active headline classification, retained new positives, conflict and cross-border safeguards");

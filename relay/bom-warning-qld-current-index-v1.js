@@ -1,4 +1,4 @@
-import {classifyFloodListingTitle} from "../frontend/src/context-layers/qscope-flood-current-v1.js";
+import {classifyFloodListingTitle,floodListingInterstateOnly} from "../frontend/src/context-layers/qscope-flood-current-v1.js";
 // BoM Queensland warning summary is an official product CURRENT index, while
 // WMO CAP RSS is a bounded national history of issues. A missing product from
 // the first 22 CAP records does NOT mean QLD has no such warning.
@@ -27,6 +27,9 @@ export function floodIndexListing(body,checkedUtc){
   if(official&&title)officialLinks++;
   if(!isFlood)continue;
   if(!official||!named||!title||title.length>350){incomplete=true;continue;}
+  // The Queensland index can include explicitly other-state warnings.
+  // Omit those before counting or caching, without treating them as missing QLD data.
+  if(floodListingInterstateOnly(title))continue;
   const {kind,phase,category}=classifyFloodListingTitle(title);
   if(phase!=="final"&&/\b(?:final|cancelled|canceled|cancellation)\b/i.test(title)){incomplete=true;continue;}
   const catchment=title.match(/\b(?:warning|watch)\s+for\s+(.+)$/i)?.[1]?.replace(/^the\s+/i,"")??title;

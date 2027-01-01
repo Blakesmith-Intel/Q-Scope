@@ -14,6 +14,9 @@ on:
       - 'frontend/tests/run-qscope-wallboard-resilience-v2-tests.mjs'
       - 'frontend/tests/run-qscope-wallboard-fit-v1.cjs'
       - 'frontend/tests/run-qscope-wallboard-flood-motion-v1-tests.mjs'
+      - 'frontend/tests/run-qscope-flood-live-index-v1-tests.mjs'
+      - 'frontend/src/context-layers/qscope-flood-current-v1.js'
+      - 'relay/bom-warning-qld-current-index-v1.js'
       - 'frontend/tests/run-qscope-wallboard-flood-motion-fit-v1.cjs'
       - 'scripts/package-qscope-wallboard-v1.py'
       - '.github/workflows/qa-qscope-wallboard-resilience-v2.yml'
@@ -31,6 +34,7 @@ jobs:
       - run: |
           node frontend/tests/run-qscope-wallboard-resilience-v2-tests.mjs
           node frontend/tests/run-qscope-wallboard-flood-motion-v1-tests.mjs
+          node frontend/tests/run-qscope-flood-live-index-v1-tests.mjs
       - run: |
           node --check frontend/src/qscope-wallboard-v1.js
           node --check relay/worker.js
