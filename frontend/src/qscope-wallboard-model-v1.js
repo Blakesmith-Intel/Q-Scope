@@ -7,6 +7,11 @@ import {parseQueenslandObservationTime,FLOOD_SIGNAL_MAX_AGE_MS} from "./context-
 import {publishedCrossingForFeature} from "./context-layers/river-crossing-state-v1.js";
 import {summariseRareRainfall,RARE_CHART_BANDS} from './context-layers/rainfall-rare-consumers-v1.js';
 import {catchmentForStation} from './context-layers/rainfall-catchment-v1.js';
+import {dedupeSignificantRainfall,qualifiesRainfallSnapshot,validatedRainfallPayload} from "./context-layers/significant-rainfall-source-v1.js";
+import {validSESRegionRegistry} from "./context-layers/rainfall-ses-region-v1.js";
+import {queenslandRainfallExportGroups} from "./context-layers/rainfall-rare-report-export-v1.js?v=20270101-qld-export-v1";
+import {currentAimsRain} from "./context-layers/qscope-aims-rainfall-v1.js";
+import {AIMS_QLD_IDS} from "./context-layers/qscope-aims-marine-observations-v1.js";
 import {windStationSeverity,WIND_OBS_VALID_AGE_MS} from "./context-layers/qscope-bom-wind-observation-model-v1.js";
 
 export const FLOOD_BANDS=[
@@ -79,6 +84,29 @@ export function summariseFloods(source,alerts,catalogue,now=Date.now()){
 }
 export function summariseRain(data,grid,now=Date.now()){
  return summariseRareRainfall(data,grid,now);
+}
+// Independent measurements ranked together, never added or extrapolated.
+export function combinedRainfallTopTen(bom,aims,registry,now=Date.now()){
+ const period="since9am",ready=validSESRegionRegistry(registry);
+ const raw=dedupeSignificantRainfall(validatedRainfallPayload(bom)?.observations?.[period]??[],period,{minimumMm:0});
+ const fresh=raw.filter(r=>qualifiesRainfallSnapshot(r,period,now,90*60000,{minimumMm:0}));
+ const scope=queenslandRainfallExportGroups([{title:"Queensland",rows:fresh}],registry);
+ const bomRows=scope.groups.flatMap(g=>g.rows).map(r=>({id:"bom:"+r.id,name:r.name,mm:r.mm,source:"BoM",time:r.sourceCreatedAt}));
+ const aimsById=new Map();
+ for(const row of aims??[]){
+  if(!AIMS_QLD_IDS.includes(row?.siteId)||row.id!=="aims:"+row.siteId)continue;
+  const r=currentAimsRain(row,period,now);
+  if(!r)continue;
+  const item={id:row.id,name:row.name,mm:r.mm,source:"AIMS",time:r.observedUtc};
+  const old=aimsById.get(item.id);
+  if(!old||Date.parse(item.time)>Date.parse(old.time))aimsById.set(item.id,item);
+ }
+ const aimsRows=[...aimsById.values()];
+ const rows=[...bomRows,...aimsRows].filter(r=>r.mm>0&&typeof r.name==="string"&&r.name.trim())
+  .sort((a,b)=>b.mm-a.mm||a.name.localeCompare(b.name,"en-AU")||a.id.localeCompare(b.id)).slice(0,10);
+ const bomStatus=!ready?"registry":!bom||!bomRows.length?"unavailable":(bom.failed?.length||scope.unverified||raw.length!==fresh.length)?"partial":"current";
+ const aimsStatus=!aimsRows.length?"unavailable":aimsRows.length<AIMS_QLD_IDS.length?"partial":"current";
+ return {rows,bomCount:bomRows.length,aimsCount:aimsRows.length,aimsTotal:AIMS_QLD_IDS.length,bomStatus,aimsStatus};
 }
 export function aepPeakCatchment(model,registry){
  if(!model?.peak)return "No current observations";

@@ -20,6 +20,14 @@ const codes=["IDQ21033","IDQ21035","IDQ21037","IDQ21038"];
 try{
  const page=await browser.newPage({viewport:{width:1363,height:768}});
  let cycloneClear=false,floodClear=false,floodPartial=false,floodRequests=0,liveFloodRequests=0,awaitedFloodCheck=null;
+ const rainAt="2026-12-28T05:00:00Z";
+ const rawRegistry=JSON.parse(await readFile(root+"/data/qld-rainfall-ses-regions-v1.json","utf8"));
+ const fixtures=Array.from({length:12},(_,i)=>({id:"fixture-rain-"+i,name:"Queensland gauge "+i,period:"since9am",mm:200-i*10,latitude:-20.5,longitude:148.5,region:"seast",sourceCreatedAt:rainAt}));
+ for(const r of fixtures)rawRegistry.stations[r.id]={latitude:r.latitude,longitude:r.longitude,region:"Central Region",assignment:"within",state:"QLD",crossBorder:false};
+ const border={...fixtures[0],id:"fixture-border",name:"NSW excluded",mm:999};
+ rawRegistry.stations[border.id]={latitude:border.latitude,longitude:border.longitude,region:"South Eastern Region",assignment:"nearest",state:"NSW",crossBorder:true,distanceKm:1};
+ const rainPayload={format:"StormTrackerSignificantRainfallV1",observations:{since9am:[...fixtures,border],lastHour:[],last24Hours:[]},failed:[]};
+ let bomRankRequests=0,aimsRankRequests=0;
  const issued="2026-12-28T04:00:00Z",expiry="2026-12-29T04:00:00Z";
  const floodArea={product:"IDQ20705",aac:"QLD_FW001",description:"Synthetic Herbert River",severity:"Minor",kind:"warning",scope:"issued-area-applicability",issued,expiry,retained:false};
  const forecastSites=["Kalbar","Harrisville","Amberley"].map((name,i)=>({...floodArea,aac:"QLD_RS0"+i,description:"Synthetic Herbert River at "+name,scope:"forecast-site",type:"river-site",phase:"UPD"}));
@@ -30,7 +38,17 @@ try{
  const products=Object.fromEntries(codes.map(code=>[code,{status:"geometry-unavailable",headline:"Synthetic test "+code,description:"Heavy rainfall possible.",issuedUtc:"2026-12-28T04:00:00Z",expiresUtc:"2026-12-29T04:00:00Z"}]));
  await page.route("**/*",route=>{
   const url=route.request().url();
+  if(url.startsWith(origin+"/data/qld-rainfall-ses-regions-v1.json"))return route.fulfill({json:rawRegistry});
   if(url.startsWith(origin+"/"))return route.continue();
+  const headers={"Access-Control-Allow-Origin":"*"};
+  if(url.includes("/qld-significant-rainfall")){bomRankRequests++;return route.fulfill({json:rainPayload,headers});}
+  if(url.includes("api.aims.gov.au/weather/station/")){
+   aimsRankRequests++;const id=Number(url.split("/").at(-1));
+   if(id!==1&&id!==3)return route.fulfill({status:503,headers});
+   const mm=id===1?205:195;
+   const readings=Array.from({length:7},(_,i)=>({date:new Date(Date.parse(rainAt)-(6-i)*600000).toISOString(),qc:mm-6+i,flag:"Good"}));
+   return route.fulfill({json:{site_id:id,latitude:-18,longitude:147,status:{online:true},series:{RainAccumulation:{series_id:id===1?15037:9849,uomSymbol:"mm",series_name:"Rain accumulation",status:{online:true},data12Hours:readings}}},headers});
+  }
   if(url.includes("/bom-cyclone-products"))return route.fulfill({json:{schema:"stormtracker-internal-cyclone-source-v1",generatedUtc:awaitedFloodCheck??"2026-12-28T05:00:00Z",adviceComplete:true,adviceStatus:cycloneClear?"no-active-products":"active",advices:cycloneClear?[]:[advisory]},headers:{"Access-Control-Allow-Origin":"*"}});
   if(url.includes("/qscope-flood-warning-status")){
    liveFloodRequests++;
@@ -60,11 +78,11 @@ try{
   const result=await page.evaluate(()=>({
    power:Number(document.getElementById("powerProviderPage").hidden),
    wind:Number(document.getElementById("windBomPage").hidden),
-   rain:Number(document.getElementById("rainBomPage").hidden),
+   rain:["rainBomPage","rainAimsPage","rainTopPage"].findIndex(id=>!document.getElementById(id).hidden),
    warning:document.querySelector("#warningProductSlots [aria-current=true]")?.dataset.code,
    hazard:document.getElementById("floodWarningRows").hidden?"cyclone":"flood"
   }));
-  const p=phase%2;assert.deepEqual(result,{power:p,wind:p,rain:p,warning:codes[phase%4],hazard:p?"flood":"cyclone"});
+  const p=phase%2;assert.deepEqual(result,{power:p,wind:p,rain:phase%3,warning:codes[phase%4],hazard:p?"flood":"cyclone"});
   console.log("Synced presentation phase",phase,result);
  };
  await check(0);
@@ -83,7 +101,16 @@ try{
  assert.equal(await page.locator('#floodWarningRows [data-severity="Minor"] h3 b').textContent(),"1");
  for(let phase=2;phase<=5;phase++){await page.clock.runFor(15000);await check(phase);
   assert.equal(await clockwiseArmGroup.count(),phase%2?0:1,"each hazard must restore its own icon on rotation");
+  if(phase===2){
+   await page.waitForFunction(()=>document.querySelectorAll("#rainTopRows li").length===10);
+   assert.deepEqual(await page.locator("#rainTopRows li .rain-top-amount").allTextContents(),["205.0 mm","200.0 mm","195.0 mm","190.0 mm","180.0 mm","170.0 mm","160.0 mm","150.0 mm","140.0 mm","130.0 mm"]);
+   assert.deepEqual((await page.locator("#rainTopRows li .rain-top-source").allTextContents()).slice(0,4),["AIMS","BoM","AIMS","BoM"]);
+   assert.equal(await page.locator("#rainTopRows").getByText("NSW excluded").count(),0);
+   assert.match(await page.locator("#rainTopStatus .health").textContent(),/AIMS .*2\/11/);
+   assert.equal(await page.locator("#rainTopStatus").isVisible(),true);
+  }
  }
+ assert.equal(bomRankRequests,1);assert.equal(aimsRankRequests,11);
  assert.equal(floodRequests,1,"All page rotations are presentation-only");assert.equal(liveFloodRequests,1,"Live flood check does not poll on rotations");
  // A verified clear cyclone still has its own face on the very same clock.
  cycloneClear=true;
