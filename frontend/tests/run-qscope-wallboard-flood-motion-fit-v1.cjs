@@ -68,6 +68,16 @@ const {createServer}=require('http'),{resolve,extname}=require('path');
   }
  }
  await page.setViewportSize({width:1363,height:768});
+ // A partial listing must show exact integers, not "1+" or ambiguous
+ // placeholders; zero is zero displayed records, not a verified all-clear.
+ const countLabels=await page.evaluate(()=>{
+  const f=window.fixture,root=document.getElementById('floodWarningRows');
+  const model=f.build();model.partial=true;model.groups[0].entries=[];
+  f.phase=0;f.deck.set(model);
+  return [...root.querySelectorAll('.flood-warning-group')].map(n=>({count:n.querySelector('b').textContent,body:n.querySelector('.flood-warning-catchments').textContent}));
+ });
+ assert.equal(countLabels[0].count,"0");assert.equal(countLabels[0].body,"No confirmed listings");
+ assert(countLabels.every(x=>/^\d+$/.test(x.count)&&!x.body.includes("Details pending")));
  const move=await page.evaluate(()=>{
   const f=window.fixture,panel=document.getElementById('power'),body=panel.querySelector('.body'),n=document.getElementById('powerTotal');
   const r=panel.getBoundingClientRect();f.motion.crossfadeWallboard(panel,()=>[body],()=>{document.getElementById('powerProviderPage').hidden=true;document.getElementById('powerLgaPage').hidden=false;});

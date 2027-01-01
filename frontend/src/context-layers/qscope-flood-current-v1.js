@@ -9,18 +9,30 @@ export function classifyFloodListingTitle(value){
  if(!named)return null;
  const kind=named[1].toLowerCase();
  const prefix=title.slice(0,named.index).trim();
- const qualifiers=/^(initial|updated|revised|final)\s*/i;
- const levelText=prefix.replace(qualifiers,"").trim();
+ // "Initial" and other lifecycle words are not flood severities. Accept
+ // combined levels (including an Oxford comma), but only in the heading.
+ const qualifiers=/^(?:(?:initial|updated|revised|amended|final)(?:\s+|$))+/i;
+ const levelText=prefix.replace(qualifiers,"").replace(/,\s+and\s+/gi,", ").trim();
  const levels=/^(?:major|moderate|minor|general(?:ised|ized)?)(?:\s*(?:,|\band\b|\bto\b|\/)\s*(?:major|moderate|minor))*$/i;
  const final=(/^final(?:\s|$)/i.test(prefix)&&(!levelText||levels.test(levelText)))||
   /^cancellation\s+of(?:\s+the)?$/i.test(prefix)||
   (!prefix&&/^\s+cancellation\b/i.test(title.slice(named.index+named[0].length)));
- let category=kind==="watch"?"Watch":null;
+ // An ungraded official flood warning is General, including an initial issue.
+ let category=kind==="watch"?"Watch":"General";
  if(kind==="warning"&&levels.test(levelText)){
   const matches=levelText.match(/major|moderate|minor|general(?:ised|ized)?/gi).map(v=>v.toLowerCase());
   category=["Major","Moderate","Minor"].find(v=>matches.includes(v.toLowerCase()))??"General";
  }
  return {kind,phase:final?"final":"active",category};
+}
+// Scope applies to the official bulletin/catchment label, not incidental
+// references in the warning body. Explicit joint QLD / interstate warnings
+// remain in scope. A provider's state prefix alone is not proof of geography.
+export function floodListingInterstateOnly(...labels){
+ const text=labels.filter(v=>typeof v==="string").join(" ");
+ const qld=/\b(?:QLD|Queensland)\b/i.test(text);
+ const interstate=/\b(?:NSW|New South Wales|VIC|Victoria|TAS|Tasmania|SA|South Australia|WA|Western Australia|NT|Northern Territory|ACT|Australian Capital Territory)\b/i.test(text);
+ return interstate&&!qld;
 }
 const validTime=(value,now)=>Number.isFinite(Date.parse(value))&&Date.parse(value)<=now+120000;
 export const floodSnapshotValid=(s,now)=>s?.schema==="qscope-flood-current-v1"&&s.operational===true&&validTime(s.checkedUtc,now)&&["current","partial"].includes(s.coverage)&&s.rows&&typeof s.rows==="object";
