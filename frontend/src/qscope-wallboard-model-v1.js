@@ -54,6 +54,7 @@ export function summariseFloods(source,alerts,catalogue,now=Date.now()){
  // Retained source-confirmed flood stages are never silently counted as current.
  for(const [id,f] of active)if(!byId.has(id))byId.set(id,f);
  let notable=0,staleSignals=0,crossings=0,rapid=0;
+ const ranked=[],priority={major:0,moderate:1,minor:2,crossing:3,"rapid-rise":4};
  for(const [id,f] of byId){
   const p=f.properties??{},q=active.get(id)?.properties??{},height=p.STORMTRACKER_HEIGHT_METRES;
   const reported=Number(p.STORMTRACKER_OFFICIAL_OBSERVED_AT);
@@ -62,8 +63,9 @@ export function summariseFloods(source,alerts,catalogue,now=Date.now()){
   const stale=!finite(at)||at>now+300000||now-at>FLOOD_SIGNAL_MAX_AGE_MS||
     Boolean(p.STORMTRACKER_OBSERVATION_STALE||q.STORMTRACKER_OBSERVATION_STALE);
   if(stale){key="stale";if(active.has(id))staleSignals++;}
-  else if(finite(height)){
-   const measured=observedFloodClass(height,stationFloodLevels(f));
+  else if(finite(height)&&!p.STORMTRACKER_CLASSIFICATION_UNVERIFIED&&!q.STORMTRACKER_CLASSIFICATION_UNVERIFIED&&![p.STORMTRACKER_DISPLAY_STATE,q.STORMTRACKER_DISPLAY_STATE].includes("unverified")){
+   const levels=stationFloodLevels(f);
+   const measured=observedFloodClass(height,levels);
    const stage=measured===undefined?String(p.STORMTRACKER_FLOOD_CLASS??"").toLowerCase():measured;
    const crossing=publishedCrossingForFeature(f,catalogue);
    const crossed=Boolean(q.STORMTRACKER_CROSSING_REACHED||(crossing&&height>=crossing.heightMetres));
@@ -73,14 +75,35 @@ export function summariseFloods(source,alerts,catalogue,now=Date.now()){
    else if(crossed)key="crossing";
    else if(["rapid-rise","elevated"].includes(q.STORMTRACKER_DISPLAY_STATE))key="rapid-rise";
    else if(stage===null||stage==="below-minor")key="below";
-   if(["major","moderate","minor","crossing","rapid-rise"].includes(key))notable++;
+   if(Object.hasOwn(priority,key)){
+    notable++;
+    // The existing gauge layer admits Queensland stations only. Also reject
+    // any explicitly interstate metadata rather than adding it to the ranking.
+    const state=String(p.state??q.state??"").trim().toUpperCase();
+    if(!state||state==="QLD"){
+     const threshold=key==="crossing"?crossing?.heightMetres:levels?.[key];
+     const exceedance=finite(threshold)&&height>=threshold?height-threshold:null;
+     const rate=q.STORMTRACKER_RISE_RATE_M_PER_H;
+     const tendency=String(p.STORMTRACKER_TENDENCY??q.STORMTRACKER_TENDENCY??"").trim().toLowerCase();
+     ranked.push({id,name:String(p.name??q.name??id).trim()||id,
+      catchment:String(p.basin??q.basin??"").trim()||"Catchment unavailable",
+      severity:key,height,exceedance,rate:finite(rate)&&rate>0?rate:null,
+      tendency:["rising","falling","steady"].includes(tendency)?tendency:"unknown",observedAt:at});
+    }
+   }
   }
   counts[key]=(counts[key]??0)+1;
  }
  // Pie denominator and legend include ONLY actionable current signals.
  // Keep the full diagnostics independently; removing display bands does
  // not alter monitoring, map markers, history or classification.
- return {rows:bands(FLOOD_BANDS,counts),total:sum(Object.values(counts)),notable,staleSignals,crossings,rapid};
+ // Use comparable local threshold exceedance (metres), never raw height.
+ const descending=(a,b)=>a===b?0:a==null?1:b==null?-1:b-a;
+ ranked.sort((a,b)=>priority[a.severity]-priority[b.severity]||
+  descending(a.exceedance,b.exceedance)||
+  (a.severity==="rapid-rise"?descending(a.rate,b.rate):0)||
+  a.name.localeCompare(b.name,"en-AU")||a.id.localeCompare(b.id));
+ return {rows:bands(FLOOD_BANDS,counts),total:sum(Object.values(counts)),notable,staleSignals,crossings,rapid,top:ranked.slice(0,10)};
 }
 export function summariseRain(data,grid,now=Date.now()){
  return summariseRareRainfall(data,grid,now);
