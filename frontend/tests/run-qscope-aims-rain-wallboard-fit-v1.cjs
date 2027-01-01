@@ -13,7 +13,7 @@ const {chromium}=require("playwright"),fs=require("fs"),assert=require("assert/s
    set("aimsRainHourPeak","106.8 mm");set("aimsRainHourStation","Bramble Cay · 16:50 AEST");
    metrics("aimsRainRows",[["Since 9 am / hourly coverage","11/11 · 11/11"]]);
    const names=["Mossman South Treatment Plant Overflow Station","Agincourt Reef Number 3","Cannonvale Alert","Bramble Cay","South Johnstone Experimental Station","Cleveland Bay","Proserpine River at Peter Faust Dam","Hardy Reef","Tully River at Euramo","Lizard Island"];
-   document.getElementById("rainTopRows").innerHTML=names.map((name,i)=>'<li><span class="rain-top-name">'+name+'</span><span class="rain-top-source">'+(i%2?"AIMS":"BoM")+'</span><b class="rain-top-amount">'+(386-i*19.5).toFixed(1)+' mm</b></li>').join("");
+   document.getElementById("rainTopRows").innerHTML=names.map((name,i)=>'<li><span class="rain-top-name">'+name+'</span><span class="rain-top-source">'+(i%2?"Marine":"Land/coastal")+'</span><b class="rain-top-amount">'+(386-i*19.5).toFixed(1)+' mm</b></li>').join("");
    document.getElementById("rainTopEmpty").hidden=true;
    for(const id of ["rainStatus","aimsRainStatus","rainTopStatus"])document.getElementById(id).innerHTML='<span class="health">AIMS station tables · source accumulations · checked 28 Dec, 16:53 AEST</span><span class="countdown"><small>Next refresh</small><b>04:55</b></span>';
   });
