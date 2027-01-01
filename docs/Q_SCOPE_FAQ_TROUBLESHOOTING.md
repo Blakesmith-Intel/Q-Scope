@@ -1,6 +1,6 @@
 # Q-SCOPE — FAQ and troubleshooting
 
-**Edition: 30 December 2026 AEST.** Operator support companion to the [current operator guide](OPERATOR_GUIDE_CURRENT.md).
+**Edition: 1 January 2027 AEST.** Operator support companion to the [current operator guide](OPERATOR_GUIDE_CURRENT.md).
 
 Q-SCOPE is a browser-based situational-awareness viewer. It is not an issuing authority or a dispatch system. A missing, failed or stale data feed is not an all-clear. Where an operational decision depends on the information, consult the issuing authority.
 
@@ -99,11 +99,12 @@ The 11 Australian Institute of Marine Science (AIMS) marine monitoring stations 
 
 ### Why are power outage numbers or the top-five LGA list different?
 
-Check the provider and its current publication time. Q-SCOPE retrieves unplanned Energex and Ergon incidents directly, then assigns each whole customer count once using the event geometry and official Queensland Government LGA boundaries. Cross-boundary customer splits are not available from the direct feeds, so the primary LGA receives the whole event. No third-party outage data is used. Unlocated or unavailable records remain unallocated or partial; customers are never counted twice and unavailable is not a verified nil.
+Check the provider and its current publication time. Q-SCOPE retrieves unplanned Energex and Ergon incidents directly, then assigns each whole customer count once using the event geometry and official Queensland Government LGA boundaries. Cross-boundary customer splits are not available from the direct feeds, so the primary LGA receives the whole event. No third-party outage data is used. Unlocated or unavailable records remain unallocated or partial; customers are never counted twice and unavailable is not a verified nil. Provider statewide totals remain separate; the Top 5 cannot sum to the statewide total unless all affected customers happen to be in those five LGAs.
 
 ### Why is a road closure or water notice absent or still listed?
 
 Road closure reporting uses unplanned closures to all traffic, with separate verified state-road ownership for the wallboard. A road warning does not necessarily mean full closure. Water notices depend on verified official public coverage and remain listed until an official lift/replacement is verified. Cross-check [QLDTraffic](https://qldtraffic.qld.gov.au/) or the responsible local provider; do not assume an old or missing notice is an all-clear.
+
 
 ## Report a persistent problem
 
@@ -117,6 +118,8 @@ Capture the following before contacting the Q-SCOPE maintainer through your norm
 
 **Useful links:** [Full operator guide](OPERATOR_GUIDE_CURRENT.md) · [Map](https://blakesmith-intel.github.io/Q-Scope/) · [Wallboard](https://blakesmith-intel.github.io/Q-Scope/dashboard.html) · [BoM](https://www.bom.gov.au/) · [QLDTraffic](https://qldtraffic.qld.gov.au/).
 
+## Recent operational refinements
+
 ### Why does the transport tile alternate, or show a service as unverified?
 The existing road closure tile alternates with regional rail cancellations and MSQ warnings/port closures every 15 seconds. Multiple records page on successive visits; the map List buttons show all items, including those awaiting location verification. Only confirmed no-alternative incident-related rail cancellations and MSQ formal warning levels or explicit port closures qualify. Rail and maritime are retrieved centrally every ten minutes, with independent fallback. A fresh complete empty result displays “No current cancellations” or “No current warnings”; a failed check or data older than 20 minutes is unverified, not zero. Aviation is excluded pending approval.
 
@@ -124,10 +127,32 @@ The existing road closure tile alternates with regional rail cancellations and M
 
 Both rainfall HTML reports are Queensland-only. The verified station ID and coordinates must match the state-jurisdiction register. Interstate and location-unverified stations remain available to monitor but are omitted from exported operational reports. The report displays exclusion counts. The Rare dashboard reports the verified catchment of the highest rainfall gauge for each period; unavailable catchments are not guessed.
 
-The flood gauge dashboard omits below-minor, unverified and stale stations from the chart. Source health is shown separately; this does not change map or gauge monitoring.
+The flood gauge dashboard omits ordinary below-minor, unverified and stale stations from both the chart and ranking; qualifying verified crossing or rapid-rise/elevated signals can still be shown below minor. Source health is shown separately; this does not change map or gauge monitoring.
 
 ### How does the combined top-ten rainfall view work?
 
-The third Rain Gauges page ranks the highest ten current positive since-9-am AEST totals across BoM and the reviewed AIMS stations. Every row identifies its source; the quantities are independent measurements, never summed. Unverified/interstate BoM locations and stale/incomplete period readings are left out. A partial or unavailable source is flagged rather than treated as zero rainfall; existing source-specific pages remain available.
+The third Rain Gauges page ranks the highest ten current positive since-9-am AEST totals across BoM and the reviewed AIMS stations. Every row identifies its network (Land/coastal = BoM; Marine = AIMS); the quantities are independent measurements, never summed or averaged. Positive totals rank greatest first (including below 50 mm), with ties by name then source-qualified station ID. Unverified/interstate BoM locations and stale/incomplete period readings are left out. A partial or unavailable source is flagged rather than treated as zero rainfall; existing source-specific pages remain available.
 
-**Why has the cyclone summary changed to a tropical cyclone outlook?** When current Queensland advice is verified clear, Q-SCOPE displays the official BoM Days ahead outlook for Queensland-relevant systems. Each daily column is the higher of two consecutive published 12-hour probabilities, not the probability of Queensland impact. Date ranges identify pairs crossing midnight; colours match the BoM table. Active or retained advice takes precedence immediately on the existing source check. If outlook retrieval fails, last verified recent data is labelled delayed; an unverified or expired outlook is not treated as all-clear.
+### Why might the cyclone tile show an outlook, or no current warnings without one?
+
+When Queensland advice is independently confirmed clear, Q-SCOPE attempts to show the official BoM Days ahead outlook for relevant systems. Seven columns take the higher of each pair of original 12-hour intensity probabilities; date ranges identify pairs crossing midnight AEST, and colours match the BoM table. An asterisk means one half-day is missing; a dash is not zero. These are not Queensland impact probabilities. Current or retained advice takes priority. Live outlook retrieval is not guaranteed; if it cannot be verified, the tile falls back to ordinary advice status with outlook unavailable, or a recent retained outlook labelled delayed. No current cyclone advice is not a forecast of no cyclone development. Consult the official BoM outlook and forecasters.
+
+### Why is the Flood Gauges Top 10 not sorted by the tallest river height?
+
+It is a severity-first list, not a statewide ranking of raw heights. First exclude stale, unverified and ordinary below-minor gauges; a verified crossing or rapid-rise/elevated signal can still qualify. Sort Major → Moderate → Minor → Crossing reached → Rapid rise/elevated. Within each stage use the metres above that gauge's own verified local threshold (greatest first, missing threshold last); crossing-only uses its published crossing level. Rapid rise/elevated uses the greatest verified positive rise rate, if available. Equal rankings sort by gauge name then station ID, and the first ten are displayed. For example, 8.50 m against a local major threshold of 6.00 m (2.50 m over) outranks 12.00 m against a threshold of 11.00 m (1.00 m over); both outrank a Moderate gauge. Absolute river heights do not share a common datum.
+
+### What do the flood arrows and catchment mean?
+
+The height is the station's current measured level in metres; ↑ means rising, ↓ falling, and — steady or tendency unavailable (row detail distinguishes these). The arrow alone does not determine rank. The catchment is the source basin, or Catchment unavailable if absent. The summary and list alternate every 15 seconds; both use the same observations and source footer with the normal ten-minute check. Fewer than ten qualifying gauges yields fewer rows; incomplete coverage is not all-clear. Flood warning bulletins, measured flood stages and actual road closures are separate things.
+
+### Why is an initial flood warning shown under General or a named severity?
+
+Initial means first issue, not minor. Initial Major/Moderate/Minor flood warnings are counted in the named severity; if no severity is stated, General. Flood Watch stays separate; multiple levels in one title use the highest. One distinct bulletin counts once; exact integers replace ambiguous plus signs. NSW-only and other interstate-only bulletins are omitted; joint Queensland warnings remain eligible. Final/official cancelled warnings are removed. Source check problems appear as coverage qualifications rather than extra warnings or a false nil.
+
+### Why do Land & coastal and Marine observations have different labels or wind colours?
+
+Land & coastal refers to the BoM weather-station network; Marine to AIMS complementary reef, island and coastal monitoring. They are network names, not an exclusive land/sea classification. The labels are consistent across map, reports and dashboard, while provider and source attribution remain visible. Yellow is sustained gale (verified mean 63–88 km/h); orange is damaging gust (90–124 km/h); red destructive gust (at least 125 km/h) or the existing destructive mean band (at least 89 km/h). Colour uses the value actually displayed: BoM daily maximum gust since midnight AEST, or the AIMS current ten-minute mean. Below-threshold values and zero counts are neutral. These are measured observations, not warning categories.
+
+### Why do multiple severe-weather hazards appear together?
+
+All supported hazards explicitly named in the matching edition of the official BoM title/phenomena summary are shown, including heavy rainfall and destructive winds together if both are stated. Q-SCOPE does not select only the first hazard or infer hazards from polygons or narrative. If the matching header is unavailable, consult the official bulletin. The Southern Hemisphere cyclone symbol uses a clockwise spiral.
