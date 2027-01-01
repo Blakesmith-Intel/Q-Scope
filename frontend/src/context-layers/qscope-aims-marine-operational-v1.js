@@ -1,13 +1,13 @@
 import {AIMS_REFRESH_MS,fetchAimsMarine,aimsReading,aimsCompass,summariseAims} from "./qscope-aims-marine-observations-v1.js";
-import {windSeverity,windDisplay} from "./qscope-bom-wind-observation-model-v1.js";
+import {windSeverity,windDisplay,windReadingColour} from "./qscope-bom-wind-observation-model-v1.js?v=20270101-wind-colours-v1";
 const $=id=>document.getElementById(id);
 const time=utc=>new Date(utc).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",
  day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false})+" AEST";
 const readingText=(r,unit,digits=1)=>r?r.value.toFixed(digits)+" "+unit+" · "+time(r.observedUtc)+(r.flag==="Probably Good"?" · Probably good":""):"Unavailable / stale";
 function marker(station,now){
  const r=aimsReading(station,"wind",now),colour=r?(windSeverity(null,r.value)==="below"?"#35dfd0":windDisplay[windSeverity(null,r.value)].colour):"#81939f";
- const value=r?Math.round(r.value):"—";
- const svg='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="42" viewBox="0 0 100 42"><rect x="2" y="2" width="96" height="38" rx="9" fill="#102430" stroke="'+colour+'" stroke-width="2"/><text x="27" y="18" text-anchor="middle" fill="'+colour+'" font-size="11" font-weight="bold" font-family="Arial">AIMS</text><text x="74" y="20" text-anchor="middle" fill="white" font-size="18" font-weight="bold" font-family="Arial">'+value+'</text><text x="50" y="32" text-anchor="middle" fill="white" font-size="9" font-family="Arial">10m mean km/h</text></svg>';
+ const value=r?Math.round(r.value):"—",valueColour=windReadingColour(r?.value,"mean")||"white";
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="42" viewBox="0 0 100 42"><rect x="2" y="2" width="96" height="38" rx="9" fill="#102430" stroke="'+colour+'" stroke-width="2"/><text x="27" y="18" text-anchor="middle" fill="'+colour+'" font-size="11" font-weight="bold" font-family="Arial">AIMS</text><text x="74" y="20" text-anchor="middle" fill="'+valueColour+'" font-size="18" font-weight="bold" font-family="Arial">'+value+'</text><text x="50" y="32" text-anchor="middle" fill="white" font-size="9" font-family="Arial">10m mean km/h</text></svg>';
  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
 }
 export function initialiseAimsMarine({viewer,CesiumRef=globalThis.Cesium,fetchImpl=globalThis.fetch,now=()=>Date.now()}={}){
