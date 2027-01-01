@@ -348,3 +348,33 @@
 #cycloneOutlookPager[data-visible="false"]{display:none}
 @media(min-width:1280px) and (max-height:820px){#cycloneOutlookRows{gap:.22em}.outlook-system{font-size:11px}.outlook-method{font-size:.63em}.outlook-disclaimer{font-size:.67em}}
 @media(max-width:1279px){#cycloneOutlookRows{overflow:visible;flex:auto}.outlook-system{font-size:13px}}
+
+/* A second complete flood face: same source/footer and shared 15s phase. */
+#floods .flood-page{display:flex;flex-direction:column;gap:.35em;flex:1;min-height:0;min-width:0}
+#floods .flood-page[hidden]{display:none}
+#floodTopPage .flood-top-heading{font-size:.85em;line-height:1.12;margin:0;text-align:center;font-weight:700;color:#d4f4f6;flex:none}
+#floodTopPage .flood-top-rows{list-style:none;margin:0;padding:0;display:grid;gap:2px;align-content:stretch;grid-auto-rows:minmax(min-content,1fr);flex:1;min-height:0}
+#floodTopPage .flood-top-rows:empty{display:none}
+#floodTopPage li{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) max-content 1em;align-items:center;gap:.32em;min-width:0;min-height:0;padding:.11em .28em;border-left:3px solid var(--stage);border-radius:3px;background:#123544;font-size:.82em;line-height:1.1}
+#floodTopPage li:nth-child(even){background:#102d3a}
+#floodTopPage li[data-severity="major"]{--stage:#ff7878}
+#floodTopPage li[data-severity="moderate"]{--stage:#ffd43b}
+#floodTopPage li[data-severity="minor"]{--stage:#63da94}
+#floodTopPage li[data-severity="crossing"]{--stage:#f5a21b}
+#floodTopPage li[data-severity="rapid-rise"]{--stage:#79b5ff}
+#floodTopPage .flood-top-name,#floodTopPage .flood-top-catchment{min-width:0;overflow-wrap:anywhere}
+#floodTopPage .flood-top-name{font-weight:650}
+#floodTopPage .flood-top-catchment{color:#bad6de;font-size:.86em}
+#floodTopPage .flood-top-height{color:var(--stage);white-space:nowrap;text-align:right}
+#floodTopPage .flood-top-tendency{text-align:center;font-size:1.12em;line-height:1}
+#floodTopEmpty{text-align:center;margin:auto 0}
+@media(min-width:1280px) and (min-height:620px){
+ #floods .body{container-type:size;container-name:flood-body}
+ #floodTopPage{font-size:clamp(10px,min(1em,6.2cqh),24px)}
+ #floodTopPage li{font-size:clamp(10px,min(.86em,6.3cqh),20px)}
+}
+@container flood-body (max-height:225px){
+ #floodTopPage .flood-top-rows{gap:1px}
+ #floodTopPage li{padding:.08em .22em}
+ #floodTopPage .flood-top-name,#floodTopPage .flood-top-catchment{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+}
