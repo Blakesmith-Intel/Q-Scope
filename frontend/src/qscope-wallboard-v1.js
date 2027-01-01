@@ -18,7 +18,7 @@ import {AIMS_REFRESH_MS,fetchAimsMarine,summariseAims} from "./context-layers/qs
 import {AIMS_RAIN_REFRESH_MS,fetchAimsRainfall,summariseAimsRain} from "./context-layers/qscope-aims-rainfall-v1.js";
 import {isVerifiedActiveBomWarning,isSourceMatchedOfficialWarningPolygon,officialWarningRefreshInterval,hasNewOfficialBoMWarningEdition,WARNING_EDITION_POLL_MS,WARNING_EDITION_RETRY_MS} from "./context-layers/bom-warning-operational-v1.js?v=20261120-warning-transition-v1";
 import {fetchLiveCycloneSnapshot,cycloneSystemRows} from "./qscope-cyclone-operational-v1.js?v=20261227-track-revision-v1-ldmg-identity-v1";
-import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,combinedRainfallTopTen,aepPeakCatchment,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20270101-current-flood-signals-aep-catchment-v1-combined-rain-top10-v1";
+import {summarisePower,powerLgaDisplay,summariseRoads,summariseFloods,wallboardFloodHealth,summariseRain,combinedRainfallTopTen,aepPeakCatchment,summariseWind,formatCountdown} from "./qscope-wallboard-model-v1.js?v=20270101-current-flood-signals-aep-catchment-v1-combined-rain-top10-v1-flood-top10-v1";
 
 import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPanelMessage,activationDisplayGroups} from "./qscope-sdcc-activation-v1.js?v=20261228-sdcc-posture-v4";
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1-destructive-winds-v1";
@@ -132,7 +132,7 @@ async function execute(t){
 function tick(){
  const at=now();
  const phase=rotationClock.tick();
- warningDeck.tick();presentHazards(phase,{animate:true});showPowerPage(phase);showWindPage(phase);showRainPage(phase);showTransportPage(phase);
+ warningDeck.tick();presentHazards(phase,{animate:true});showPowerPage(phase);showWindPage(phase);showRainPage(phase);showFloodPage(phase);showTransportPage(phase);
  if(rainData&&rainRenderedDay!==rainfallReportingStart(at))renderRain();
  if(rainTopDay!==rainfallReportingStart(at))renderCombinedRain();
  set("boardClock",new Date(at).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour12:false}));
@@ -533,14 +533,43 @@ task("winds",WIND_OBS_REFRESH_MS,["windStatus"],async()=>{
 },()=>{windData=null;unavailable(["windStatus"],clearWind,"BoM observed winds unavailable");});
 
 let catalogue=null,catalogueAt=0,floodStatus=null,floodLayer;
+let floodPage=-1;
+function showFloodPage(phase){
+ const next=phase%2;if(next===floodPage)return;
+ const first=floodPage<0;floodPage=next;
+ const swap=()=>{
+  $("floodSummaryPage").hidden=next!==0;$("floodTopPage").hidden=next!==1;
+  // Recheck reading freshness at presentation time without polling or
+  // changing the health/footer of the existing source.
+  if(floodLayer?.lastLoadedAt){
+   const model=summariseFloods(floodLayer.sourceFeatures,floodLayer.features,catalogue,now());
+   renderFloodTop(model,wallboardFloodHealth(floodStatus??{},floodLayer.crossingCoverage??{},model));
+  }
+ };
+ if(first)swap();else fadeBody("floods",swap);
+}
+const floodStageLabels={major:"Major",moderate:"Moderate",minor:"Minor",crossing:"Crossing reached","rapid-rise":"Rapid rise / elevated"};
+function renderFloodTop(model,status){
+ const arrows={rising:"↑",falling:"↓",steady:"—",unknown:"—"};
+ $("floodTopRows").replaceChildren(...model.top.map(r=>{
+  const li=el("li"),name=el("span",r.name,"flood-top-name"),catchment=el("span",r.catchment,"flood-top-catchment"),height=el("b",r.height.toFixed(2)+" m","flood-top-height"),arrow=el("b",arrows[r.tendency],"flood-top-tendency");
+  li.dataset.severity=r.severity;arrow.setAttribute("aria-label",r.tendency==="unknown"?"Tendency unavailable":r.tendency);
+  li.title=r.name+" · "+r.catchment+" · "+floodStageLabels[r.severity]+" · "+height.textContent+" · "+(r.tendency==="unknown"?"Tendency unavailable":r.tendency)+" · observed "+stamp(r.observedAt);
+  li.setAttribute("aria-label",li.title);
+  li.append(name,catchment,height,arrow);return li;
+ }));
+ const empty=$("floodTopEmpty");empty.hidden=!!model.top.length;
+ if(!model.top.length)empty.textContent=status.kind==="ok"?"No current qualifying flood gauges":"No current verified flood gauges · coverage incomplete";
+}
 function renderFlood(){
  if(!floodLayer?.lastLoadedAt)return;
- const s=summariseFloods(floodLayer.sourceFeatures,floodLayer.features,catalogue);
+ const s=summariseFloods(floodLayer.sourceFeatures,floodLayer.features,catalogue,now());
  pie("floodPie","floodLegend",s.rows);
  if(!s.notable)$("floodPie").setAttribute("aria-label","No current verified flood signals");
  set("floodTotal",fmt(s.notable)+" current flood signals · "+fmt(s.crossings)+" crossings reached");
  const cov=floodLayer.crossingCoverage;
  const state=wallboardFloodHealth(floodStatus??{},cov??{},s);
+ renderFloodTop(s,state);
  health("floodStatus",state.kind,state.message,floodLayer.lastLoadedAt);
 }
 floodLayer=createRiverGaugeLayer({onUpdate:()=>renderFlood(),onStatus:s=>{if(s.kind!=="loading"){floodStatus=s;renderFlood();}}});
@@ -556,7 +585,7 @@ task("flood",DEFAULT_RIVER_GAUGE_REFRESH_MS,["floodStatus"],async()=>{
  // Same existing flood engine, history budget and persistent station caches.
  floodLayer.enableBackgroundHistoryChecks();
  await Promise.all([floodLayer.refresh(),getCrossings()]);renderFlood();
-},()=>{if(!floodLayer.lastLoadedAt){pie("floodPie","floodLegend",[]);set("floodTotal","No verified flood data");}health("floodStatus","error","BoM river observations unavailable",floodLayer.lastLoadedAt);});
+},()=>{floodStatus={kind:"error"};if(!floodLayer.lastLoadedAt){set("floodTopEmpty","BoM river observations unavailable");pie("floodPie","floodLegend",[]);set("floodTotal","No verified flood data");}health("floodStatus","error","BoM river observations unavailable",floodLayer.lastLoadedAt);});
 
 const codes=[["IDQ21033","Regional thunderstorms"],["IDQ21035","Detailed SEQ thunderstorms"],["IDQ21037","Severe weather 1"],["IDQ21038","Severe weather 2"]];
 const active=p=>["active","geometry-unavailable","listed-active"].includes(p?.status);
@@ -762,7 +791,7 @@ task("flood-warnings",FLOOD_WARNING_REFRESH_MS,["floodWarningStatus"],async(t)=>
  renderFloodWarnings();
 },renderFloodWarnings);
 const cycloneExpiryTimer=setInterval(()=>{if(cycloneData)renderCyclones();renderFloodWarnings();},15000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();else for(const id of ["power","warnings","cyclones","winds","rain","roads"])cancelWallboardFade($(id));});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();else for(const id of ["power","warnings","cyclones","winds","rain","floods","roads"])cancelWallboardFade($(id));});
 const clock=setInterval(tick,1000);
 window.addEventListener("pagehide",()=>{clearInterval(clock);clearInterval(cycloneExpiryTimer);floodLayer.stop();},{once:true});
 tick();

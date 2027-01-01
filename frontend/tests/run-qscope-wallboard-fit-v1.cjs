@@ -85,5 +85,25 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('assert/s
   assert.deepEqual(result.clipped,[],`Rain clipping at ${width}×${height}`);
   assert(result.scrollHeight<=result.height+1,`Rain scroll at ${width}×${height}`);
  }
+ // All ten flood rows fit inside the existing body at wall and mobile sizes.
+ await page.evaluate(()=>{
+  document.getElementById("floodSummaryPage").hidden=true;
+  document.getElementById("floodTopPage").hidden=false;
+  document.getElementById("floodTopEmpty").hidden=true;
+  const names=["Cooper Creek at Windorah","Condamine River at Chinchilla Weir","Burdekin River at Sellheim","Fitzroy River at Rockhampton","South Johnstone at Central Mill","Kolan River at Bucca Weir","Burnett River at Gayndah","Mary River at Miva","Albert River at Wolffdene","Logan River at Maclean Bridge"];
+  const basins=["Cooper Creek","Condamine–Balonne","Burdekin","Fitzroy","Johnstone","Kolan","Burnett","Mary","Logan–Albert","Logan–Albert"];
+  document.getElementById("floodTopRows").innerHTML=names.map((n,i)=>'<li data-severity="'+["major","moderate","minor","crossing","rapid-rise"][Math.floor(i/2)]+'"><span class="flood-top-name">'+n+'</span><span class="flood-top-catchment">'+basins[i]+'</span><b class="flood-top-height">12.34 m</b><b class="flood-top-tendency">↑</b></li>').join("");
+ });
+ for(const [width,height] of [[1920,1080],[1363,768],[1280,720],[2560,1440],[390,844],[1280,620],[1920,800],[1920,720],[3840,2160]]){
+  await page.setViewportSize({width,height});
+  const outcome=await page.evaluate(()=>{
+   const body=document.querySelector("#floods .body"),b=body.getBoundingClientRect(),rows=[...document.querySelectorAll("#floodTopRows li")];
+   const clipped=rows.flatMap(r=>[r,...r.children]).filter(e=>{const r=e.getBoundingClientRect();return r.top<b.top-1||r.bottom>b.bottom+1||r.left<b.left-1||r.right>b.right+1||((e.matches("b")||e.matches("li"))&&e.scrollWidth>e.clientWidth+1)}).map(e=>e.textContent);
+   const overlaps=rows.flatMap(r=>[...r.children].filter(e=>{const a=e.getBoundingClientRect(),z=r.getBoundingClientRect();return a.top<z.top-1||a.bottom>z.bottom+1}).map(e=>e.textContent));
+   return {rows:rows.length,clipped,overlaps,bodyHeight:body.clientHeight,scrollHeight:body.scrollHeight};
+  });
+  console.log("Flood Top 10 fit",width,height,JSON.stringify(outcome));
+  assert.equal(outcome.rows,10);assert.deepEqual(outcome.clipped,[]);assert.deepEqual(outcome.overlaps,[]);assert(outcome.scrollHeight<=outcome.bodyHeight+1);
+ }
  await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

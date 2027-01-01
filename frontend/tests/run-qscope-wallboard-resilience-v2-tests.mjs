@@ -205,3 +205,32 @@ weatherDeck.set(weatherRecords,'No warnings');assert.equal(activeId,weatherIds[3
 checkPhase(120000,8);
 delete globalThis.ResizeObserver;delete globalThis.window;
 console.log('PASS shared 15-second wallboard phase, asynchronous warning loads/reissues, resizing, cancellations and suspension');
+
+// Flood ranking is severity-first, with local gauge datum and the exact
+// station threshold; raw metres never rank one station above another.
+const {summariseFloods}=await import('../src/qscope-wallboard-model-v1.js');
+const station=(id,name,height,stage,extra={})=>({id,properties:{name,state:"QLD",basin:"Test River",STORMTRACKER_OFFICIAL_OBSERVED_AT:now,STORMTRACKER_HEIGHT_METRES:height,STORMTRACKER_FLOOD_CLASS:stage,...extra}});
+const floodFixture=[
+ station("bom:029001","High gauge datum",11.1,"major"),
+ station("bom:029005","Greater exceedance",6,"major",{STORMTRACKER_TENDENCY:"rising"}),
+ station("bom:029027","Moderate higher reading",13,"moderate",{STORMTRACKER_TENDENCY:"falling"}),
+ station("bom:029007","Minor",3.2,"minor",{STORMTRACKER_TENDENCY:"steady"}),
+ station("bom:029013","Crossing",4,"below-minor",{STORMTRACKER_PLOT_CROSSING:{type:"B",heightMetres:3.5}}),
+ station("bom:029023","Fast rise",1,"below-minor",{STORMTRACKER_DISPLAY_STATE:"rapid-rise",STORMTRACKER_RAPID_RISE:true,STORMTRACKER_RISE_RATE_M_PER_H:.9}),
+ station("bom:029031","Slower rise",1,"below-minor",{STORMTRACKER_DISPLAY_STATE:"rapid-rise",STORMTRACKER_RAPID_RISE:true,STORMTRACKER_RISE_RATE_M_PER_H:.5}),
+ station("bom:029032","Below minor",8,"below-minor"),
+ station("bom:029037","Stale",20,"major",{STORMTRACKER_OFFICIAL_OBSERVED_AT:now-24*3600000}),
+ station("bom:029038","Unverified",20,"major",{STORMTRACKER_CLASSIFICATION_UNVERIFIED:true}),
+ station("bom:029045","Interstate",20,"major",{state:"NSW"}),
+ station("bom:029054","Datum conflict",20,"major",{STORMTRACKER_DISPLAY_STATE:"unverified"}),
+ station("bom:029075","Missing tendency",4.1,"minor",{basin:""}),
+];
+const rankedFlood=summariseFloods(floodFixture,[...floodFixture.slice(4,7),floodFixture[1]],null,now);
+assert.deepEqual(rankedFlood.top.map(r=>r.name),["Greater exceedance","High gauge datum","Moderate higher reading","Minor","Missing tendency","Crossing","Fast rise","Slower rise"]);
+assert.equal(rankedFlood.top[0].height,6);assert.equal(rankedFlood.top[0].exceedance,2);
+assert.equal(rankedFlood.top[0].catchment,"Test River");assert.equal(rankedFlood.top[4].catchment,"Catchment unavailable");
+assert.deepEqual(rankedFlood.top.slice(0,4).map(r=>r.tendency),["rising","unknown","falling","steady"]);
+const extras=Array.from({length:15},(_,i)=>station("awrc:fixture-"+i,"Extra "+i,2,"minor"));
+assert.equal(summariseFloods([...floodFixture,...extras],floodFixture.slice(4,7),null,now).top.length,10);
+assert.equal(summariseFloods(floodFixture,floodFixture.slice(4,7),null,now+24*3600000).top.length,0);
+console.log("PASS flood top ten: severity before local threshold exceedance, catchment/tendency, dedupe, cross-border exclusion, verified current signals and cap");
