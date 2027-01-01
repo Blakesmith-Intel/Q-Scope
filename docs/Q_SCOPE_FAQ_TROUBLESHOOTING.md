@@ -125,3 +125,7 @@ The existing road closure tile alternates with regional rail cancellations and M
 Both rainfall HTML reports are Queensland-only. The verified station ID and coordinates must match the state-jurisdiction register. Interstate and location-unverified stations remain available to monitor but are omitted from exported operational reports. The report displays exclusion counts. The Rare dashboard reports the verified catchment of the highest rainfall gauge for each period; unavailable catchments are not guessed.
 
 The flood gauge dashboard omits below-minor, unverified and stale stations from the chart. Source health is shown separately; this does not change map or gauge monitoring.
+
+### How does the combined top-ten rainfall view work?
+
+The third Rain Gauges page ranks the highest ten current positive since-9-am AEST totals across BoM and the reviewed AIMS stations. Every row identifies its source; the quantities are independent measurements, never summed. Unverified/interstate BoM locations and stale/incomplete period readings are left out. A partial or unavailable source is flagged rather than treated as zero rainfall; existing source-specific pages remain available.

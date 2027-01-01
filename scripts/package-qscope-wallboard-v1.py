@@ -7,7 +7,7 @@ import sys
 
 site=Path("_site")
 front=Path("frontend")
-for name in ("dashboard.html","src/qscope-wallboard-v1.css","src/qscope-wallboard-v1.js","src/context-layers/qscope-transport-model-v1.js","src/context-layers/qscope-transport-reference-v1.js","src/qscope-wallboard-model-v1.js","src/qscope-sdcc-activation-v1.js","src/qscope-wallboard-warning-details-v1.js","src/qscope-wallboard-motion-v1.js","src/qscope-wallboard-flood-warning-v1.js","src/context-layers/qscope-flood-current-v1.js","src/qscope-cyclone-operational-v1.js","src/internal-cyclone-feed-v1.js","src/official-cyclone-track-contract-v1.js","src/context-layers/qscope-ldmg-identity-v1.js","src/context-layers/rainfall-rare-table-v1.js","src/context-layers/rainfall-rare-consumers-v1.js","src/context-layers/rainfall-rare-catalogue-v1.js","src/context-layers/rainfall-rare-report-export-v1.js","src/context-layers/rainfall-catchment-v1.js"):
+for name in ("dashboard.html","src/qscope-wallboard-v1.css","src/qscope-wallboard-v1.js","src/context-layers/qscope-transport-model-v1.js","src/context-layers/qscope-transport-reference-v1.js","src/qscope-wallboard-model-v1.js","src/qscope-sdcc-activation-v1.js","src/qscope-wallboard-warning-details-v1.js","src/qscope-wallboard-motion-v1.js","src/qscope-wallboard-flood-warning-v1.js","src/context-layers/qscope-flood-current-v1.js","src/qscope-cyclone-operational-v1.js","src/internal-cyclone-feed-v1.js","src/official-cyclone-track-contract-v1.js","src/context-layers/qscope-ldmg-identity-v1.js","src/context-layers/rainfall-rare-table-v1.js","src/context-layers/rainfall-rare-consumers-v1.js","src/context-layers/rainfall-rare-catalogue-v1.js","src/context-layers/rainfall-rare-report-export-v1.js","src/context-layers/rainfall-catchment-v1.js","src/context-layers/rainfall-ses-region-v1.js"):
     dest=site/name
     dest.parent.mkdir(parents=True,exist_ok=True)
     copy2(front/name,dest)
@@ -22,7 +22,7 @@ assert activation.count('id="ddmgActivations"')==1 and activation.count('id="ldm
 assert activation.count('</section>')==2 and activation.rstrip().endswith('<section class="panel"')
 assert html.count('id="warningProductSlots"')==1
 assert html.count('class="aep-plot"')==2
-for ident in ("powerProviderPage","powerLgaPage","powerPager","powerLgaEmpty","windBomPage","windAimsPage","windPager","aimsStatus","rainBomPage","rainAimsPage","aimsRainStatus","hazardHeading","hazardBody","floodWarningRows","floodWarningPager","floodWarningStatus"):
+for ident in ("powerProviderPage","powerLgaPage","powerPager","powerLgaEmpty","windBomPage","windAimsPage","windPager","aimsStatus","rainBomPage","rainAimsPage","rainTopPage","rainTopRows","rainTopStatus","aimsRainStatus","hazardHeading","hazardBody","floodWarningRows","floodWarningPager","floodWarningStatus"):
     assert html.count('id="'+ident+'"')==1
 assert 'aepDropClip' in html and 'australian-states' in html
 for ident in ("aepPie","aepLegend","aepTotal","aepHourPie","aepHourLegend","aepHourTotal","aepHourPeak","aepHourCoverage","aepDayPeak","aepDayCoverage"):

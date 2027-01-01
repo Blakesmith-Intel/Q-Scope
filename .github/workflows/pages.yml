@@ -640,6 +640,11 @@ jobs:
                grep -Fq 'Next refresh' <<< "$board_js" &&
                grep -Fq 'formatCountdown(t.next,at)' <<< "$board_js" &&
                grep -Fq '.countdown' <<< "$board_css" &&
+               grep -Fq 'id="rainTopPage"' <<< "$board_html" &&
+               grep -Fq 'id="rainTopRows"' <<< "$board_html" &&
+               grep -Fq 'id="rainTopStatus"' <<< "$board_html" &&
+               grep -Fq 'combinedRainfallTopTen(rainData,aimsRainData,rainRegionRegistry,at)' <<< "$board_js" &&
+               grep -Fq 'export function combinedRainfallTopTen' <<< "$board_model" &&
                grep -Fq 'id="aepHourPie"' <<< "$board_html" &&
                grep -Fq 'id="aepHourCoverage"' <<< "$board_html" &&
                grep -Fq 'id="aepDayPeak"' <<< "$board_html" &&
