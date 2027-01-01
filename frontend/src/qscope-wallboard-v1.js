@@ -388,8 +388,9 @@ function renderCombinedRain(){
  const at=now();rainTopDay=rainfallReportingStart(at);
  const m=combinedRainfallTopTen(rainData,aimsRainData,rainRegionRegistry,at);
  $("rainTopRows").replaceChildren(...m.rows.map(r=>{
-  const li=el("li"),name=el("span",r.name,"rain-top-name"),source=el("span",r.source,"rain-top-source"),amount=el("b",r.mm.toFixed(1)+" mm","rain-top-amount");
+  const li=el("li"),name=el("span",r.name,"rain-top-name"),source=el("span",r.source==="BoM"?"Land/coastal":"Marine","rain-top-source"),amount=el("b",r.mm.toFixed(1)+" mm","rain-top-amount");
   li.dataset.band=r.mm>=100?"heavy":r.mm>=50?"notable":"normal";
+  source.title=r.source;source.setAttribute("aria-label",(r.source==="BoM"?"Land & coastal":"Marine")+" observations · "+r.source);
   li.title=r.source+" · "+r.name+" · "+(r.source==="BoM"?"map issued ":"observed ")+stamp(Date.parse(r.time));
   li.append(name,source,amount);return li;
  }));
@@ -410,7 +411,7 @@ function renderAimsRain(){
  metrics("aimsRainRows",[["Since 9 am / hourly coverage",s.dayCount+"/"+s.total+" · "+s.hourCount+"/"+s.total]]);
  const unavailable=!s.dayCount&&!s.hourCount;
  health("aimsRainStatus",unavailable?"error":s.dayCount===s.total&&s.hourCount===s.total?"ok":"warning",
-  "AIMS station tables · "+(unavailable?"No verified current rainfall":s.failed?s.failed+" station requests unavailable":"QC'd source accumulations"),aimsRainAt);
+  "AIMS marine station tables · "+(unavailable?"No verified current rainfall":s.failed?s.failed+" station requests unavailable":"Quality-checked station totals"),aimsRainAt);
  renderCombinedRain();
 }
 task("aims-rain",AIMS_RAIN_REFRESH_MS,["aimsRainStatus"],async()=>{
@@ -466,13 +467,13 @@ function renderRain(){
  set("aepHourCoverage",aepPeakCatchment(h,rainBasinRegistry));
  set("aepHourTotal",rareCallout(h));
  const partial=s.failed||s.stale||!s.total;
- health("rainStatus",partial?"warning":"ok",partial?"Partial coverage / stale values excluded":"BoM network · includes border gauges",rainAt);
+ health("rainStatus",partial?"warning":"ok",partial?"BoM · partial coverage / stale values excluded":"BoM network · includes border gauges",rainAt);
  const aepPartial=partial||s.hourly.stale||!s.hourly.total;
  const missingRare=s.unverified||s.hourly.unverified;
  const referenceGaps=unverifiedApprovedRareLocations(rareCatalogue.grid);
  $("aepStatus").title=referenceGaps.length?"Unverified Rare reference locations: "+referenceGaps.map(g=>g.name+" ("+g.id+")").join(", "):"All approved reference exceptions resolved";
  health("aepStatus",aepPartial||missingRare||referenceGaps.length?"warning":"ok",
-  [aepPartial?"Partial coverage / stale values excluded":"BoM Rare depths · longer row since 9 am",
+  [aepPartial?"BoM Rare · partial coverage / stale values excluded":"BoM Rare depths · land/coastal · longer row since 9 am",
    referenceGaps.length?referenceGaps.length+" reference cells unverified":missingRare?"Some wet gauges unrated":""].filter(Boolean).join(" · "),rainAt);
 }
 task("rain",SIGNIFICANT_RAINFALL_REFRESH_MS,["rainStatus","aepStatus"],async()=>{
@@ -480,7 +481,7 @@ task("rain",SIGNIFICANT_RAINFALL_REFRESH_MS,["rainStatus","aepStatus"],async()=>
  const [data]=await Promise.all([json(SIGNIFICANT_RAINFALL_RELAY),rareCatalogue.refresh()]);
  if(data?.format!=="StormTrackerSignificantRainfallV1"||!["since9am","last24Hours","lastHour"].every(k=>Array.isArray(data.observations?.[k])))throw Error("Invalid rainfall source");
  rainData=validatedRainfallPayload(data,rainData);rainAt=now();renderRain();renderCombinedRain();
-},()=>{rainData=null;unavailable(["rainStatus","aepStatus"],clearRain,"BoM rainfall source unavailable");renderCombinedRain();});
+},()=>{rainData=null;unavailable(["rainStatus","aepStatus"],clearRain,"Land & coastal rainfall unavailable · BoM");renderCombinedRain();});
 
 // Rotate only within the existing tile; weather sources and health stay independent.
 let windPage=-1,aimsData=null,aimsAt=0,aimsFailed=false;
@@ -490,7 +491,7 @@ function showWindPage(phase){
  const swap=()=>{$("windBomPage").hidden=page!==0;$("windAimsPage").hidden=page!==1;
   $("windStatus").hidden=page!==0;$("aimsStatus").hidden=page!==1;
   $("winds").dataset.stale=(page===0?$("windStatus"):$("aimsStatus")).dataset.stale??"false";
-  set("windPager",page===0?"BoM surface winds · 1 / 2":"AIMS marine observations · 2 / 2");
+  set("windPager",page===0?"Land & coastal observations · 1 / 2":"Marine observations · 2 / 2");
   if(page===1&&aimsData)renderAims();};
  if(first)swap();else fadeBody("winds",swap);
 }
@@ -524,13 +525,13 @@ function renderWind(){
  set("windStation",s.peak?s.peak.name+" · "+(s.peak.todayMaximumGustUtc&&Number.isFinite(Date.parse(s.peak.todayMaximumGustUtc))?
   "peak at "+time(Date.parse(s.peak.todayMaximumGustUtc)):"peak time unavailable"):"No verified peak reported");
  metrics("windRows",[["Qualifying stations",fmt(s.qualifying)],["Destructive",fmt(s.counts.destructive),windCountColour("destructive",s.counts.destructive)],["Damaging",fmt(s.counts.damaging),windCountColour("damaging",s.counts.damaging)],["Sustained gale",fmt(s.counts.gale),windCountColour("gale",s.counts.gale)]]);
- health("windStatus",s.total?"ok":"warning",s.total?fmt(s.total)+" current stations · measured values, not forecasts":"No current station measurements",windAt);
+ health("windStatus",s.total?"ok":"warning",s.total?"BoM · "+fmt(s.total)+" current stations · measured, not forecasts":"BoM · no current station measurements",windAt);
 }
 task("winds",WIND_OBS_REFRESH_MS,["windStatus"],async()=>{
  const data=await json(WIND_OBSERVATION_RELAY,24000);
  if(data?.format!=="QScopeBoMWindObservationsV1"||!Array.isArray(data.observations))throw Error("Invalid wind product");
  windData=data.observations;windAt=now();renderWind();
-},()=>{windData=null;unavailable(["windStatus"],clearWind,"BoM observed winds unavailable");});
+},()=>{windData=null;unavailable(["windStatus"],clearWind,"Land & coastal wind unavailable · BoM");});
 
 let catalogue=null,catalogueAt=0,floodStatus=null,floodLayer;
 let floodPage=-1;
