@@ -13,7 +13,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, LongTable, TableStyle, KeepTogether
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, LongTable, TableStyle, KeepTogether, PageBreak
 
 DOCS=Path(__file__).resolve().parent
 FONT=Path('/usr/share/fonts/truetype/dejavu')
@@ -65,13 +65,14 @@ def build(source,name,title,compact=False):
         'quote':ParagraphStyle('quote',fontName='QSans',fontSize=sz,leading=sz*1.44,textColor=navy,leftIndent=10,rightIndent=10,backColor=bg,borderPadding=7,spaceBefore=6,spaceAfter=10),
         'mono':ParagraphStyle('mono',fontName='QMono',fontSize=8.4,leading=11.2,textColor=navy,backColor=bg,borderPadding=5,spaceAfter=5,splitLongWords=1),
     }
-    story=[Paragraph(title,st['title']),Paragraph('FINAL OPERATIONAL EDITION  |  30 DECEMBER 2026 AEST',st['subtitle'])]
+    story=[Paragraph(title,st['title']),Paragraph('CURRENT OPERATIONAL EDITION  |  1 JANUARY 2027 AEST',st['subtitle'])]
     def para(s,sty='body'):return Paragraph(inline(s),st[sty])
     lines=source.read_text().splitlines()
     i=0
     while i<len(lines):
         l=lines[i].strip()
         if not l or l=='---' or l.startswith('# '):i+=1;continue
+        if l=='<!-- pdf-page-break -->':story.append(PageBreak());i+=1;continue
         if l.startswith('|'):
             rows=[]
             while i<len(lines) and lines[i].strip().startswith('|'):
@@ -101,7 +102,7 @@ def build(source,name,title,compact=False):
         c.setStrokeColor(line);c.line(margin,H-32,W-margin,H-32);c.line(margin,30,W-margin,30)
         c.setFont('QSansBold',9);c.setFillColor(teal);c.drawString(margin,H-24,'Q-SCOPE')
         c.setFont('QSans',8);c.setFillColor(grey);c.drawRightString(W-margin,H-24,'QUEENSLAND SITUATIONAL AWARENESS')
-        c.drawString(margin,18,'30 DEC 2026 AEST  |  Operational sustainment')
+        c.drawString(margin,18,'01 JAN 2027 AEST  |  Operational sustainment')
         c.drawRightString(W-margin,18,f'{title}  •  {doc.page}')
     doc=SimpleDocTemplate(str(DOCS/name),pagesize=A4,leftMargin=margin,rightMargin=margin,topMargin=44,bottomMargin=42,title='Q-SCOPE | '+title,author='Q-SCOPE',pageCompression=1)
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
