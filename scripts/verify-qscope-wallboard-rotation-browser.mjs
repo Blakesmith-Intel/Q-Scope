@@ -197,7 +197,11 @@ try{
  // A new warning immediately restores the tested bulletin view.
  cycloneClear=false;
  await page.clock.fastForward(5*60000);
- if(!await page.locator("#cycloneRows").isVisible())await page.clock.runFor(15000);
+ // Wait for the asynchronous source response before inspecting the current
+ // face. The fake clock is paused; advancing before the advice is received
+ // can land on the flood face and strand an otherwise valid warning.
+ await page.locator("#cycloneRows").getByText("Synthetic cyclone warning").waitFor({state:"attached",timeout:15000});
+ if(await page.locator("#floodWarningRows").isVisible())await page.clock.runFor(15000);
  await page.locator("#cycloneRows").getByText("Synthetic cyclone warning").waitFor({timeout:15000});
  assert.equal(await page.locator("#cycloneOutlookRows").isVisible(),false);
  console.log("PASS seven daily half-day maxima, exact BoM colours, shared clock and active advice precedence");
