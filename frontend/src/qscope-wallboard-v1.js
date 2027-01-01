@@ -24,7 +24,7 @@ import {ACTIVATION_REFRESH_MS,refreshActivation,readActivationCache,activationPa
 import {staticWeatherWarning,staticCycloneWarning,reconcileWallboardCyclones,createStaticWarningDeck,wallboardWeatherProduct,createWallboardRotationClock} from "./qscope-wallboard-warning-details-v1.js?v=20261228-wall-display-v3-sync-rotation-v1-ldmg-identity-v1-flood-fade-v1-warning-header-v1-destructive-winds-v1";
 import {sharedFloodStore} from "./context-layers/qscope-flood-current-v1.js?v=20261205-flood-v3";
 import {FLOOD_WARNING_REFRESH_MS,wallboardFloodWarnings,reconcileLiveFloodIndex,validLiveFloodIndex,hazardRotation,createFloodWarningDeck} from "./qscope-wallboard-flood-warning-v1.js?v=20261229-flood-live-index-v1-first-parse-v2-qld-only-exact-counts";
-import {OUTLOOK_PAGE,OUTLOOK_REFRESH_MS,OUTLOOK_RETRY_MS,BOM_OUTLOOK_COLOURS,validOutlookSnapshot,dailyOutlookPairs,outlookValue,outlookDatePair,outlookPresentation} from "./qscope-cyclone-outlook-v1.js?v=20270101-daily-pair-v1";
+import {OUTLOOK_PAGE,OUTLOOK_REFRESH_MS,OUTLOOK_RETRY_MS,BOM_OUTLOOK_COLOURS,validOutlookSnapshot,dailyOutlookPairs,outlookValue,outlookDatePair,outlookPresentation,fetchVerifiedOutlook} from "./qscope-cyclone-outlook-v1.js?v=20270101-daily-pair-collector-v1";
 import {crossfadeWallboard,cancelWallboardFade} from "./qscope-wallboard-motion-v1.js?v=20270101-contained-fade-v1";
 
 const relay="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev";
@@ -713,10 +713,10 @@ task("cyclone",5*60000,["cycloneStatus"],async(t)=>{
 const outlookTask=task("cyclone-outlook",OUTLOOK_REFRESH_MS,[],async(t)=>{
  if(!outlookEligible){t.next=Infinity;return;}
  try{
-  const incoming=await json(relay+"/bom-cyclone-outlook",18000);
-  if(!validOutlookSnapshot(incoming,now())||outlookSnapshot&&Date.parse(incoming.createdUtc)<Date.parse(outlookSnapshot.createdUtc))throw Error("BoM outlook unverified");
-  outlookSnapshot=incoming;outlookFailed=false;
-  try{localStorage.setItem(outlookCacheKey,JSON.stringify(incoming));}catch{}
+  const result=await fetchVerifiedOutlook(fetch,outlookSnapshot,now());
+  outlookSnapshot=result.snapshot;outlookFailed=result.delayed;
+  if(result.delayed)t.next=now()+OUTLOOK_RETRY_MS;
+  if(outlookSnapshot)try{localStorage.setItem(outlookCacheKey,JSON.stringify(outlookSnapshot));}catch{}
  }catch{outlookFailed=true;t.next=now()+OUTLOOK_RETRY_MS;}
  renderCyclones();
 },()=>{outlookFailed=true;renderCyclones();});

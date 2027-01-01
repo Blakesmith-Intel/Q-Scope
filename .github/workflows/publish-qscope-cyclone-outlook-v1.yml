@@ -1,0 +1,61 @@
+name: Publish verified rendered BoM cyclone outlook
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-qscope-cyclone-outlook-v1.yml'
+      - 'scripts/collect-qscope-cyclone-outlook-v1.mjs'
+      - 'frontend/src/qscope-cyclone-outlook-v1.js'
+  pull_request:
+    paths:
+      - '.github/workflows/publish-qscope-cyclone-outlook-v1.yml'
+      - 'scripts/collect-qscope-cyclone-outlook-v1.mjs'
+      - 'frontend/src/qscope-cyclone-outlook-v1.js'
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: qscope-cyclone-outlook-data-v1-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install browser for the official public webpage
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Retrieve and validate the rendered official BoM outlook
+        run: |
+          node frontend/tests/run-qscope-cyclone-outlook-v1-tests.mjs
+          node scripts/collect-qscope-cyclone-outlook-v1.mjs "$RUNNER_TEMP/outlook-current.json"
+      - name: Publish verified source snapshot to isolated data branch
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/cyclone-outlook-data-v1:refs/remotes/origin/cyclone-outlook-data-v1
+          git worktree add --detach "$RUNNER_TEMP/qscope-outlook" refs/remotes/origin/cyclone-outlook-data-v1
+          cd "$RUNNER_TEMP/qscope-outlook"
+          node --input-type=module - "$RUNNER_TEMP/outlook-current.json" <<'NODE'
+          import fs from 'node:fs';
+          const fresh=JSON.parse(fs.readFileSync(process.argv[2]));
+          const prior=JSON.parse(fs.readFileSync('outlook-current.json'));
+          // Page metadata is minute precision; migrate the existing API snapshot
+          // only if its most recent system edition has not regressed.
+          const baseline=prior.sourceUrl===fresh.sourceUrl?Date.parse(prior.createdUtc):Math.max(...(prior.systems||[]).map(s=>Date.parse(s.issueUtc)));
+          if(Date.parse(fresh.createdUtc)<Math.floor(baseline/60000)*60000||Date.parse(fresh.checkedUtc)<Date.parse(prior.checkedUtc))throw Error('Refusing out-of-order BoM edition');
+          NODE
+          cp "$RUNNER_TEMP/outlook-current.json" outlook-current.json
+          git add outlook-current.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git diff --cached --quiet && exit 0
+          git commit -m 'Refresh verified public BoM cyclone outlook'
+          git push origin HEAD:refs/heads/cyclone-outlook-data-v1

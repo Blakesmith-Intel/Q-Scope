@@ -3,6 +3,8 @@
 // original consecutive 12-hour steps in pairs.
 export const OUTLOOK_SOURCE="https://api.bom.gov.au/apikey/v1/mapping/geojson/tropical_cyclone";
 export const OUTLOOK_PAGE="https://www.bom.gov.au/weather-and-climate/specialised-forecasts-and-observations/tropical-cyclone#days-ahead";
+export const OUTLOOK_MIRROR="https://raw.githubusercontent.com/Blakesmith-Intel/Q-Scope/cyclone-outlook-data-v1/outlook-current.json";
+export const OUTLOOK_RELAY="https://stormtracker-bom-relay.stormtracker-bom-relay.workers.dev/bom-cyclone-outlook";
 export const OUTLOOK_SCHEMA="QScopeBoMCycloneOutlookV1";
 export const OUTLOOK_REFRESH_MS=30*60000;
 export const OUTLOOK_RETRY_MS=5*60000;
@@ -19,13 +21,14 @@ export const BOM_OUTLOOK_COLOURS=Object.freeze({
  "High":{background:"#e34f33",foreground:"#ffffff"}
 });
 const ratings=new Set([...Object.keys(BOM_OUTLOOK_COLOURS),"None","Not Available"]);
-function cell(v,time){
+function cell(v,time,{rendered=false}={}){
  if(!v||v.time!==time||!ratings.has(v.probabilityOfTcRating))throw Error("Invalid BoM probability cell");
  const rating=v.probabilityOfTcRating,value=v.probabilityOfTc;
  if(rating==="Not Available"){
   if(value!=null&&value!==-1)throw Error("Unexpected unavailable probability");
   return {time,rating,value:null};
  }
+ if(rendered&&rating==="Very Low"&&value==="<5")return {time,rating,value};
  if(typeof value!=="number"||!Number.isFinite(value)||value<0||value>100)throw Error("Invalid BoM probability");
  // Validate source classification, never derive or substitute the rating.
  if(!(rating==="None"&&value===0||rating==="Very Low"&&value>=0&&value<5||rating==="Low"&&value>=5&&value<=20||rating==="Moderate"&&value>=20&&value<=50||rating==="High"&&value>=50))throw Error("Inconsistent BoM probability and rating");
@@ -105,14 +108,14 @@ export function decodeBoMOutlook(raw,now=Date.now()){
 export function validOutlookSnapshot(x,now=Date.now(),{retained=false}={}){
  try{
   const age=retained?OUTLOOK_RETAIN_MS:OUTLOOK_FRESH_MS;
-  if(x?.schema!==OUTLOOK_SCHEMA||x.sourceUrl!==OUTLOOK_SOURCE||!validClock(x.createdUtc,now,age)||!validClock(x.checkedUtc,now,age)||Date.parse(x.checkedUtc)<Date.parse(x.createdUtc)||!Array.isArray(x.systems)||x.systems.length>30)return false;
+  if(x?.schema!==OUTLOOK_SCHEMA||![OUTLOOK_SOURCE,OUTLOOK_PAGE].includes(x.sourceUrl)||!validClock(x.createdUtc,now,age)||!validClock(x.checkedUtc,now,age)||Date.parse(x.checkedUtc)<Date.parse(x.createdUtc)||!Array.isArray(x.systems)||x.systems.length>30)return false;
   if(!(validTimeRange(x.timeRange,x.createdUtc)||!x.systems.length&&Array.isArray(x.timeRange)&&!x.timeRange.length))return false;
   const ids=new Set();
   for(const s of x.systems){
    if(!clean(s.id)||ids.has(s.id)||!clean(s.name)||s.name.length>120||!clean(s.headline)||s.headline.length>600||!validClock(s.issueUtc,now,age)||Date.parse(s.issueUtc)>Date.parse(x.createdUtc)+300000||!Array.isArray(s.steps)||s.steps.length!==x.timeRange.length)return false;
    ids.add(s.id);
    for(let i=0;i<s.steps.length;i++){
-    const v=s.steps[i];cell({time:v.time,probabilityOfTcRating:v.rating,probabilityOfTc:v.value},x.timeRange[i]);
+    const v=s.steps[i];cell({time:v.time,probabilityOfTcRating:v.rating,probabilityOfTc:v.value},x.timeRange[i],{rendered:x.sourceUrl===OUTLOOK_PAGE});
    }
   }
   return true;
@@ -127,7 +130,7 @@ export function dailyOutlookPairs(steps,now=0){
   // a zero. Never claim a two-step maximum for an incomplete pair; expired
   // pairs are marked as such, not reclassified after the first step.
   const available=pair.filter(v=>v.value!=null);
-  const chosen=available.reduce((best,v)=>!best||v.value>best.value?v:best,null);
+  const chosen=available.reduce((best,v)=>!best||(v.value==="<5"?4.999:v.value)>(best.value==="<5"?4.999:best.value)?v:best,null);
   pairs.push({from:pair[0].time,to:pair[1].time,value:chosen?.value??null,rating:chosen?.rating??"Not Available",partial:available.length!==2,expired:pair.every(v=>Date.parse(v.time)<now),original:pair});
  }
  return pairs;
@@ -152,4 +155,24 @@ export function outlookPresentation({clear,hasAdvice,snapshot,failed,now=Date.no
  if(!snapshot.systems.length)return {mode:delayed?"unavailable":"clear"};
  if(!snapshot.systems.some(s=>s.steps.some(v=>v.value!=null&&Date.parse(v.time)>=now)))return {mode:"unavailable"};
  return {mode:"outlook",delayed,systems:snapshot.systems};
+}
+
+// The scheduled independent collector publishes only strictly validated
+// official BoM data. Use its fresh source clock first; the existing Worker
+// is the independent on-demand fallback, never a new forecasting source.
+export async function fetchVerifiedOutlook(fetcher=fetch,previous=null,now=Date.now()){
+ let retained=validOutlookSnapshot(previous,now,{retained:true})?previous:null;
+ for(const [url,transport] of [[OUTLOOK_MIRROR,"collector"],[OUTLOOK_RELAY,"relay"]]){
+  try{
+   const r=await fetcher(url,{cache:"no-store",signal:AbortSignal.timeout(transport==="collector"?8000:18000)});
+   if(!r.ok)throw Error("Outlook unavailable");
+   const x=await r.json();
+   if(!validOutlookSnapshot(x,now,{retained:true}))throw Error("Unverified outlook");
+   const newer=!retained||Date.parse(x.createdUtc)>Date.parse(retained.createdUtc)||Date.parse(x.createdUtc)===Date.parse(retained.createdUtc)&&Date.parse(x.checkedUtc)>=Date.parse(retained.checkedUtc);
+   if(!newer)continue;
+   if(validOutlookSnapshot(x,now)&&now-Date.parse(x.checkedUtc)<=2*OUTLOOK_REFRESH_MS)return {snapshot:x,transport,delayed:false};
+   retained=x;
+  }catch{}
+ }
+ return {snapshot:retained,transport:null,delayed:true};
 }

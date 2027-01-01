@@ -50,7 +50,7 @@ try{
    const readings=Array.from({length:7},(_,i)=>({date:new Date(Date.parse(rainAt)-(6-i)*600000).toISOString(),qc:mm-6+i,flag:"Good"}));
    return route.fulfill({json:{site_id:id,latitude:-18,longitude:147,status:{online:true},series:{RainAccumulation:{series_id:id===1?15037:9849,uomSymbol:"mm",series_name:"Rain accumulation",status:{online:true},data12Hours:readings}}},headers});
   }
-  if(url.includes("/bom-cyclone-outlook")){
+  if(url.includes("/cyclone-outlook-data-v1/outlook-current.json")||url.includes("/bom-cyclone-outlook")){
    outlookRequests++;
    if(!outlookAvailable)return route.fulfill({status:503,headers});
    const timeRange=Array.from({length:14},(_,i)=>new Date(Date.parse("2026-12-28T12:00:00Z")+i*43200000).toISOString());
