@@ -43,6 +43,17 @@ try{
  const products=Object.fromEntries(codes.map(code=>[code,{status:"geometry-unavailable",headline:"Synthetic test "+code,description:"Heavy rainfall possible.",issuedUtc:"2026-12-28T04:00:00Z",expiresUtc:"2026-12-29T04:00:00Z"}]));
  await page.route("**/*",route=>{
   const url=route.request().url();
+  // Substitute only the river layer's already-validated snapshot boundary.
+  // The packaged ranking, rendering, footer, and rotation logic remain real.
+  if(url.startsWith(origin+"/src/context-layers/river-gauge-wallboard-v1.js")){
+   return route.fulfill({contentType:"text/javascript",body:`
+    export function createRiverGaugeLayer({onUpdate,onStatus}){
+     const rows=Array.from({length:12},(_,i)=>({id:"awrc:fixture-"+i,properties:{state:"QLD",name:"River gauge "+String(i).padStart(2,"0"),basin:"Test catchment "+i,STORMTRACKER_HEIGHT_METRES:12-i/10,STORMTRACKER_FLOOD_CLASS:i<2?"major":i<5?"moderate":"minor",STORMTRACKER_TENDENCY:["rising","falling","steady"][i%3]}}));
+     const layer={sourceFeatures:[],features:[],lastLoadedAt:0,crossingCoverage:{},enableBackgroundHistoryChecks(){},setCrossingCatalogue(){},async refresh(){this.lastLoadedAt=Date.now();this.sourceFeatures=rows.map(f=>({...f,properties:{...f.properties,STORMTRACKER_OFFICIAL_OBSERVED_AT:Date.now()}}));this.features=this.sourceFeatures;onStatus({kind:"ok"});onUpdate();}};
+     return layer;
+    }
+   `});
+  }
   if(url.startsWith(origin+"/data/qld-rainfall-ses-regions-v1.json"))return route.fulfill({json:rawRegistry});
   if(url.startsWith(origin+"/"))return route.continue();
   const headers={"Access-Control-Allow-Origin":"*"};
@@ -94,13 +105,19 @@ try{
    power:Number(document.getElementById("powerProviderPage").hidden),
    wind:Number(document.getElementById("windBomPage").hidden),
    rain:["rainBomPage","rainAimsPage","rainTopPage"].findIndex(id=>!document.getElementById(id).hidden),
+   flood:["floodSummaryPage","floodTopPage"].findIndex(id=>!document.getElementById(id).hidden),
    warning:document.querySelector("#warningProductSlots [aria-current=true]")?.dataset.code,
    hazard:document.getElementById("floodWarningRows").hidden?"cyclone":"flood"
   }));
-  const p=phase%2;assert.deepEqual(result,{power:p,wind:p,rain:phase%3,warning:codes[phase%4],hazard:p?"flood":"cyclone"});
+  const p=phase%2;assert.deepEqual(result,{power:p,wind:p,rain:phase%3,flood:p,warning:codes[phase%4],hazard:p?"flood":"cyclone"});
   console.log("Synced presentation phase",phase,result);
  };
  await check(0);
+ await page.waitForFunction(()=>document.querySelectorAll("#floodTopRows li").length===10);
+ assert.deepEqual(await page.locator("#floodTopRows li .flood-top-name").allTextContents(),Array.from({length:10},(_,i)=>"River gauge "+String(i).padStart(2,"0")));
+ assert.deepEqual((await page.locator("#floodTopRows li .flood-top-height").allTextContents()).slice(0,3),["12.00 m","11.90 m","11.80 m"]);
+ assert.deepEqual((await page.locator("#floodTopRows li .flood-top-tendency").allTextContents()).slice(0,3),["↑","↓","—"]);
+ assert.equal(await page.locator("#floodTopRows li .flood-top-catchment").first().textContent(),"Test catchment 0");
  const reading=async(id,text,colour)=>{await page.locator('#'+id).filter({hasText:text}).waitFor({state:"attached",timeout:15000});assert.equal(await page.locator('#'+id).textContent(),text);assert.equal(await page.locator('#'+id).evaluate(e=>e.style.color),colour);};
  const countColour=async(id,label,count,colour)=>{const row=page.locator('#'+id+' > div').filter({has:page.getByText(label,{exact:true})});assert.equal(await row.locator('b').textContent(),count); assert.equal(await row.locator('b').evaluate(e=>e.style.color),colour);};
  const yellow="rgb(255, 224, 120)",orange="rgb(255, 171, 89)",red="rgb(255, 119, 127)";
