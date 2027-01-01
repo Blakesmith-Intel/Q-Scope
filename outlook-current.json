@@ -1,0 +1,180 @@
+{
+  "schema": "QScopeBoMCycloneOutlookV1",
+  "sourceUrl": "https://api.bom.gov.au/apikey/v1/mapping/geojson/tropical_cyclone",
+  "createdUtc": "2027-01-01T00:30:00Z",
+  "checkedUtc": "2027-01-01T03:47:13.144Z",
+  "systems": [
+    {
+      "id": "AU202627_05U",
+      "name": "Tropical Low 05U",
+      "headline": "Chance of a tropical cyclone in the eastern Gulf of Carpentaria increases over the weekend and early next week.",
+      "issueUtc": "2026-12-31T23:31:35Z",
+      "steps": [
+        {
+          "time": "2027-01-01T12:00:00Z",
+          "rating": "Very Low",
+          "value": 1
+        },
+        {
+          "time": "2027-01-02T00:00:00Z",
+          "rating": "Low",
+          "value": 5
+        },
+        {
+          "time": "2027-01-02T12:00:00Z",
+          "rating": "Low",
+          "value": 15
+        },
+        {
+          "time": "2027-01-03T00:00:00Z",
+          "rating": "Moderate",
+          "value": 25
+        },
+        {
+          "time": "2027-01-03T12:00:00Z",
+          "rating": "Moderate",
+          "value": 30
+        },
+        {
+          "time": "2027-01-04T00:00:00Z",
+          "rating": "Moderate",
+          "value": 40
+        },
+        {
+          "time": "2027-01-04T12:00:00Z",
+          "rating": "Moderate",
+          "value": 45
+        },
+        {
+          "time": "2027-01-05T00:00:00Z",
+          "rating": "Moderate",
+          "value": 40
+        },
+        {
+          "time": "2027-01-05T12:00:00Z",
+          "rating": "Moderate",
+          "value": 30
+        },
+        {
+          "time": "2027-01-06T00:00:00Z",
+          "rating": "Low",
+          "value": 15
+        },
+        {
+          "time": "2027-01-06T12:00:00Z",
+          "rating": "Low",
+          "value": 15
+        },
+        {
+          "time": "2027-01-07T00:00:00Z",
+          "rating": "Low",
+          "value": 15
+        },
+        {
+          "time": "2027-01-07T12:00:00Z",
+          "rating": "Moderate",
+          "value": 25
+        },
+        {
+          "time": "2027-01-08T00:00:00Z",
+          "rating": "Moderate",
+          "value": 25
+        }
+      ]
+    },
+    {
+      "id": "AU202627_06U",
+      "name": "Tropical Low 06U",
+      "headline": "Tropical low to develop in the northern Coral Sea from Saturday but will remain well off the Queensland coast.",
+      "issueUtc": "2027-01-01T00:29:08Z",
+      "steps": [
+        {
+          "time": "2027-01-01T12:00:00Z",
+          "rating": "Very Low",
+          "value": 1
+        },
+        {
+          "time": "2027-01-02T00:00:00Z",
+          "rating": "Low",
+          "value": 10
+        },
+        {
+          "time": "2027-01-02T12:00:00Z",
+          "rating": "Moderate",
+          "value": 25
+        },
+        {
+          "time": "2027-01-03T00:00:00Z",
+          "rating": "Moderate",
+          "value": 35
+        },
+        {
+          "time": "2027-01-03T12:00:00Z",
+          "rating": "High",
+          "value": 55
+        },
+        {
+          "time": "2027-01-04T00:00:00Z",
+          "rating": "High",
+          "value": 60
+        },
+        {
+          "time": "2027-01-04T12:00:00Z",
+          "rating": "High",
+          "value": 65
+        },
+        {
+          "time": "2027-01-05T00:00:00Z",
+          "rating": "High",
+          "value": 70
+        },
+        {
+          "time": "2027-01-05T12:00:00Z",
+          "rating": "High",
+          "value": 75
+        },
+        {
+          "time": "2027-01-06T00:00:00Z",
+          "rating": "High",
+          "value": 75
+        },
+        {
+          "time": "2027-01-06T12:00:00Z",
+          "rating": "High",
+          "value": 75
+        },
+        {
+          "time": "2027-01-07T00:00:00Z",
+          "rating": "High",
+          "value": 75
+        },
+        {
+          "time": "2027-01-07T12:00:00Z",
+          "rating": "High",
+          "value": 75
+        },
+        {
+          "time": "2027-01-08T00:00:00Z",
+          "rating": "High",
+          "value": 75
+        }
+      ]
+    }
+  ],
+  "timeRange": [
+    "2027-01-01T12:00:00Z",
+    "2027-01-02T00:00:00Z",
+    "2027-01-02T12:00:00Z",
+    "2027-01-03T00:00:00Z",
+    "2027-01-03T12:00:00Z",
+    "2027-01-04T00:00:00Z",
+    "2027-01-04T12:00:00Z",
+    "2027-01-05T00:00:00Z",
+    "2027-01-05T12:00:00Z",
+    "2027-01-06T00:00:00Z",
+    "2027-01-06T12:00:00Z",
+    "2027-01-07T00:00:00Z",
+    "2027-01-07T12:00:00Z",
+    "2027-01-08T00:00:00Z"
+  ]
+}
