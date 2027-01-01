@@ -645,8 +645,12 @@ jobs:
                grep -Fq 'id="rainTopPage"' <<< "$board_html" &&
                grep -Fq 'id="rainTopRows"' <<< "$board_html" &&
                grep -Fq 'id="rainTopStatus"' <<< "$board_html" &&
-               grep -Fq 'combinedRainfallTopTen(rainData,aimsRainData,rainRegionRegistry,at)' <<< "$board_js" &&
-               grep -Fq 'export function combinedRainfallTopTen' <<< "$board_model" &&
+               grep -Fq 'combinedRainfallTopFive(rainData,aimsRainData,rainRegionRegistry,at)' <<< "$board_js" &&
+               grep -Fq 'export function combinedRainfallTopFive' <<< "$board_model" &&
+               grep -Fq 'WALLBOARD_GAUGE_RANK_LIMIT=5' <<< "$board_model" &&
+               grep -Fq 'Top 5 · Severity → Local significance' <<< "$board_html" &&
+               grep -Fq 'Top 5 · Since 9 am AEST' <<< "$board_html" &&
+               grep -Fq 'top5-readability-v1' <<< "$board_html" &&
                grep -Fq 'id="aepHourPie"' <<< "$board_html" &&
                grep -Fq 'id="aepHourCoverage"' <<< "$board_html" &&
                grep -Fq 'id="aepDayPeak"' <<< "$board_html" &&
