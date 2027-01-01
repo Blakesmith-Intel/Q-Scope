@@ -647,8 +647,12 @@ jobs:
                grep -Fq 'set("aepDayPeak",s.peak?' <<< "$board_js" &&
                grep -Fq 'qscope-wallboard-v1.js?v=critical-transport-20261231-20261203-hourly-aep-v3' <<< "$board_html" &&
                grep -Fq 'qscope-wallboard-v1.css?v=critical-transport-20261231-20261203-hourly-aep-v3' <<< "$board_html" &&
-               grep -Fq 'set("aepHourCoverage",h.total?' <<< "$board_js" &&
-               grep -Fq 'qscope-wallboard-model-v1.js?v=20261230-rare-rainfall-v1' <<< "$board_js" &&
+               grep -Fq 'set("aepDayCoverage",aepPeakCatchment(s,rainBasinRegistry))' <<< "$board_js" &&
+               grep -Fq 'set("aepHourCoverage",aepPeakCatchment(h,rainBasinRegistry))' <<< "$board_js" &&
+               grep -Fq 'qscope-wallboard-model-v1.js?v=20270101-current-flood-signals-aep-catchment-v1' <<< "$board_js" &&
+               grep -Fq 'export function aepPeakCatchment' <<< "$board_model" &&
+               grep -Fq 'Stale observations excluded from current signals' <<< "$board_model" &&
+               ! grep -Eq '\["(below|unknown|stale)",' <<< "$board_model" &&
                grep -Fq 'return summariseRareRainfall(data,grid,now);' <<< "$board_model" &&
                grep -Fq "prepareRareRainfallPeriod(payload,'lastHour',grid,now)" <<< "$board_rare" &&
                grep -Fq 'rareCount:wet.filter(meets).length' <<< "$board_rare" &&
@@ -750,7 +754,11 @@ jobs:
           grep -Fq 'SIGNIFICANT_RAINFALL_RELAY' <<< "$rainfall_layer"
           grep -Fq 'prepareRareRainfallPeriod' <<< "$rainfall_layer"
           grep -Fq 'buildRareRainfallReport' <<< "$rainfall_layer"
-          grep -Fq 'rainfallRareReportExportHtml' <<< "$rainfall_layer"
+          grep -Fq 'rainfallRareReportExportHtml(reportExportGroups,reportMode,sesRegionRegistry)' <<< "$rainfall_layer"
+          grep -Fq 'queenslandRainfallExportGroups(reportExportGroups,sesRegionRegistry)' <<< "$rainfall_layer"
+          grep -Fq 'Export Queensland HTML' <<< "$rainfall_html"
+          rainfall_export="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/rainfall-rare-report-export-v1.js?release=$GITHUB_SHA")"
+          grep -Fq 'region.state!=="QLD"' <<< "$rainfall_export"
           ! grep -Eq 'classifyRainfallAep|queueIfdLookups|qld-ifd-point|/ifd\.json' <<< "$rainfall_layer"
           report_logic="$(curl --fail --silent --show-error --location --retry 7 --retry-delay 2 --retry-all-errors "$base/src/context-layers/rainfall-rare-consumers-v1.js")"
           grep -Fq 'RARE_CHART_BANDS' <<< "$report_logic"
