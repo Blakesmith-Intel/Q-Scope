@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {OUTLOOK_SOURCE,OUTLOOK_SCHEMA,BOM_OUTLOOK_COLOURS,decodeBoMOutlook,validOutlookSnapshot,dailyOutlookPairs,outlookDatePair,outlookValue,outlookPresentation} from "../src/qscope-cyclone-outlook-v1.js";
+import {OUTLOOK_SOURCE,OUTLOOK_SCHEMA,BOM_OUTLOOK_COLOURS,decodeBoMOutlook,validOutlookSnapshot,dailyOutlookPairs,outlookDatePair,outlookValue,outlookPresentation,fetchVerifiedOutlook,OUTLOOK_MIRROR,OUTLOOK_RELAY} from "../src/qscope-cyclone-outlook-v1.js";
 import {relayCycloneOutlook} from "../../relay/qscope-cyclone-outlook-v1.js";
 const now=Date.parse("2027-01-01T03:00:00Z"),issue="2027-01-01T00:00:00Z";
 const timeRange=Array.from({length:14},(_,i)=>new Date(Date.parse("2027-01-01T12:00:00Z")+i*43200000).toISOString());
@@ -46,3 +46,15 @@ assert.equal(response.status,200);assert.equal(actualUrl,OUTLOOK_SOURCE);assert.
 assert.equal((await relayCycloneOutlook(request,"",cors,{fetchImpl:async()=>new Response("",{status:503}),now})).status,503);
 assert.equal((await relayCycloneOutlook(new Request(request.url+"?url=bad"),"",cors,{fetchImpl,now})).status,400);
 console.log("PASS official BoM outlook parsing, Queensland screening, exact category colours, daily high pairs, warnings priority and cache/failure safeguards");
+
+const calls=[];
+const read=async url=>{calls.push(url);return Response.json(snap);};
+assert.equal((await fetchVerifiedOutlook(read,null,now)).transport,"collector");assert.deepEqual(calls,[OUTLOOK_MIRROR]);
+calls.length=0;
+const alternate=async url=>{calls.push(url);return url===OUTLOOK_MIRROR?new Response("",{status:503}):Response.json(snap);};
+assert.equal((await fetchVerifiedOutlook(alternate,null,now)).transport,"relay");assert.deepEqual(calls,[OUTLOOK_MIRROR,OUTLOOK_RELAY]);
+const down=async()=>new Response("",{status:503});const retained=await fetchVerifiedOutlook(down,snap,now);
+assert.equal(retained.delayed,true);assert.deepEqual(retained.snapshot,snap);
+const oldClear={...empty,checkedUtc:new Date(now-3*3600000).toISOString(),createdUtc:new Date(now-4*3600000).toISOString()};
+assert.equal((await fetchVerifiedOutlook(async()=>Response.json(oldClear),snap,now)).snapshot,snap);
+console.log("PASS scheduled official collector priority, relay redundancy and retained-source safeguards");
