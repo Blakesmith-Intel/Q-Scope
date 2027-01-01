@@ -24,7 +24,7 @@ export function queenslandRainfallExportGroups(groups,registry){
 }
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 export function rainfallRareReportExportHtml(groups,mode,registry){
- const title=mode==="aep"?"Q-Scope Queensland Rare rainfall benchmarks":"Q-Scope Queensland rainfall totals";
+ const title=mode==="aep"?"Q-Scope Queensland land & coastal Rare rainfall benchmarks (BoM)":"Q-Scope Queensland land & coastal rainfall totals (BoM)";
  const sections=queenslandRainfallExportGroups(groups,registry).groups.map(g=>"<p><strong>"+esc(g.title)+"</strong></p>\n<ul>\n"+g.rows.map(r=>{
   const amount=esc(r.mm.toFixed(1)+" mm - "+r.name);if(mode!=="aep")return "<li>"+amount+"</li>";
   const d=rareRainfallDetail(r);let reference="";

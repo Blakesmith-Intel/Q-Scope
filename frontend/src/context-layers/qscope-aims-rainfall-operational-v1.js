@@ -17,7 +17,7 @@ export function initialiseAimsRainfall({viewer,CesiumRef=globalThis.Cesium,fetch
  function show(row){
   if(!row){selected=null;info.hidden=true;return;}
   const windInfo=$("aimsMarineInfo");if(windInfo)windInfo.hidden=true;
-  selected=row.id;$("aimsRainInfoTitle").textContent=row.name+" · AIMS";
+  selected=row.id;$("aimsRainInfoTitle").textContent=row.name;
   const holder=$("aimsRainInfoRows");holder.replaceChildren();
   const add=(k,v)=>{const a=document.createElement("span"),b=document.createElement("strong");a.textContent=k;b.textContent=v;holder.append(a,b);};
   add("Since 9 am AEST",readingText(currentAimsRain(row,"since9am",now())));
@@ -33,7 +33,7 @@ export function initialiseAimsRainfall({viewer,CesiumRef=globalThis.Cesium,fetch
   for(const row of rows){
    const r=currentAimsRain(row,period.value,now());
    if(!r||!Number.isFinite(row.latitude)||!Number.isFinite(row.longitude))continue;
-   const e=source.entities.add({id:"rain:"+row.id,name:row.name+" · AIMS",
+   const e=source.entities.add({id:"rain:"+row.id,name:row.name,
     position:CesiumRef.Cartesian3.fromDegrees(row.longitude,row.latitude),billboard:{image:image(r),width:98,height:40,
      verticalOrigin:CesiumRef.VerticalOrigin.BOTTOM,heightReference:CesiumRef.HeightReference.CLAMP_TO_GROUND,
      disableDepthTestDistance:Number.POSITIVE_INFINITY}});
@@ -41,7 +41,7 @@ export function initialiseAimsRainfall({viewer,CesiumRef=globalThis.Cesium,fetch
   }
   viewer.scene.requestRender?.();
   const s=summariseAimsRain(rows,now());
-  status.textContent="AIMS rainfall · "+s.dayCount+"/"+s.total+" since 9 am · "+s.hourCount+"/"+s.total+" hourly"+
+  status.textContent="Marine rainfall (AIMS) · "+s.dayCount+"/"+s.total+" since 9 am · "+s.hourCount+"/"+s.total+" hourly"+
    (s.failed?" · "+s.failed+" station requests unavailable":"")+(loaded?" · checked "+time(loaded):"");
   $("aimsRainReportStatus").textContent=status.textContent;
   if(dialog.open){
@@ -58,7 +58,7 @@ export function initialiseAimsRainfall({viewer,CesiumRef=globalThis.Cesium,fetch
  async function refresh(){
   if(loading)return loading;
   next=now()+AIMS_RAIN_REFRESH_MS;
-  status.textContent="Checking AIMS rainfall…";
+  status.textContent="Checking marine rainfall (AIMS)…";
   loading=(async()=>{rows=await fetchAimsRainfall(fetchImpl,{now});loaded=now();render();return rows;})();
   try{return await loading;}finally{loading=null;}
  }
@@ -66,7 +66,7 @@ export function initialiseAimsRainfall({viewer,CesiumRef=globalThis.Cesium,fetch
   if(!loaded||now()>=next)void refresh();
   else render();
  }
- input.addEventListener("change",()=>{source.show=input.checked;if(source.show)activate();else{show(null);status.textContent="AIMS rainfall off";}viewer.scene.requestRender?.();});
+ input.addEventListener("change",()=>{source.show=input.checked;if(source.show)activate();else{show(null);status.textContent="Marine rainfall off · AIMS";}viewer.scene.requestRender?.();});
  period.addEventListener("change",render);
  $("openAimsRainReport").addEventListener("click",()=>{dialog.showModal();activate();});
  $("closeAimsRainReport").addEventListener("click",()=>dialog.close());

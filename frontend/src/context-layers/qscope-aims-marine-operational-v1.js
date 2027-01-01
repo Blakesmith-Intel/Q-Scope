@@ -46,14 +46,14 @@ export function initialiseAimsMarine({viewer,CesiumRef=globalThis.Cesium,fetchIm
   }
   viewer.scene.requestRender?.();
   const summary=summariseAims(stations,now());
-  say((failed?"AIMS check failed · ":"")+"AIMS · "+summary.windCount+"/"+summary.total+" current wind stations · "+
+  say((failed?"Marine check failed · ":"")+"Marine observations (AIMS) · "+summary.windCount+"/"+summary.total+" current wind stations · "+
    summary.pressureCount+"/"+summary.total+" current pressure"+(checked?" · checked "+time(checked):"")+
    (failed?" · last available readings only":""));
   if(selected&&!info.hidden)show(stations.find(s=>s.id===selected));
  }
  async function refresh(){
   if(loading)return loading;
-  say("Checking AIMS marine stations…");
+  say("Checking marine stations (AIMS)…");
   loading=(async()=>{try{stations=await fetchAimsMarine(fetchImpl);failed=false;checked=now();}
    catch{failed=true;}render();return stations;})();
   try{return await loading;}finally{loading=null;}
@@ -77,7 +77,7 @@ export function initialiseAimsMarine({viewer,CesiumRef=globalThis.Cesium,fetchIm
   }
  }
  input.addEventListener("change",()=>{source.show=input.checked;
-  if(source.show)void refresh();else{show(null);say("AIMS marine observations off");}
+  if(source.show)void refresh();else{show(null);say("Marine observations off · AIMS");}
   viewer.scene.requestRender?.();
  });
  $("refreshAimsMarine").addEventListener("click",()=>{if(!input.checked){input.checked=true;source.show=true;}void refresh();});

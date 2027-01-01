@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import shutil
 
-VERSION = "20261111-bom-wind-observations-v1-station-links-20261117-gust-time-20261126-aims-marine-v1-aims-rain-v1-wind-colours-20270101-v1"
+VERSION = "20261111-bom-wind-observations-v1-station-links-20261117-gust-time-20261126-aims-marine-v1-aims-rain-v1-wind-colours-20270101-v1-observation-labels-v1"
 SOURCE = Path("frontend")
 SITE = Path("_site")
 MODULES = (
@@ -32,7 +32,8 @@ JS_IMPORT = (
     + VERSION + '";\n'
     'import {initialiseAimsMarine} from "./context-layers/qscope-aims-marine-operational-v1.js?v='
     + VERSION + '";\n'
-    'import {initialiseAimsRainfall} from "./context-layers/qscope-aims-rainfall-operational-v1.js";\n'
+    'import {initialiseAimsRainfall} from "./context-layers/qscope-aims-rainfall-operational-v1.js?v='
+    + VERSION + '";\n'
 )
 JS_INIT = (
     "\n// Independent measured BoM ground winds: does not modify passive "

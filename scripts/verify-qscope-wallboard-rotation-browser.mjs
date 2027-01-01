@@ -110,6 +110,9 @@ try{
    hazard:document.getElementById("floodWarningRows").hidden?"cyclone":"flood"
   }));
   const p=phase%2;assert.deepEqual(result,{power:p,wind:p,rain:phase%3,flood:p,warning:codes[phase%4],hazard:p?"flood":"cyclone"});
+  assert.equal(await page.locator("#windPager").textContent(),p?"Marine observations · 2 / 2":"Land & coastal observations · 1 / 2");
+  assert.match(await page.locator(p?"#windAimsPage .hero small":"#windBomPage .hero small").textContent(),p?/^Marine ·/:/^Land & coastal ·/);
+  if(phase%3!==2)assert.match(await page.locator(phase%3===0?"#rainBomPage .hero small":"#rainAimsPage .hero small").first().textContent(),phase%3===0?/^Land & coastal ·/:/^Marine ·/);
   console.log("Synced presentation phase",phase,result);
  };
  await check(0);
@@ -144,7 +147,8 @@ try{
   if(phase===2){
    await page.waitForFunction(()=>document.querySelectorAll("#rainTopRows li").length===10);
    assert.deepEqual(await page.locator("#rainTopRows li .rain-top-amount").allTextContents(),["205.0 mm","200.0 mm","195.0 mm","190.0 mm","180.0 mm","170.0 mm","160.0 mm","150.0 mm","140.0 mm","130.0 mm"]);
-   assert.deepEqual((await page.locator("#rainTopRows li .rain-top-source").allTextContents()).slice(0,4),["AIMS","BoM","AIMS","BoM"]);
+   assert.deepEqual((await page.locator("#rainTopRows li .rain-top-source").allTextContents()).slice(0,4),["Marine","Land/coastal","Marine","Land/coastal"]);
+   assert.deepEqual((await page.locator("#rainTopRows li .rain-top-source").evaluateAll(xs=>xs.map(x=>x.title))).slice(0,4),["AIMS","BoM","AIMS","BoM"]);
    assert.equal(await page.locator("#rainTopRows").getByText("NSW excluded").count(),0);
    assert.match(await page.locator("#rainTopStatus .health").textContent(),/AIMS .*2\/11/);
    assert.equal(await page.locator("#rainTopStatus").isVisible(),true);

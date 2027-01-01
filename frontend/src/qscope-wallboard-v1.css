@@ -399,3 +399,25 @@
 @container flood-body (max-height:259px){
  #floodTopPage li{font-size:clamp(8px,min(.86em,5.8cqh),16px);padding:.06em .22em}
 }
+
+/* Observation groups are longer than agency acronyms. Give the station
+   and its network separate lines on taller walls, and constrain long
+   source station names on the compact face, as for flood gauges. */
+#rainTopPage .rain-top-rows{grid-auto-rows:minmax(0,1fr)}
+#rainTopPage .rain-top-name{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+@container rain-body (min-height:260px){
+ #rainTopPage .rain-top-rows li{
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"station amount" "source amount";
+  grid-template-rows:minmax(0,1fr) minmax(0,1fr);
+  column-gap:.4em;row-gap:0;
+  font-size:clamp(10px,min(.86em,3.5cqh),20px);
+  padding:.08em .3em;
+ }
+ #rainTopPage .rain-top-name{grid-area:station;align-self:end}
+ #rainTopPage .rain-top-source{grid-area:source;align-self:start}
+ #rainTopPage .rain-top-amount{grid-area:amount}
+}
+@container rain-body (max-height:259px){
+ #rainTopPage .rain-top-rows li{font-size:clamp(8px,min(.86em,5.8cqh),16px);padding:.06em .22em}
+}
